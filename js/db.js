@@ -494,8 +494,10 @@ const db = {
       if (!currentSettings.owner) { currentSettings.owner = "Sanket Brahmbhatt"; settingsChanged = true; }
       if (!currentSettings.instagram) { currentSettings.instagram = "crustandchillyindia"; settingsChanged = true; }
       if (!currentSettings.upiId) { currentSettings.upiId = "7487980840@okbizaxis"; settingsChanged = true; }
+      if (!currentSettings.targetPrepMinutes) { currentSettings.targetPrepMinutes = 15; settingsChanged = true; }
       if (settingsChanged) {
         localStorage.setItem(DB_PREFIX + "settings", JSON.stringify(currentSettings));
+        try { localStorage.setItem(DB_PREFIX + "settings", JSON.stringify(currentSettings)); } catch (e) {}
       }
 
       // Populate 88 new items catalog with exact food costing if not yet seeded or empty
@@ -534,6 +536,9 @@ const db = {
         }
       }
     }
+
+    // Start global background order pipeline (New Orders 15s -> Cooking 15m SLA) on all pages
+    this.startAutoOrderPipeline();
 
     // Environment Isolation:
     // When running locally on 127.0.0.1 or localhost, keep Cloud Sync completely OFF so local test data never pollutes live Firebase!
@@ -705,6 +710,9 @@ const db = {
                     if (window.app && typeof window.app.onCloudUpdate === "function") {
                       window.app.onCloudUpdate(key, val);
                     }
+                    if (key === "orders") {
+                      this.processAutoOrderTransitions();
+                    }
                   }
                 }
               } else {
@@ -802,6 +810,7 @@ const db = {
       gstPercentage: 5,
       enableGst: false,
       serviceCharge: 0,
+      targetPrepMinutes: 15,
       currencySymbol: "₹"
     };
     this.set("settings", settings);
@@ -1152,6 +1161,64 @@ const db = {
       success: true,
       order: newOrder
     };
+  },
+
+  // Background Auto-Pipeline: Move Pending (New Orders) -> Preparing (Cooking) after 15 seconds on any page
+  processAutoOrderTransitions() {
+    if (this._isProcessingAutoTransitions) return false;
+    this._isProcessingAutoTransitions = true;
+    try {
+      const orders = this.get("orders");
+      if (!Array.isArray(orders) || orders.length === 0) return false;
+
+      const nowMs = Date.now();
+      let changed = false;
+
+      for (let i = 0; i < orders.length; i++) {
+        const o = orders[i];
+        if (!o || o.status !== "Pending" || !o.createdAt) continue;
+        const createdMs = new Date(o.createdAt).getTime();
+        if (isNaN(createdMs)) continue;
+
+        if (nowMs - createdMs >= 15000) {
+          const prepStartMs = createdMs + 15000;
+          o.status = "Preparing";
+          if (!o.preparingStartedAt) {
+            o.preparingStartedAt = new Date(prepStartMs).toISOString();
+          }
+          o.updatedAt = new Date(nowMs).toISOString();
+          changed = true;
+        }
+      }
+
+      if (changed) {
+        this.set("orders", orders);
+      }
+      return changed;
+    } catch (e) {
+      console.warn("Auto-transition error:", e);
+      return false;
+    } finally {
+      this._isProcessingAutoTransitions = false;
+    }
+  },
+
+  startAutoOrderPipeline() {
+    this.processAutoOrderTransitions();
+    if (this._autoPipelineInterval) return;
+
+    this._autoPipelineInterval = setInterval(() => {
+      this.processAutoOrderTransitions();
+    }, 1000);
+
+    if (typeof document !== "undefined" && !this._autoPipelineVisBound) {
+      this._autoPipelineVisBound = true;
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) {
+          this.processAutoOrderTransitions();
+        }
+      });
+    }
   },
 
   // Update order status (Pending -> Preparing -> Ready -> Completed / Cancelled)

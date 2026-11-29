@@ -3115,10 +3115,10 @@ window.views.pos = {
           <table class="receipt-table">
             <thead>
               <tr>
-                <th style="width: 50%;">Item</th>
-                <th style="text-align: center; width: 15%;">Qty</th>
-                <th style="text-align: right; width: 15%;">Price</th>
-                <th style="text-align: right; width: 20%;">Amount</th>
+                <th style="width: 46%; text-align: left;">Item</th>
+                <th style="width: 12%; text-align: center;">Qty</th>
+                <th style="width: 20%; text-align: right;">Price</th>
+                <th style="width: 22%; text-align: right;">Amount</th>
               </tr>
             </thead>
             <tbody>
@@ -3127,12 +3127,12 @@ window.views.pos = {
       const lineAmt = Number(item.lineTotal || (item.price * item.quantity)).toFixed(2);
       return `
                   <tr>
-                    <td>
-                      <span class="receipt-item-name">${item.name}</span>
+                    <td style="text-align: left;">
+                      <span class="receipt-item-name">${window.escapeHtml(item.name)}</span>
                     </td>
-                    <td style="text-align: center;">${item.quantity}</td>
-                    <td style="text-align: right;">${linePrice}</td>
-                    <td style="text-align: right;">${lineAmt}</td>
+                    <td style="text-align: center; white-space: nowrap !important;">${item.quantity}</td>
+                    <td style="text-align: right; white-space: nowrap !important;">${linePrice}</td>
+                    <td style="text-align: right; white-space: nowrap !important; font-weight: 700;">${lineAmt}</td>
                   </tr>
                 `;
     }).join("")}
@@ -3194,7 +3194,7 @@ window.views.pos = {
         <!-- Kitchen Order Ticket (KOT) Section -->
         <div id="receipt-section-kot" style="display: ${defaultTab === 'bill' ? 'none' : 'block'};">
           <div class="receipt-header">
-            <div class="receipt-title" style="font-size: 16px; font-weight: 900; letter-spacing: 0.5px;">*** KITCHEN ORDER TICKET ***</div>
+            <div class="receipt-title" style="font-size: 13.5px; font-weight: 900; letter-spacing: 0.2px; white-space: nowrap;">*** KITCHEN ORDER TICKET ***</div>
             <div class="receipt-subtitle" style="font-weight: 800; font-size: 14px; margin-top: 4px; color: #000;">Token No.: ${tokenNo}</div>
           </div>
           
@@ -3246,7 +3246,7 @@ window.views.pos = {
           ` : ""}
           
           <div class="receipt-dotted-line" style="margin-top: 10px;"></div>
-          <div class="receipt-footer" style="text-align: center; font-size: 11px; font-weight: bold; margin-top: 8px; text-transform: uppercase;">
+          <div class="receipt-footer" style="text-align: center; font-size: 9.5px; font-weight: 800; margin-top: 8px; text-transform: uppercase; white-space: nowrap;">
             Total Qty: ${totalQty} Items | Crust & Chilly Kitchen Copy
           </div>
         </div>
@@ -3254,15 +3254,18 @@ window.views.pos = {
       
       <style>
         @media print {
-          @page { margin: 0 !important; size: auto; }
-          body { background: #fff !important; color: #000 !important; margin: 0 !important; padding: 0 !important; }
+          @page { margin: 0 !important; size: 80mm auto; }
+          html, body { background: #fff !important; background-image: none !important; color: #000 !important; margin: 0 !important; padding: 0 !important; height: auto !important; min-height: 0 !important; }
           * { color: #000 !important; text-shadow: none !important; box-shadow: none !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-          #app-container, .toast-container, .modal-header, .modal-footer, .no-print, .receipt-no-print { display: none !important; }
-          #modal-container, .modal-overlay { position: absolute !important; left: 0 !important; top: 0 !important; width: 100% !important; height: auto !important; background: transparent !important; background-color: transparent !important; backdrop-filter: none !important; box-shadow: none !important; display: block !important; opacity: 1 !important; visibility: visible !important; padding: 0 !important; margin: 0 !important; }
-          #modal-container .modal-content, .modal-content { border: none !important; box-shadow: none !important; background: transparent !important; background-color: transparent !important; width: 100% !important; max-width: 100% !important; height: auto !important; max-height: none !important; overflow: visible !important; padding: 0 !important; margin: 0 !important; transform: none !important; }
-          #modal-container .modal-body, .modal-body { padding: 0 !important; margin: 0 !important; height: auto !important; max-height: none !important; overflow: visible !important; background: transparent !important; background-color: transparent !important; }
-          .receipt-wrapper { width: 72mm !important; max-width: 72mm !important; margin: 0 auto !important; padding: 2mm 3mm !important; box-sizing: border-box !important; box-shadow: none !important; border: none !important; border-radius: 0 !important; }
-          .receipt-table th, .receipt-table td { font-size: 11px !important; }
+          #app-container, .main-workspace, .sidebar, .top-header, .toast-container, .modal-header, .modal-footer, .no-print, .receipt-no-print { display: none !important; }
+          #modal-container, .modal-overlay { position: static !important; left: auto !important; top: auto !important; width: 100% !important; height: auto !important; min-height: 0 !important; background: #fff !important; background-color: #fff !important; backdrop-filter: none !important; box-shadow: none !important; display: block !important; opacity: 1 !important; visibility: visible !important; padding: 0 !important; margin: 0 !important; }
+          #modal-container .modal-content, .modal-content { border: none !important; box-shadow: none !important; background: #fff !important; background-color: #fff !important; width: 100% !important; max-width: 100% !important; height: auto !important; max-height: none !important; min-height: 0 !important; overflow: visible !important; padding: 0 !important; margin: 0 !important; transform: none !important; border-radius: 0 !important; }
+          #modal-container .modal-body, .modal-body { padding: 0 !important; margin: 0 !important; height: auto !important; max-height: none !important; overflow: visible !important; background: #fff !important; background-color: #fff !important; }
+          .receipt-wrapper { width: 72mm !important; max-width: 72mm !important; margin: 0 auto !important; padding: 2mm 3mm !important; box-sizing: border-box !important; box-shadow: none !important; border: none !important; border-radius: 0 !important; overflow: visible !important; }
+          .receipt-table { width: 100% !important; table-layout: fixed !important; border-collapse: collapse !important; }
+          .receipt-table th, .receipt-table td { padding: 4px 2px !important; font-size: 11px !important; background: transparent !important; color: #000 !important; max-width: none !important; }
+          .receipt-table th { border-bottom: 1px dashed #000 !important; }
+          .receipt-table td { border-bottom: none !important; }
           #receipt-qrcode-box canvas { display: none !important; }
           #receipt-qrcode-box img, .receipt-qr-img { display: block !important; margin: 0 auto !important; width: 95px !important; height: 95px !important; max-width: 95px !important; }
         }

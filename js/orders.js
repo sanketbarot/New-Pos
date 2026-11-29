@@ -227,6 +227,9 @@ window.views.orders = {
 
   // 1. KITCHEN KANBAN DISPLAY QUEUE
   renderKds(mount) {
+    if (window.db && typeof window.db.processAutoOrderTransitions === "function") {
+      window.db.processAutoOrderTransitions();
+    }
     const allOrders = window.db.get("orders") || [];
     const products = window.db.get("products") || [];
     const categories = window.db.get("categories") || [];
@@ -1564,9 +1567,20 @@ window.views.orders = {
           el.textContent = `${remainingSecs}s`;
 
           // If auto-start period elapsed, auto-advance to preparing
+          const pendingPct = Math.min(100, Math.round((Math.max(0, elapsedSecs) / 15) * 100));
+          const pendingFill = document.querySelector(`[data-progress-fill="${orderId}"]`);
+          if (pendingFill) pendingFill.style.width = `${pendingPct}%`;
+
+          // If auto-start period elapsed, auto-advance to preparing with exact 15s offset
           if (remainingSecs === 0) {
             window.db.updateOrderStatus(orderId, "Preparing");
             this.renderActiveTab();
+            if (window.db && typeof window.db.processAutoOrderTransitions === "function") {
+              window.db.processAutoOrderTransitions();
+            } else {
+              const prepStartIso = new Date(created.getTime() + 15000).toISOString();
+              window.db.updateOrderStatus(orderId, "Preparing", prepStartIso);
+            }
           }
         } else if (lane === "Preparing") {
           const autoPrepStartTime = new Date(createdStr).getTime() + 15 * 1000;

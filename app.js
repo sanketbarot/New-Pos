@@ -241,6 +241,12 @@ const app = {
       this.updateSidebarSummary();
       if (detail.source === "cloud") {
         this.onCloudUpdate(detail.key, detail.val);
+      } else if (detail.key === "orders") {
+        if (this.activeView === "orders" && window.views.orders && typeof window.views.orders.renderActiveTab === "function") {
+          try { window.views.orders.renderActiveTab(); } catch (err) {}
+        } else if (this.activeView === "dashboard" && window.views.dashboard && typeof window.views.dashboard.calculateAndRenderMetrics === "function") {
+          try { window.views.dashboard.calculateAndRenderMetrics(); } catch (err) {}
+        }
       } else if (detail.key === "products" || detail.key === "categories") {
         if (this.activeView === "pos" && window.views.pos && typeof window.views.pos.renderProducts === "function") {
           window.views.pos.renderProducts();
