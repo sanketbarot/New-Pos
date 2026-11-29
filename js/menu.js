@@ -11,7 +11,7 @@ window.views.menu = {
   selectedCategory: "all",
   statusFilter: "all", // 'all' | 'in-stock' | 'out-of-stock' | 'veg' | 'non-veg' | 'high-margin' | 'low-margin' | 'recipe-set' | 'recipe-missing'
   marginTierFilter: null, // null | 'high' | 'med' | 'warn' | 'crit'
-  sortBy: "name-asc", // 'name-asc' | 'name-desc' | 'price-asc' | 'price-desc' | 'margin-desc' | 'recipe-desc'
+  sortBy: "recipe-desc", // 'name-asc' | 'name-desc' | 'price-asc' | 'price-desc' | 'margin-desc' | 'recipe-desc'
   viewMode: "table", // 'table' | 'grid'
   benchmarkCogsPercent: 32, // Default 32% Food Cost / COGS benchmark matching Reports suite
   selectedProductIds: new Set(), // Set of selected IDs for multi-select bulk operations
@@ -378,10 +378,13 @@ window.views.menu = {
           return costB.marginPct - costA.marginPct;
         case "margin-asc":
           return costA.marginPct - costB.marginPct;
-        case "recipe-desc":
-          return costB.recipeCount - costA.recipeCount;
+        case "recipe-desc": {
+          const diff = costB.recipeCount - costA.recipeCount;
+          if (diff !== 0) return diff;
+          return (parseInt((a.id || "").replace(/\D/g, ""), 10) || 0) - (parseInt((b.id || "").replace(/\D/g, ""), 10) || 0);
+        }
         default:
-          return 0;
+          return (parseInt((a.id || "").replace(/\D/g, ""), 10) || 0) - (parseInt((b.id || "").replace(/\D/g, ""), 10) || 0);
       }
     });
 

@@ -72,6 +72,14 @@ function getProductImage(name, categoryId) {
     return "https://images.unsplash.com/photo-1601050690597-df056fb4ce78?w=200&auto=format&fit=crop&q=80";
   }
 
+  // 10. COLD DRINKS & WATER (cat10)
+  if (categoryId === "cat10" || n.includes("cold drink") || n.includes("water bottle")) {
+    if (n.includes("water")) {
+      return "https://images.unsplash.com/photo-1548839140-29a749e1cf4d?w=200&auto=format&fit=crop&q=80";
+    }
+    return "https://images.unsplash.com/photo-1581006852262-e4307cf6283a?w=200&auto=format&fit=crop&q=80";
+  }
+
   return "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=200&auto=format&fit=crop&q=80";
 }
 
@@ -735,6 +743,7 @@ window.views.pos = {
       if (c.icon === "box-tissue") icon = "fa-box-tissue";
       if (c.icon === "bowl-food") icon = "fa-bowl-food";
       if (c.icon === "glass-water") icon = "fa-glass-water";
+      if (c.icon === "bottle-water") icon = "fa-bottle-water";
       if (c.icon === "wine-bottle") icon = "fa-wine-bottle";
       if (c.icon === "plus") icon = "fa-plus";
       if (c.icon === "utensils") icon = "fa-utensils";
@@ -1019,7 +1028,7 @@ window.views.pos = {
       };
     }
     // 8. MOJITO (cat8)
-    if (catId === "cat8" || (!catId && (name.includes("mojito") || name.includes("drink")))) {
+    if (catId === "cat8" || (!catId && name.includes("mojito"))) {
       return {
         id: "cat8",
         emoji: "🍹",
@@ -1042,6 +1051,19 @@ window.views.pos = {
         bgColor: "#eef2ff",
         borderColor: "#c7d2fe",
         accent: "#6366f1"
+      };
+    }
+    // 10. COLD DRINKS & WATER (cat10)
+    if (catId === "cat10" || (!catId && (name.includes("cold drink") || name.includes("water bottle")))) {
+      return {
+        id: "cat10",
+        emoji: "🥤",
+        icon: "fa-bottle-water",
+        shortName: "Cold Drinks",
+        color: "#0284c7",
+        bgColor: "#f0f9ff",
+        borderColor: "#bae6fd",
+        accent: "#0ea5e9"
       };
     }
 
@@ -1264,11 +1286,11 @@ window.views.pos = {
         "Peri Peri Burger",
         "Tandoori Burger",
         "Spicy Schezwan Burger",
-        "Cheese Jalapeno Burger",
+        "Cheezy Jalapeno Burger",
         "Pizzeria Burger",
         "Indian Style Burger",
         "Afghani Burger",
-        "Hot & Spicy Chilli Garlic Burger",
+        "Hot & Spicy Chilly Garlic Burger",
         "Crust & Chilly Special Burger"
       ];
       return {
@@ -1300,9 +1322,9 @@ window.views.pos = {
         "Cheese Blast Aloo Tikki",
         "Cheese Blast Peri Peri",
         "Cheese Blast Tandoori",
-        "Cheese Blast Cheese Jalapeno",
+        "Cheese Blast Cheezy Jalapeno",
         "Cheese Blast Spicy Schezwan",
-        "Cheese Blast Hot & Spicy Chilli Garlic",
+        "Cheese Blast Hot & Spicy Chilly Garlic",
         "Cheese Blast Crust & Chilly Special"
       ];
       return {
@@ -1338,9 +1360,9 @@ window.views.pos = {
         "Tandoori",
         "Spicy Schezwan",
         "Afghani",
-        "Cheese Jalapeno",
+        "Cheezy Jalapeno",
         "Makhani",
-        "Hot & Spicy Chilli Garlic"
+        "Hot & Spicy Chilly Garlic"
       ];
       return {
         type: "sig_sandwich_combo",
@@ -1403,7 +1425,7 @@ window.views.pos = {
       const sigTikka = [
         "Pizzeria",
         "1000 Island",
-        "Cheese Jalapeno",
+        "Cheezy Jalapeno",
         "Spicy Schezwan",
         "Indian Style"
       ];
@@ -1435,7 +1457,7 @@ window.views.pos = {
       const premTikka = [
         "Tandoori",
         "Peri Peri",
-        "Hot & Spicy Chilli Garlic",
+        "Hot & Spicy Chilly Garlic",
         "Afghani Garlic",
         "Crust & Chilly Special"
       ];
@@ -1490,6 +1512,15 @@ window.views.pos = {
     };
   },
 
+  getAvailableAddons() {
+    return [
+      { id: "add_cheese", name: "Extra Cheese Slice", price: 20 },
+      { id: "add_patty", name: "Extra Veg Patty", price: 20 },
+      { id: "add_cheese_patty", name: "Extra Cheese Patty", price: 40 },
+      { id: "add_extra_cheese", name: "Extra Cheese", price: 30 }
+    ];
+  },
+
   openComboSelectionModal(product, existingCartItem = null) {
     const config = this.getComboConfig(product);
     const basePrice = Number(product.price) || 0;
@@ -1504,13 +1535,7 @@ window.views.pos = {
       selectedAddons = existingCartItem.addons || [];
     }
 
-    const availableAddons = [
-      { id: "add_cheese", name: "Extra Cheese Slice", price: 20 },
-      { id: "add_spicy", name: "Extra Spicy Sauce", price: 10 },
-      { id: "add_patty", name: "Extra Veg Patty", price: 30 },
-      { id: "add_jain", name: "Jain Preparation (No Onion/Garlic)", price: 0 },
-      { id: "add_parcel", name: "Special Parcel Box", price: 10 }
-    ];
+    const availableAddons = this.getAvailableAddons();
 
     const slot1 = config.slots[0];
     const slot2 = config.slots[1];
@@ -2516,13 +2541,7 @@ window.views.pos = {
 
     item.addons = item.addons || [];
 
-    const availableAddons = [
-      { id: "add_cheese", name: "Extra Cheese Slice", price: 20 },
-      { id: "add_spicy", name: "Extra Spicy Sauce", price: 10 },
-      { id: "add_patty", name: "Extra Veg Patty", price: 30 },
-      { id: "add_jain", name: "Jain Preparation (No Onion/Garlic)", price: 0 },
-      { id: "add_parcel", name: "Special Parcel Box", price: 10 }
-    ];
+    const availableAddons = this.getAvailableAddons();
 
     const bodyHtml = `
       <div style="display: flex; flex-direction: column; gap: 10px; font-size: 13px;">

@@ -305,7 +305,7 @@ service cloud.firestore {
     // 1. Register Service Worker for PWA
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js?v=5.9")
+        navigator.serviceWorker.register("./sw.js?v=1.0.0")
           .then((reg) => {
             console.log("[PWA] Service Worker registered with scope:", reg.scope);
           })

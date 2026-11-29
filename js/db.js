@@ -13,7 +13,7 @@ const updateSyncStatus = (status, msg = "") => {
   window.dispatchEvent(new CustomEvent("cloud-sync-status", { detail: { status, message: msg } }));
 };
 
-// 9 Standard Categories
+// 10 Standard Categories
 const INITIAL_CATEGORIES = [
   { id: "cat1", name: "Burger", icon: "hamburger" },
   { id: "cat2", name: "Tikka Pav", icon: "hotdog" },
@@ -23,35 +23,36 @@ const INITIAL_CATEGORIES = [
   { id: "cat6", name: "Maggi", icon: "bowl-food" },
   { id: "cat7", name: "Slice", icon: "bread-slice" },
   { id: "cat8", name: "Mojito", icon: "glass-water" },
-  { id: "cat9", name: "Combo", icon: "utensils" }
+  { id: "cat9", name: "Combo", icon: "utensils" },
+  { id: "cat10", name: "Cold Drinks & Water", icon: "bottle-water" }
 ];
 
-// 88 Fresh Menu Items with Exact Food Costing & Gross Profit Margin
+// 93 Fresh Menu Items with Exact Food Costing & Gross Profit Margin
 const INITIAL_PRODUCTS = [
 
   // 1. Burger (cat1)
   // Classic
-  { id: "p1", name: "Classic Burger", price: 59, ingredientCost: 30, packagingCost: 3.5, costPrice: 33.5, grossProfit: 25.5, category: "cat1", subCategory: "Classic", available: true, veg: true, recipe: {} },
-  { id: "p2", name: "Veg Delight Burger", price: 69, ingredientCost: 30, packagingCost: 3.5, costPrice: 33.5, grossProfit: 35.5, category: "cat1", subCategory: "Classic", available: true, veg: true, recipe: {} },
-  { id: "p3", name: "Aloo Tikki Burger", price: 79, ingredientCost: 30, packagingCost: 3.5, costPrice: 33.5, grossProfit: 45.5, category: "cat1", subCategory: "Classic", available: true, veg: true, recipe: {} },
+  { id: "p1", name: "Classic Burger", price: 49, ingredientCost: 30, packagingCost: 3.5, costPrice: 33.5, grossProfit: 15.5, category: "cat1", subCategory: "Classic", available: true, veg: true, recipe: {} },
+  { id: "p2", name: "Veg Delight Burger", price: 59, ingredientCost: 30, packagingCost: 3.5, costPrice: 33.5, grossProfit: 25.5, category: "cat1", subCategory: "Classic", available: true, veg: true, recipe: {} },
+  { id: "p3", name: "Aloo Tikki Burger", price: 69, ingredientCost: 30, packagingCost: 3.5, costPrice: 33.5, grossProfit: 35.5, category: "cat1", subCategory: "Classic", available: true, veg: true, recipe: {} },
   // Signature
   { id: "p4", name: "Makhani Burger", price: 109, ingredientCost: 42.5, packagingCost: 3.5, costPrice: 46, grossProfit: 63, category: "cat1", subCategory: "Signature", available: true, veg: true, recipe: {} },
-  { id: "p5", name: "Spicy Schezwan Burger", price: 119, ingredientCost: 42.5, packagingCost: 3.5, costPrice: 46, grossProfit: 73, category: "cat1", subCategory: "Signature", available: true, veg: true, recipe: {} },
-  { id: "p6", name: "Pizzeria Burger", price: 119, ingredientCost: 42.5, packagingCost: 3.5, costPrice: 46, grossProfit: 73, category: "cat1", subCategory: "Signature", available: true, veg: true, recipe: {} },
-  { id: "p7", name: "Indian Style Burger", price: 129, ingredientCost: 42.5, packagingCost: 3.5, costPrice: 46, grossProfit: 83, category: "cat1", subCategory: "Signature", available: true, veg: true, recipe: {} },
-  { id: "p8", name: "Afghani Burger", price: 129, ingredientCost: 42.5, packagingCost: 3.5, costPrice: 46, grossProfit: 83, category: "cat1", subCategory: "Signature", available: true, veg: true, recipe: {} },
-  { id: "p9", name: "Peri Peri Burger", price: 139, ingredientCost: 42.5, packagingCost: 3.5, costPrice: 46, grossProfit: 93, category: "cat1", subCategory: "Signature", available: true, veg: true, recipe: {} },
-  { id: "p10", name: "Tandoori Burger", price: 139, ingredientCost: 42.5, packagingCost: 3.5, costPrice: 46, grossProfit: 93, category: "cat1", subCategory: "Signature", available: true, veg: true, recipe: {} },
-  { id: "p11", name: "Cheese Jalapeno Burger", price: 139, ingredientCost: 42.5, packagingCost: 3.5, costPrice: 46, grossProfit: 93, category: "cat1", subCategory: "Signature", available: true, veg: true, recipe: {} },
-  { id: "p12", name: "Hot & Spicy Chilli Garlic Burger", price: 139, ingredientCost: 42.5, packagingCost: 3.5, costPrice: 46, grossProfit: 93, category: "cat1", subCategory: "Signature", available: true, veg: true, recipe: {} },
-  { id: "p13", name: "Crust & Chilly Special Burger", price: 149, ingredientCost: 42.5, packagingCost: 3.5, costPrice: 46, grossProfit: 103, category: "cat1", subCategory: "Signature", available: true, veg: true, recipe: {} },
+  { id: "p5", name: "Peri Peri Burger", price: 119, ingredientCost: 42.5, packagingCost: 3.5, costPrice: 46, grossProfit: 73, category: "cat1", subCategory: "Signature", available: true, veg: true, recipe: {} },
+  { id: "p6", name: "Tandoori Burger", price: 119, ingredientCost: 42.5, packagingCost: 3.5, costPrice: 46, grossProfit: 73, category: "cat1", subCategory: "Signature", available: true, veg: true, recipe: {} },
+  { id: "p7", name: "Spicy Schezwan Burger", price: 139, ingredientCost: 42.5, packagingCost: 3.5, costPrice: 46, grossProfit: 93, category: "cat1", subCategory: "Signature", available: true, veg: true, recipe: {} },
+  { id: "p8", name: "Cheezy Jalapeno Burger", price: 139, ingredientCost: 42.5, packagingCost: 3.5, costPrice: 46, grossProfit: 93, category: "cat1", subCategory: "Signature", available: true, veg: true, recipe: {} },
+  { id: "p9", name: "Pizzeria Burger", price: 139, ingredientCost: 42.5, packagingCost: 3.5, costPrice: 46, grossProfit: 93, category: "cat1", subCategory: "Signature", available: true, veg: true, recipe: {} },
+  { id: "p10", name: "Indian Style Burger", price: 149, ingredientCost: 42.5, packagingCost: 3.5, costPrice: 46, grossProfit: 103, category: "cat1", subCategory: "Signature", available: true, veg: true, recipe: {} },
+  { id: "p11", name: "Afghani Burger", price: 149, ingredientCost: 42.5, packagingCost: 3.5, costPrice: 46, grossProfit: 103, category: "cat1", subCategory: "Signature", available: true, veg: true, recipe: {} },
+  { id: "p12", name: "Hot & Spicy Chilly Garlic Burger", price: 149, ingredientCost: 42.5, packagingCost: 3.5, costPrice: 46, grossProfit: 103, category: "cat1", subCategory: "Signature", available: true, veg: true, recipe: {} },
+  { id: "p13", name: "Crust & Chilly Special Burger", price: 169, ingredientCost: 42.5, packagingCost: 3.5, costPrice: 46, grossProfit: 123, category: "cat1", subCategory: "Signature", available: true, veg: true, recipe: {} },
   // Premium
-  { id: "p14", name: "Cheese Blast Aloo Tikki", price: 159, ingredientCost: 62.5, packagingCost: 3.5, costPrice: 66, grossProfit: 93, category: "cat1", subCategory: "Premium", available: true, veg: true, recipe: {} },
-  { id: "p15", name: "Cheese Blast Peri Peri", price: 169, ingredientCost: 62.5, packagingCost: 3.5, costPrice: 66, grossProfit: 103, category: "cat1", subCategory: "Premium", available: true, veg: true, recipe: {} },
-  { id: "p16", name: "Cheese Blast Tandoori", price: 169, ingredientCost: 62.5, packagingCost: 3.5, costPrice: 66, grossProfit: 103, category: "cat1", subCategory: "Premium", available: true, veg: true, recipe: {} },
-  { id: "p17", name: "Cheese Blast Cheese Jalapeno", price: 169, ingredientCost: 62.5, packagingCost: 3.5, costPrice: 66, grossProfit: 103, category: "cat1", subCategory: "Premium", available: true, veg: true, recipe: {} },
+  { id: "p14", name: "Cheese Blast Aloo Tikki", price: 149, ingredientCost: 62.5, packagingCost: 3.5, costPrice: 66, grossProfit: 83, category: "cat1", subCategory: "Premium", available: true, veg: true, recipe: {} },
+  { id: "p15", name: "Cheese Blast Peri Peri", price: 159, ingredientCost: 62.5, packagingCost: 3.5, costPrice: 66, grossProfit: 93, category: "cat1", subCategory: "Premium", available: true, veg: true, recipe: {} },
+  { id: "p16", name: "Cheese Blast Tandoori", price: 159, ingredientCost: 62.5, packagingCost: 3.5, costPrice: 66, grossProfit: 93, category: "cat1", subCategory: "Premium", available: true, veg: true, recipe: {} },
+  { id: "p17", name: "Cheese Blast Cheezy Jalapeno", price: 159, ingredientCost: 62.5, packagingCost: 3.5, costPrice: 66, grossProfit: 93, category: "cat1", subCategory: "Premium", available: true, veg: true, recipe: {} },
   { id: "p18", name: "Cheese Blast Spicy Schezwan", price: 169, ingredientCost: 62.5, packagingCost: 3.5, costPrice: 66, grossProfit: 103, category: "cat1", subCategory: "Premium", available: true, veg: true, recipe: {} },
-  { id: "p19", name: "Cheese Blast Hot & Spicy Chilli Garlic", price: 169, ingredientCost: 62.5, packagingCost: 3.5, costPrice: 66, grossProfit: 103, category: "cat1", subCategory: "Premium", available: true, veg: true, recipe: {} },
+  { id: "p19", name: "Cheese Blast Hot & Spicy Chilly Garlic", price: 169, ingredientCost: 62.5, packagingCost: 3.5, costPrice: 66, grossProfit: 103, category: "cat1", subCategory: "Premium", available: true, veg: true, recipe: {} },
   { id: "p20", name: "Cheese Blast Crust & Chilly Special", price: 179, ingredientCost: 62.5, packagingCost: 3.5, costPrice: 66, grossProfit: 113, category: "cat1", subCategory: "Premium", available: true, veg: true, recipe: {} },
 
   // 2. Tikka Pav (cat2)
@@ -61,22 +62,22 @@ const INITIAL_PRODUCTS = [
   // Signature
   { id: "p23", name: "Pizzeria Tikka Pav", price: 179, ingredientCost: 75, packagingCost: 5, costPrice: 80, grossProfit: 99, category: "cat2", subCategory: "Signature", available: true, veg: true, recipe: {} },
   { id: "p24", name: "1000 Island Tikka Pav", price: 179, ingredientCost: 75, packagingCost: 5, costPrice: 80, grossProfit: 99, category: "cat2", subCategory: "Signature", available: true, veg: true, recipe: {} },
-  { id: "p25", name: "Cheese Jalapeno Tikka Pav", price: 189, ingredientCost: 75, packagingCost: 5, costPrice: 80, grossProfit: 109, category: "cat2", subCategory: "Signature", available: true, veg: true, recipe: {} },
+  { id: "p25", name: "Cheezy Jalapeno Tikka Pav", price: 189, ingredientCost: 75, packagingCost: 5, costPrice: 80, grossProfit: 109, category: "cat2", subCategory: "Signature", available: true, veg: true, recipe: {} },
   { id: "p26", name: "Spicy Schezwan Tikka Pav", price: 189, ingredientCost: 75, packagingCost: 5, costPrice: 80, grossProfit: 109, category: "cat2", subCategory: "Signature", available: true, veg: true, recipe: {} },
   { id: "p27", name: "Indian Style Tikka Pav", price: 189, ingredientCost: 75, packagingCost: 5, costPrice: 80, grossProfit: 109, category: "cat2", subCategory: "Signature", available: true, veg: true, recipe: {} },
   // Premium
   { id: "p28", name: "Tandoori Tikka Pav", price: 199, ingredientCost: 92.5, packagingCost: 5, costPrice: 97.5, grossProfit: 101.5, category: "cat2", subCategory: "Premium", available: true, veg: true, recipe: {} },
   { id: "p29", name: "Peri Peri Tikka Pav", price: 199, ingredientCost: 92.5, packagingCost: 5, costPrice: 97.5, grossProfit: 101.5, category: "cat2", subCategory: "Premium", available: true, veg: true, recipe: {} },
-  { id: "p30", name: "Hot & Spicy Chilli Garlic Tikka Pav", price: 199, ingredientCost: 92.5, packagingCost: 5, costPrice: 97.5, grossProfit: 101.5, category: "cat2", subCategory: "Premium", available: true, veg: true, recipe: {} },
+  { id: "p30", name: "Hot & Spicy Chilly Garlic Tikka Pav", price: 199, ingredientCost: 92.5, packagingCost: 5, costPrice: 97.5, grossProfit: 101.5, category: "cat2", subCategory: "Premium", available: true, veg: true, recipe: {} },
   { id: "p31", name: "Afghani Garlic Tikka Pav", price: 209, ingredientCost: 92.5, packagingCost: 5, costPrice: 97.5, grossProfit: 111.5, category: "cat2", subCategory: "Premium", available: true, veg: true, recipe: {} },
   { id: "p32", name: "Crust & Chilly Special Tikka Pav", price: 229, ingredientCost: 92.5, packagingCost: 5, costPrice: 97.5, grossProfit: 131.5, category: "cat2", subCategory: "Premium", available: true, veg: true, recipe: {} },
 
   // 3. Sandwich (cat3)
   // Classic
   { id: "p33", name: "Veg Sandwich", price: 99, ingredientCost: 80, packagingCost: 5, costPrice: 85, grossProfit: 14, category: "cat3", subCategory: "Classic", available: true, veg: true, recipe: {} },
-  { id: "p34", name: "Cheese Chutney Sandwich", price: 119, ingredientCost: 80, packagingCost: 5, costPrice: 85, grossProfit: 34, category: "cat3", subCategory: "Classic", available: true, veg: true, recipe: {} },
-  { id: "p35", name: "Coleslaw Cheese Sandwich", price: 129, ingredientCost: 80, packagingCost: 5, costPrice: 85, grossProfit: 44, category: "cat3", subCategory: "Classic", available: true, veg: true, recipe: {} },
-  { id: "p36", name: "Veg Cheese Sandwich", price: 129, ingredientCost: 80, packagingCost: 5, costPrice: 85, grossProfit: 44, category: "cat3", subCategory: "Classic", available: true, veg: true, recipe: {} },
+  { id: "p34", name: "Cheese Chutney Sandwich", price: 109, ingredientCost: 80, packagingCost: 5, costPrice: 85, grossProfit: 24, category: "cat3", subCategory: "Classic", available: true, veg: true, recipe: {} },
+  { id: "p35", name: "Veg Cheese Sandwich", price: 119, ingredientCost: 80, packagingCost: 5, costPrice: 85, grossProfit: 34, category: "cat3", subCategory: "Classic", available: true, veg: true, recipe: {} },
+  { id: "p36", name: "Coleslaw Cheese Sandwich", price: 119, ingredientCost: 80, packagingCost: 5, costPrice: 85, grossProfit: 34, category: "cat3", subCategory: "Classic", available: true, veg: true, recipe: {} },
   // Signature
   { id: "p37", name: "Junglee Sandwich", price: 169, ingredientCost: 100, packagingCost: 5, costPrice: 105, grossProfit: 64, category: "cat3", subCategory: "Signature", available: true, veg: true, recipe: {} },
   { id: "p38", name: "Pizzeria Sandwich", price: 179, ingredientCost: 100, packagingCost: 5, costPrice: 105, grossProfit: 74, category: "cat3", subCategory: "Signature", available: true, veg: true, recipe: {} },
@@ -85,57 +86,57 @@ const INITIAL_PRODUCTS = [
   { id: "p41", name: "Tandoori Sandwich", price: 189, ingredientCost: 100, packagingCost: 5, costPrice: 105, grossProfit: 84, category: "cat3", subCategory: "Signature", available: true, veg: true, recipe: {} },
   { id: "p42", name: "Spicy Schezwan Sandwich", price: 189, ingredientCost: 100, packagingCost: 5, costPrice: 105, grossProfit: 84, category: "cat3", subCategory: "Signature", available: true, veg: true, recipe: {} },
   { id: "p43", name: "Afghani Sandwich", price: 189, ingredientCost: 100, packagingCost: 5, costPrice: 105, grossProfit: 84, category: "cat3", subCategory: "Signature", available: true, veg: true, recipe: {} },
-  { id: "p44", name: "Cheese Jalapeno Sandwich", price: 189, ingredientCost: 100, packagingCost: 5, costPrice: 105, grossProfit: 84, category: "cat3", subCategory: "Signature", available: true, veg: true, recipe: {} },
+  { id: "p44", name: "Cheezy Jalapeno Sandwich", price: 189, ingredientCost: 100, packagingCost: 5, costPrice: 105, grossProfit: 84, category: "cat3", subCategory: "Signature", available: true, veg: true, recipe: {} },
   { id: "p45", name: "Makhani Sandwich", price: 189, ingredientCost: 100, packagingCost: 5, costPrice: 105, grossProfit: 84, category: "cat3", subCategory: "Signature", available: true, veg: true, recipe: {} },
-  { id: "p46", name: "Hot & Spicy Chilli Garlic Sandwich", price: 189, ingredientCost: 100, packagingCost: 5, costPrice: 105, grossProfit: 84, category: "cat3", subCategory: "Signature", available: true, veg: true, recipe: {} },
+  { id: "p46", name: "Hot & Spicy Chilly Garlic Sandwich", price: 189, ingredientCost: 100, packagingCost: 5, costPrice: 105, grossProfit: 84, category: "cat3", subCategory: "Signature", available: true, veg: true, recipe: {} },
   // Premium
-  { id: "p47", name: "Tandoori Paneer Sandwich", price: 209, ingredientCost: 120, packagingCost: 5, costPrice: 125, grossProfit: 84, category: "cat3", subCategory: "Premium", available: true, veg: true, recipe: {} },
-  { id: "p48", name: "Peri Peri Paneer Sandwich", price: 209, ingredientCost: 120, packagingCost: 5, costPrice: 125, grossProfit: 84, category: "cat3", subCategory: "Premium", available: true, veg: true, recipe: {} },
-  { id: "p49", name: "Indian Style Paneer Sandwich", price: 209, ingredientCost: 120, packagingCost: 5, costPrice: 125, grossProfit: 84, category: "cat3", subCategory: "Premium", available: true, veg: true, recipe: {} },
+  { id: "p47", name: "Tandoori Paneer Sandwich", price: 199, ingredientCost: 120, packagingCost: 5, costPrice: 125, grossProfit: 74, category: "cat3", subCategory: "Premium", available: true, veg: true, recipe: {} },
+  { id: "p48", name: "Peri Peri Paneer Sandwich", price: 199, ingredientCost: 120, packagingCost: 5, costPrice: 125, grossProfit: 74, category: "cat3", subCategory: "Premium", available: true, veg: true, recipe: {} },
+  { id: "p49", name: "Indian Style Paneer Sandwich", price: 199, ingredientCost: 120, packagingCost: 5, costPrice: 125, grossProfit: 74, category: "cat3", subCategory: "Premium", available: true, veg: true, recipe: {} },
   { id: "p50", name: "Afghani Garlic Paneer Sandwich", price: 209, ingredientCost: 120, packagingCost: 5, costPrice: 125, grossProfit: 84, category: "cat3", subCategory: "Premium", available: true, veg: true, recipe: {} },
   { id: "p51", name: "Spicy Schezwan Paneer Sandwich", price: 209, ingredientCost: 120, packagingCost: 5, costPrice: 125, grossProfit: 84, category: "cat3", subCategory: "Premium", available: true, veg: true, recipe: {} },
   { id: "p52", name: "Crust & Chilly Premium Sandwich", price: 219, ingredientCost: 120, packagingCost: 5, costPrice: 125, grossProfit: 94, category: "cat3", subCategory: "Premium", available: true, veg: true, recipe: {} },
 
   // 4. Frankie (cat4)
   // Regular
-  { id: "p53", name: "Veg Delight Frankie", price: 139, ingredientCost: 90, packagingCost: 5, costPrice: 95, grossProfit: 44, category: "cat4", subCategory: "Regular", available: true, veg: true, recipe: {} },
-  { id: "p54", name: "Corn Delight Frankie", price: 149, ingredientCost: 80, packagingCost: 5, costPrice: 85, grossProfit: 64, category: "cat4", subCategory: "Regular", available: true, veg: true, recipe: {} },
+  { id: "p53", name: "Veg Delight Frankie", price: 129, ingredientCost: 90, packagingCost: 5, costPrice: 95, grossProfit: 34, category: "cat4", subCategory: "Regular", available: true, veg: true, recipe: {} },
+  { id: "p54", name: "Corn Delight Frankie", price: 139, ingredientCost: 80, packagingCost: 5, costPrice: 85, grossProfit: 54, category: "cat4", subCategory: "Regular", available: true, veg: true, recipe: {} },
   { id: "p55", name: "Paneer Delight Frankie", price: 149, ingredientCost: 80, packagingCost: 5, costPrice: 85, grossProfit: 64, category: "cat4", subCategory: "Regular", available: true, veg: true, recipe: {} },
-  { id: "p56", name: "Cheese Chilli Paneer Frankie", price: 159, ingredientCost: 80, packagingCost: 5, costPrice: 85, grossProfit: 74, category: "cat4", subCategory: "Regular", available: true, veg: true, recipe: {} },
-  { id: "p57", name: "Cheese Chilli Corn Frankie", price: 159, ingredientCost: 80, packagingCost: 5, costPrice: 85, grossProfit: 74, category: "cat4", subCategory: "Regular", available: true, veg: true, recipe: {} },
+  { id: "p56", name: "Cheese Chilly Paneer Frankie", price: 149, ingredientCost: 80, packagingCost: 5, costPrice: 85, grossProfit: 64, category: "cat4", subCategory: "Regular", available: true, veg: true, recipe: {} },
+  { id: "p57", name: "Cheese Chilly Corn Frankie", price: 149, ingredientCost: 80, packagingCost: 5, costPrice: 85, grossProfit: 64, category: "cat4", subCategory: "Regular", available: true, veg: true, recipe: {} },
   // Special
-  { id: "p58", name: "Tandoori Frankie", price: 179, ingredientCost: 90, packagingCost: 5, costPrice: 95, grossProfit: 84, category: "cat4", subCategory: "Special", available: true, veg: true, recipe: {} },
-  { id: "p59", name: "Peri Peri Frankie", price: 179, ingredientCost: 90, packagingCost: 5, costPrice: 95, grossProfit: 84, category: "cat4", subCategory: "Special", available: true, veg: true, recipe: {} },
-  { id: "p60", name: "Crust & Chilly Special Frankie", price: 199, ingredientCost: 90, packagingCost: 5, costPrice: 95, grossProfit: 104, category: "cat4", subCategory: "Special", available: true, veg: true, recipe: {} },
+  { id: "p58", name: "Tandoori Frankie", price: 169, ingredientCost: 90, packagingCost: 5, costPrice: 95, grossProfit: 74, category: "cat4", subCategory: "Special", available: true, veg: true, recipe: {} },
+  { id: "p59", name: "Peri Peri Frankie", price: 169, ingredientCost: 90, packagingCost: 5, costPrice: 95, grossProfit: 74, category: "cat4", subCategory: "Special", available: true, veg: true, recipe: {} },
+  { id: "p60", name: "Crust & Chilly Special Frankie", price: 189, ingredientCost: 90, packagingCost: 5, costPrice: 95, grossProfit: 94, category: "cat4", subCategory: "Special", available: true, veg: true, recipe: {} },
 
   // 5. French Fries (cat5)
   // Regular
-  { id: "p61", name: "Golden Fries", price: 89, ingredientCost: 40, packagingCost: 5, costPrice: 45, grossProfit: 44, category: "cat5", subCategory: "Regular", available: true, veg: true, recipe: {} },
-  { id: "p62", name: "Peri Peri Fries", price: 109, ingredientCost: 50, packagingCost: 5, costPrice: 55, grossProfit: 54, category: "cat5", subCategory: "Regular", available: true, veg: true, recipe: {} },
+  { id: "p61", name: "Golden Fries", price: 79, ingredientCost: 40, packagingCost: 5, costPrice: 45, grossProfit: 34, category: "cat5", subCategory: "Regular", available: true, veg: true, recipe: {} },
+  { id: "p62", name: "Peri Peri Fries", price: 99, ingredientCost: 50, packagingCost: 5, costPrice: 55, grossProfit: 44, category: "cat5", subCategory: "Regular", available: true, veg: true, recipe: {} },
   // Loaded
-  { id: "p63", name: "Cheesy Loaded Fries", price: 129, ingredientCost: 65, packagingCost: 5, costPrice: 70, grossProfit: 59, category: "cat5", subCategory: "Loaded", available: true, veg: true, recipe: {} },
+  { id: "p63", name: "Cheesy Loaded Fries", price: 119, ingredientCost: 65, packagingCost: 5, costPrice: 70, grossProfit: 49, category: "cat5", subCategory: "Loaded", available: true, veg: true, recipe: {} },
 
   // 6. Maggi (cat6)
   // Regular
-  { id: "p64", name: "Classic Masala Maggi", price: 69, ingredientCost: 25, packagingCost: 5, costPrice: 30, grossProfit: 39, category: "cat6", subCategory: "Regular", available: true, veg: true, recipe: {} },
-  { id: "p65", name: "Tadka Maggi", price: 89, ingredientCost: 30, packagingCost: 5, costPrice: 35, grossProfit: 54, category: "cat6", subCategory: "Regular", available: true, veg: true, recipe: {} },
+  { id: "p64", name: "Masala Maggi", price: 59, ingredientCost: 25, packagingCost: 5, costPrice: 30, grossProfit: 29, category: "cat6", subCategory: "Regular", available: true, veg: true, recipe: {} },
+  { id: "p65", name: "Tadka Maggi", price: 79, ingredientCost: 30, packagingCost: 5, costPrice: 35, grossProfit: 44, category: "cat6", subCategory: "Regular", available: true, veg: true, recipe: {} },
   // Special
-  { id: "p66", name: "Veg Loaded Maggi", price: 99, ingredientCost: 35, packagingCost: 5, costPrice: 40, grossProfit: 59, category: "cat6", subCategory: "Special", available: true, veg: true, recipe: {} },
-  { id: "p67", name: "Cheese Blast Maggi", price: 109, ingredientCost: 40, packagingCost: 5, costPrice: 45, grossProfit: 64, category: "cat6", subCategory: "Special", available: true, veg: true, recipe: {} },
-  { id: "p68", name: "Cheese Blast Tadka Maggi", price: 119, ingredientCost: 45, packagingCost: 5, costPrice: 50, grossProfit: 69, category: "cat6", subCategory: "Special", available: true, veg: true, recipe: {} },
-  { id: "p69", name: "Cheese Blast Veg Loaded Maggi", price: 129, ingredientCost: 50, packagingCost: 5, costPrice: 55, grossProfit: 74, category: "cat6", subCategory: "Special", available: true, veg: true, recipe: {} },
+  { id: "p66", name: "Veg Loaded Maggi", price: 89, ingredientCost: 35, packagingCost: 5, costPrice: 40, grossProfit: 49, category: "cat6", subCategory: "Special", available: true, veg: true, recipe: {} },
+  { id: "p67", name: "Cheese Blast Maggi", price: 99, ingredientCost: 40, packagingCost: 5, costPrice: 45, grossProfit: 54, category: "cat6", subCategory: "Special", available: true, veg: true, recipe: {} },
+  { id: "p68", name: "Cheese Blast Tadka Maggi", price: 109, ingredientCost: 45, packagingCost: 5, costPrice: 50, grossProfit: 59, category: "cat6", subCategory: "Special", available: true, veg: true, recipe: {} },
+  { id: "p69", name: "Cheese Blast Veg. Loaded Maggi", price: 119, ingredientCost: 50, packagingCost: 5, costPrice: 55, grossProfit: 64, category: "cat6", subCategory: "Special", available: true, veg: true, recipe: {} },
 
   // 7. Slice (cat7)
   // Regular
-  { id: "p70", name: "Butter Slice", price: 39, ingredientCost: 12, packagingCost: 5, costPrice: 17, grossProfit: 22, category: "cat7", subCategory: "Regular", available: true, veg: true, recipe: {} },
+  { id: "p70", name: "Butter Slice", price: 29, ingredientCost: 12, packagingCost: 5, costPrice: 17, grossProfit: 12, category: "cat7", subCategory: "Regular", available: true, veg: true, recipe: {} },
   { id: "p71", name: "Sing Sev Slice", price: 39, ingredientCost: 14, packagingCost: 5, costPrice: 19, grossProfit: 20, category: "cat7", subCategory: "Regular", available: true, veg: true, recipe: {} },
-  { id: "p72", name: "Jam Slice", price: 49, ingredientCost: 15, packagingCost: 5, costPrice: 20, grossProfit: 29, category: "cat7", subCategory: "Regular", available: true, veg: true, recipe: {} },
-  { id: "p73", name: "Chocolate Slice", price: 49, ingredientCost: 18, packagingCost: 5, costPrice: 23, grossProfit: 26, category: "cat7", subCategory: "Regular", available: true, veg: true, recipe: {} },
-  { id: "p74", name: "Cheese Slice", price: 49, ingredientCost: 20, packagingCost: 5, costPrice: 25, grossProfit: 24, category: "cat7", subCategory: "Regular", available: true, veg: true, recipe: {} },
+  { id: "p72", name: "Jam Slice", price: 39, ingredientCost: 15, packagingCost: 5, costPrice: 20, grossProfit: 19, category: "cat7", subCategory: "Regular", available: true, veg: true, recipe: {} },
+  { id: "p73", name: "Chocolate Slice", price: 39, ingredientCost: 18, packagingCost: 5, costPrice: 23, grossProfit: 16, category: "cat7", subCategory: "Regular", available: true, veg: true, recipe: {} },
+  { id: "p74", name: "Cheese Slice", price: 39, ingredientCost: 20, packagingCost: 5, costPrice: 25, grossProfit: 14, category: "cat7", subCategory: "Regular", available: true, veg: true, recipe: {} },
   // Special
-  { id: "p75", name: "Cheese Chutney Slice", price: 59, ingredientCost: 22, packagingCost: 5, costPrice: 27, grossProfit: 32, category: "cat7", subCategory: "Special", available: true, veg: true, recipe: {} },
-  { id: "p76", name: "Cheese Jam Slice", price: 59, ingredientCost: 22, packagingCost: 5, costPrice: 27, grossProfit: 32, category: "cat7", subCategory: "Special", available: true, veg: true, recipe: {} },
-  { id: "p77", name: "Cheese Chocolate Slice", price: 59, ingredientCost: 25, packagingCost: 5, costPrice: 30, grossProfit: 29, category: "cat7", subCategory: "Special", available: true, veg: true, recipe: {} },
+  { id: "p75", name: "Cheese Chutney Slice", price: 49, ingredientCost: 22, packagingCost: 5, costPrice: 27, grossProfit: 22, category: "cat7", subCategory: "Special", available: true, veg: true, recipe: {} },
+  { id: "p76", name: "Cheese Jam Slice", price: 49, ingredientCost: 22, packagingCost: 5, costPrice: 27, grossProfit: 22, category: "cat7", subCategory: "Special", available: true, veg: true, recipe: {} },
+  { id: "p77", name: "Cheese Chocolate Slice", price: 49, ingredientCost: 25, packagingCost: 5, costPrice: 30, grossProfit: 19, category: "cat7", subCategory: "Special", available: true, veg: true, recipe: {} },
 
   // 8. Mojito (cat8)
   // Regular
@@ -147,16 +148,22 @@ const INITIAL_PRODUCTS = [
   { id: "p82", name: "Cranberry Mojito", price: 99, ingredientCost: 40, packagingCost: 5, costPrice: 45, grossProfit: 54, category: "cat8", subCategory: "Special", available: true, veg: true, recipe: {} },
 
   // 9. Combo (cat9)
-  // Signature
-  { id: "p83", name: "Signature Burger + Fries + Cold Drink", price: 179, ingredientCost: 85, packagingCost: 5, costPrice: 90, grossProfit: 89, category: "cat9", subCategory: "Signature", available: true, veg: true, recipe: {} },
-  // Premium
-  { id: "p84", name: "Premium Burger + Fries + Mojito", price: 209, ingredientCost: 125, packagingCost: 5, costPrice: 130, grossProfit: 79, category: "cat9", subCategory: "Premium", available: true, veg: true, recipe: {} },
-  // Signature
-  { id: "p85", name: "Signature Tikka Pav + Fries + Cold Drink", price: 219, ingredientCost: 110, packagingCost: 5, costPrice: 115, grossProfit: 104, category: "cat9", subCategory: "Signature", available: true, veg: true, recipe: {} },
-  { id: "p86", name: "Signature Sandwich + Fries + Cold Drink", price: 249, ingredientCost: 150, packagingCost: 5, costPrice: 155, grossProfit: 94, category: "cat9", subCategory: "Signature", available: true, veg: true, recipe: {} },
-  // Premium
-  { id: "p87", name: "Premium Tikka Pav + Fries + Mojito", price: 289, ingredientCost: 145, packagingCost: 5, costPrice: 150, grossProfit: 139, category: "cat9", subCategory: "Premium", available: true, veg: true, recipe: {} },
-  { id: "p88", name: "Premium Sandwich + Fries + Mojito", price: 299, ingredientCost: 180, packagingCost: 5, costPrice: 185, grossProfit: 114, category: "cat9", subCategory: "Premium", available: true, veg: true, recipe: {} }
+  // Burger Combo
+  { id: "p83", name: "Signature Burger + Fries + Cold Drink", price: 199, ingredientCost: 85, packagingCost: 5, costPrice: 90, grossProfit: 109, category: "cat9", subCategory: "Signature", available: true, veg: true, recipe: {} },
+  { id: "p84", name: "Premium Burger + Fries + Mojito", price: 249, ingredientCost: 125, packagingCost: 5, costPrice: 130, grossProfit: 119, category: "cat9", subCategory: "Premium", available: true, veg: true, recipe: {} },
+  // Sandwich Combo
+  { id: "p85", name: "Signature Sandwich + Fries + Cold Drink", price: 249, ingredientCost: 150, packagingCost: 5, costPrice: 155, grossProfit: 94, category: "cat9", subCategory: "Signature", available: true, veg: true, recipe: {} },
+  { id: "p86", name: "Premium Sandwich + Fries + Mojito", price: 299, ingredientCost: 180, packagingCost: 5, costPrice: 185, grossProfit: 114, category: "cat9", subCategory: "Premium", available: true, veg: true, recipe: {} },
+  // Tikka Pav Combo
+  { id: "p87", name: "Signature Tikka Pav + Fries + Cold Drink", price: 249, ingredientCost: 110, packagingCost: 5, costPrice: 115, grossProfit: 134, category: "cat9", subCategory: "Signature", available: true, veg: true, recipe: {} },
+  { id: "p88", name: "Premium Tikka Pav + Fries + Mojito", price: 299, ingredientCost: 145, packagingCost: 5, costPrice: 150, grossProfit: 149, category: "cat9", subCategory: "Premium", available: true, veg: true, recipe: {} },
+
+  // 10. Cold Drinks & Water (cat10)
+  { id: "p89", name: "Cold Drink (Small)", price: 10, ingredientCost: 8, packagingCost: 0, costPrice: 8, grossProfit: 2, category: "cat10", subCategory: "Beverages", available: true, veg: true, recipe: {} },
+  { id: "p90", name: "Cold Drink (Medium)", price: 20, ingredientCost: 16, packagingCost: 0, costPrice: 16, grossProfit: 4, category: "cat10", subCategory: "Beverages", available: true, veg: true, recipe: {} },
+  { id: "p91", name: "Cold Drink (Large)", price: 30, ingredientCost: 24, packagingCost: 0, costPrice: 24, grossProfit: 6, category: "cat10", subCategory: "Beverages", available: true, veg: true, recipe: {} },
+  { id: "p92", name: "Water Bottle (Small)", price: 10, ingredientCost: 4, packagingCost: 0, costPrice: 4, grossProfit: 6, category: "cat10", subCategory: "Beverages", available: true, veg: true, recipe: {} },
+  { id: "p93", name: "Water Bottle (Large)", price: 20, ingredientCost: 7, packagingCost: 0, costPrice: 7, grossProfit: 13, category: "cat10", subCategory: "Beverages", available: true, veg: true, recipe: {} }
 ];
 
 const db = {
@@ -229,14 +236,22 @@ const db = {
       }
 
       // Match with master catalog INITIAL_PRODUCTS to enforce 1-to-88 numbering, revised prices, costing, and margins
+      const normalizeNameKey = (str) => (str || "")
+        .replace(/\s*(Tikka Pav|Sandwich|Frankie|Maggi|Burger)/gi, "")
+        .replace(/\bcheezy\b/gi, "cheese")
+        .replace(/\bchilly\b/gi, "chilli")
+        .replace(/\bclassic\s+masala\b/gi, "masala")
+        .replace(/veg\./gi, "veg")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLowerCase();
+
       const seedMatch = INITIAL_PRODUCTS.find(sp => {
         if (sp.category === p.category) {
           if (sp.category === "cat9") {
             return sp.name.toLowerCase().trim() === (p.name || "").toLowerCase().trim();
           }
-          const spNorm = sp.name.replace(/\s*(Tikka Pav|Sandwich|Frankie|Maggi|Burger)/gi, "").trim().toLowerCase();
-          const pNorm = (p.name || "").replace(/\s*(Tikka Pav|Sandwich|Frankie|Maggi|Burger)/gi, "").trim().toLowerCase();
-          return spNorm === pNorm;
+          return normalizeNameKey(sp.name) === normalizeNameKey(p.name);
         }
         return (sp.name || "").toLowerCase() === (p.name || "").toLowerCase();
       }) || INITIAL_PRODUCTS.find(sp => sp.id === p.id);
@@ -302,7 +317,12 @@ const db = {
       this.seedData();
       localStorage.setItem(DB_PREFIX + "initialized", "true");
       localStorage.setItem(DB_PREFIX + "catalog_v2", "true");
-      console.log("Crust & Chilly POS: Database initialized with new 88-item menu catalog.");
+      localStorage.setItem(DB_PREFIX + "catalog_v3", "true");
+      localStorage.setItem(DB_PREFIX + "catalog_v4", "true");
+      localStorage.setItem(DB_PREFIX + "catalog_v5", "true");
+      localStorage.setItem(DB_PREFIX + "catalog_v6", "true");
+      localStorage.setItem(DB_PREFIX + "catalog_v7", "true");
+      console.log("Crust & Chilly POS: Database initialized with 93-item menu catalog.");
     } else {
       // Auto-update missing settings without overwriting user custom changes
       const currentSettings = this.get("settings") || {};
@@ -327,11 +347,25 @@ const db = {
         localStorage.setItem(DB_PREFIX + "catalog_v3", "true");
         localStorage.setItem(DB_PREFIX + "catalog_v4", "true");
         localStorage.setItem(DB_PREFIX + "catalog_v5", "true");
-      } else if (!this.get("catalog_v5")) {
-        // Nov 2026 Resequencing: 1-to-88 exact menu numbering & prices
-        this.set("products", INITIAL_PRODUCTS);
+        localStorage.setItem(DB_PREFIX + "catalog_v6", "true");
+        localStorage.setItem(DB_PREFIX + "catalog_v7", "true");
+      } else if (!this.get("catalog_v7")) {
+        // Add Cold Drinks & Water category (cat10, p89-p93) -> 93 items across 10 categories
+        const cat10 = INITIAL_CATEGORIES.find(c => c.id === "cat10");
+        const mergedCats = currentCats.some(c => c && c.id === "cat10")
+          ? currentCats
+          : [...currentCats, ...(cat10 ? [cat10] : [])];
+        this.set("categories", mergedCats);
+
+        const normExisting = this.normalizeProducts(currentProducts).list;
+        const existingIds = new Set(normExisting.map(p => p.id));
+        const newBeverages = INITIAL_PRODUCTS.filter(p => !existingIds.has(p.id));
+        this.set("products", [...normExisting, ...newBeverages]);
+
         localStorage.setItem(DB_PREFIX + "catalog_v5", "true");
-        console.log("Crust & Chilly POS: Menu catalog updated to v5 with 1-to-88 numbering.");
+        localStorage.setItem(DB_PREFIX + "catalog_v6", "true");
+        localStorage.setItem(DB_PREFIX + "catalog_v7", "true");
+        console.log("Crust & Chilly POS: Menu catalog updated to v7 with Cold Drinks & Water (93 items).");
       } else {
         const normResult = this.normalizeProducts(currentProducts);
         if (normResult.updated) {
@@ -375,7 +409,8 @@ const db = {
           console.warn("Firestore offline persistence notice:", err.code);
         });
 
-        // Ensure Firestore cloud immediately receives and persists the latest 88 menu items with 1-to-88 numbering and revised prices
+        // Ensure Firestore cloud immediately receives and persists the latest 10 categories & 93 menu items
+        this.syncToFirebase("categories", INITIAL_CATEGORIES);
         this.syncToFirebase("products", INITIAL_PRODUCTS);
 
         // Real-time synchronization of local keys with Firestore documents
@@ -463,12 +498,28 @@ const db = {
                     val = Math.max(localCounter, remoteCounter);
                   }
 
-                  // Normalize products if fetched from cloud to keep 1-to-88 numbering & prices up-to-date
+                  // Ensure Cold Drinks & Water (cat10) exists in synced categories
+                  if (key === "categories" && Array.isArray(val)) {
+                    if (!val.some(c => c && c.id === "cat10")) {
+                      const cat10 = INITIAL_CATEGORIES.find(c => c.id === "cat10");
+                      if (cat10) {
+                        val = [...val, cat10];
+                        this.syncToFirebase("categories", val);
+                      }
+                    }
+                  }
+
+                  // Normalize products if fetched from cloud to keep 1-to-93 numbering & printed menu serial order up-to-date
                   if (key === "products" && Array.isArray(val)) {
                     const normCloud = this.normalizeProducts(val);
                     val = normCloud.list;
-                    const isV5Valid = val.length === 88 && val[4] && val[4].id === "p5" && val[4].name === "Spicy Schezwan Burger";
-                    if (normCloud.updated || !isV5Valid) {
+                    const isV8Valid = val.length === 93 &&
+                      val[0] && val[0].id === "p1" && val[0].price === 49 &&
+                      val[4] && val[4].id === "p5" && val[4].name === "Peri Peri Burger" &&
+                      val[63] && val[63].id === "p64" && val[63].name === "Masala Maggi" && val[63].price === 59 &&
+                      val[84] && val[84].id === "p85" && val[84].name === "Signature Sandwich + Fries + Cold Drink" &&
+                      val[88] && val[88].id === "p89" && val[88].name === "Cold Drink (Small)" && val[88].price === 10;
+                    if (normCloud.updated || !isV8Valid) {
                       val = INITIAL_PRODUCTS;
                       this.syncToFirebase("products", val);
                     }
@@ -1232,7 +1283,7 @@ const db = {
 window.db = db;
 
 // Database startup: Safe non-destructive load
-const TARGET_MENU_VERSION = "crust_chilly_v17_numbered";
+const TARGET_MENU_VERSION = "crust_chilly_v21_menu_serial_order";
 if (localStorage.getItem("cc_pos_menu_version") !== TARGET_MENU_VERSION) {
   // Update version flag without clearing orders, transactions, or user session
   db.init(false);
