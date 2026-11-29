@@ -610,14 +610,20 @@
     importFullBackup(input) {
       const file = input && input.files && input.files[0];
       if (!file) return;
+      if (file.size > 10 * 1024 * 1024) {
+        if (window.showToast) window.showToast("Backup file is too large (max 10 MB).", "error");
+        return;
+      }
+      const allowedKeys = new Set(["categories", "ingredients", "products", "settings", "orders", "expenses", "purchases", "orderCounter"]);
       const reader = new FileReader();
       reader.onload = (e) => {
         try {
           const parsed = JSON.parse(e.target.result);
-          if (!parsed || !parsed.data || !Array.isArray(parsed.data.products)) {
+          if (!parsed || typeof parsed !== "object" || !parsed.data || typeof parsed.data !== "object" || !Array.isArray(parsed.data.products)) {
             throw new Error("Invalid backup format");
           }
           Object.keys(parsed.data).forEach(k => {
+            if (!allowedKeys.has(k)) return;
             if (parsed.data[k] !== null && parsed.data[k] !== undefined) {
               window.db.set(k, parsed.data[k]);
             }

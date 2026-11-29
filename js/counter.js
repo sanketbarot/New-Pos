@@ -1028,13 +1028,13 @@ window.views.counter = {
           </td>
           <td>
             <div style="display: flex; align-items: center; gap: 6px;">
-              <span style="font-weight: 700; color: var(--text-dark);">${o.customerName || "Walk-in Guest"}</span>
+              <span style="font-weight: 700; color: var(--text-dark);">${window.escapeHtml(o.customerName || "Walk-in Guest")}</span>
               ${typeBadge}
             </div>
-            <div style="font-size: 11px; color: var(--text-muted);">${o.customerPhone || "No phone"}</div>
+            <div style="font-size: 11px; color: var(--text-muted);">${window.escapeHtml(o.customerPhone || "No phone")}</div>
           </td>
-          <td style="max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--text-dark);" title="${itemsBrief}">
-            <strong style="color: #2563eb;">${itemCount}x</strong> ${itemsBrief}
+          <td style="max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--text-dark);" title="${window.escapeHtml(itemsBrief)}">
+            <strong style="color: #2563eb;">${itemCount}x</strong> ${window.escapeHtml(itemsBrief)}
           </td>
           <td>${payBadge}</td>
           <td>${discTag}</td>

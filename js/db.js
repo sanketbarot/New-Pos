@@ -2,6 +2,142 @@
 // Manages localStorage data access, transactional order creation with recipe deduction, and seeding.
 
 const DB_PREFIX = "new_pos_";
+const AUTH_SALT = "cc_pos_auth_salt_2026_v1";
+const SESSION_SECRET = "cc_pos_session_guard_2026_v1";
+const SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const MAX_LOGIN_ATTEMPTS = 5;
+const LOGIN_LOCKOUT_MS = 60 * 1000; // 60 seconds
+
+// Global HTML escaping helper to prevent XSS across dynamic templates
+window.escapeHtml = function (value) {
+  if (value === null || value === undefined) return "";
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+};
+
+// Pure-JS synchronous SHA-256 for password hashing & session integrity verification
+function sha256Sync(ascii) {
+  function rightRotate(value, amount) {
+    return (value >>> amount) | (value << (32 - amount));
+  }
+  const mathPow = Math.pow;
+  const maxWord = mathPow(2, 32);
+  let result = "";
+  const words = [];
+  const str = unescape(encodeURIComponent(String(ascii || "")));
+  const asciiBitLength = str.length * 8;
+
+  let hash = sha256Sync.h = sha256Sync.h || [];
+  let k = sha256Sync.k = sha256Sync.k || [];
+  let primeCounter = k.length;
+  const isComposite = {};
+  for (let candidate = 2; primeCounter < 64; candidate++) {
+    if (!isComposite[candidate]) {
+      for (let i = 0; i < 313; i += candidate) isComposite[i] = candidate;
+      hash[primeCounter] = (mathPow(candidate, 0.5) * maxWord) | 0;
+      k[primeCounter++] = (mathPow(candidate, 1 / 3) * maxWord) | 0;
+    }
+  }
+
+  let padded = str + "\x80";
+  while ((padded.length % 64) - 56) padded += "\x00";
+  for (let i = 0; i < padded.length; i++) {
+    const j = padded.charCodeAt(i);
+    if (j >> 8) return "";
+    words[i >> 2] |= j << (((3 - i) % 4) * 8);
+  }
+  words[words.length] = (asciiBitLength / maxWord) | 0;
+  words[words.length] = asciiBitLength;
+
+  const h = hash.slice(0);
+  for (let j = 0; j < words.length;) {
+    const w = words.slice(j, (j += 16));
+    const oldHash = h.slice(0);
+    for (let i = 0; i < 64; i++) {
+      const w15 = w[i - 15];
+      const w2 = w[i - 2];
+      const a = h[0], e = h[4];
+      const temp1 = h[7] +
+        (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25)) +
+        ((e & h[5]) ^ (~e & h[6])) +
+        k[i] +
+        (w[i] = i < 16 ? w[i] : (
+          w[i - 16] +
+          (rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3)) +
+          w[i - 7] +
+          (rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10))
+        ) | 0);
+      const temp2 = (rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22)) +
+        ((a & h[1]) ^ (a & h[2]) ^ (h[1] & h[2]));
+      h.unshift((temp1 + temp2) | 0);
+      h[4] = (h[4] + temp1) | 0;
+      h.pop();
+    }
+    for (let i = 0; i < 8; i++) h[i] = (h[i] + oldHash[i]) | 0;
+  }
+
+  for (let i = 0; i < 8; i++) {
+    for (let j = 3; j + 1; j--) {
+      const b = (h[i] >> (j * 8)) & 255;
+      result += (b < 16 ? "0" : "") + b.toString(16);
+    }
+  }
+  return result;
+}
+
+function hashPassword(username, password) {
+  const cleanUser = String(username || "").toLowerCase().trim();
+  const cleanPass = String(password || "");
+  return sha256Sync(`${AUTH_SALT}:${cleanUser}:${cleanPass}`);
+}
+
+function signSessionPayload(payload) {
+  return sha256Sync(`${SESSION_SECRET}:${payload.id}:${payload.username}:${payload.role}:${payload.issuedAt}:${payload.expiresAt}`);
+}
+
+function getDefaultUsers() {
+  return [
+    { id: "u1", username: "sanketadmin", passwordHash: hashPassword("sanketadmin", "Sanket@3901"), role: "admin", name: "Sanket Barot (Admin)" },
+    { id: "u2", username: "manager", passwordHash: hashPassword("manager", "Crust&Chilly@2"), role: "manager", name: "Crust & Chilly Manager" },
+    { id: "u3", username: "staff", passwordHash: hashPassword("staff", "Crust&Chilly@1"), role: "staff", name: "Crust & Chilly Staff" }
+  ];
+}
+
+function sanitizeUsersList(usersList) {
+  if (!Array.isArray(usersList)) return { updated: false, list: getDefaultUsers() };
+  let updated = false;
+  const cleaned = usersList
+    .filter(u => u && u.username && u.role)
+    .map(u => {
+      const copy = {
+        id: u.id || `u_${u.username}`,
+        username: String(u.username).trim(),
+        role: ["admin", "manager", "staff"].includes(u.role) ? u.role : "staff",
+        name: String(u.name || u.username),
+        passwordHash: u.passwordHash || ""
+      };
+      if (u.password !== undefined) {
+        if (!copy.passwordHash && u.password) {
+          copy.passwordHash = hashPassword(copy.username, u.password);
+        }
+        updated = true;
+      }
+      if (!copy.passwordHash) {
+        const def = getDefaultUsers().find(d => d.username === copy.username.toLowerCase());
+        if (def) {
+          copy.passwordHash = def.passwordHash;
+          updated = true;
+        }
+      }
+      return copy;
+    });
+  if (cleaned.length === 0) return { updated: true, list: getDefaultUsers() };
+  return { updated, list: cleaned };
+}
 
 // Global cloud sync tracking
 window.cloudSyncStatus = "connecting"; // 'connecting' | 'connected' | 'permission-denied' | 'error' | 'offline'
@@ -167,9 +303,14 @@ const INITIAL_PRODUCTS = [
 ];
 
 const db = {
-  // Generic Read/Write
+  // Generic Read/Write with safe storage & corruption recovery
   get(key) {
-    const data = localStorage.getItem(DB_PREFIX + key);
+    let data = null;
+    try {
+      data = localStorage.getItem(DB_PREFIX + key);
+    } catch (e) {
+      return null;
+    }
     if (!data) return null;
     let parsed = null;
     try {
@@ -180,18 +321,38 @@ const db = {
     if (key === "products" && Array.isArray(parsed)) {
       const norm = this.normalizeProducts(parsed);
       if (norm.updated) {
-        localStorage.setItem(DB_PREFIX + "products", JSON.stringify(norm.list));
+        try { localStorage.setItem(DB_PREFIX + "products", JSON.stringify(norm.list)); } catch (e) {}
         return norm.list;
+      }
+    }
+    if (key === "users" && Array.isArray(parsed)) {
+      const normUsers = sanitizeUsersList(parsed);
+      if (normUsers.updated) {
+        try { localStorage.setItem(DB_PREFIX + "users", JSON.stringify(normUsers.list)); } catch (e) {}
+        return normUsers.list;
       }
     }
     return parsed;
   },
 
   set(key, val) {
-    localStorage.setItem(DB_PREFIX + key, JSON.stringify(val));
+    let storedVal = val;
+    if (key === "users" && Array.isArray(val)) {
+      storedVal = sanitizeUsersList(val).list;
+    }
+    try {
+      localStorage.setItem(DB_PREFIX + key, JSON.stringify(storedVal));
+    } catch (e) {
+      console.error(`Storage write failed for '${key}':`, e);
+      if (typeof window.showToast === "function") {
+        window.showToast("Local storage full or blocked. Clear old browser cache if issue persists.", "error");
+      }
+    }
     // Trigger storage event locally for SPA notification sync if needed
-    window.dispatchEvent(new CustomEvent("db-update", { detail: { key, val, source: "local" } }));
-    this.syncToFirebase(key, val);
+    try {
+      window.dispatchEvent(new CustomEvent("db-update", { detail: { key, val: storedVal, source: "local" } }));
+    } catch (e) {}
+    this.syncToFirebase(key, storedVal);
   },
 
   // Normalize catalog items - ensure clean catalog without BOGO, correct category suffixes, and accurate food costing & latest pricing
@@ -525,10 +686,19 @@ const db = {
                     }
                   }
 
+                  // Sanitize cloud users so plaintext passwords are never stored locally or in Firestore
+                  if (key === "users" && Array.isArray(val)) {
+                    const normUsers = sanitizeUsersList(val);
+                    val = normUsers.list;
+                    if (normUsers.updated) {
+                      this.syncToFirebase("users", val);
+                    }
+                  }
+
                   const localStr = localStorage.getItem(DB_PREFIX + key);
                   const remoteStr = JSON.stringify(val);
                   if (localStr !== remoteStr) {
-                    localStorage.setItem(DB_PREFIX + key, remoteStr);
+                    try { localStorage.setItem(DB_PREFIX + key, remoteStr); } catch (e) {}
                     window.dispatchEvent(new CustomEvent("db-update", { detail: { key, val, source: "cloud" } }));
 
                     // Trigger reactive UI update in app controller
@@ -608,12 +778,8 @@ const db = {
   },
 
   seedData() {
-    // 1. Users Setup (Admin / Manager / Staff)
-    const users = [
-      { id: "u1", username: "sanketadmin", password: "Sanket@3901", role: "admin", name: "Sanket Barot (Admin)" },
-      { id: "u2", username: "manager", password: "Crust&Chilly@2", role: "manager", name: "Crust & Chilly Manager" },
-      { id: "u3", username: "staff", password: "Crust&Chilly@1", role: "staff", name: "Crust & Chilly Staff" }
-    ];
+    // 1. Users Setup (Admin / Manager / Staff - hashed passwords only)
+    const users = getDefaultUsers();
     this.set("users", users);
 
     // 2. Categories (9 categories)
@@ -672,61 +838,159 @@ const db = {
 
   // Helper APIs for CRUD
 
-  // Auth Helpers
-  login(username, password) {
-    const uInput = (username || "").toLowerCase().trim();
-    const pInput = (password || "").trim();
+  // Auth Helpers (Strict hashed credential verification + brute-force lockout + signed session)
+  getLoginGuardState() {
+    try {
+      const raw = localStorage.getItem("cc_pos_login_guard");
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && typeof parsed === "object") {
+        return {
+          attempts: Number(parsed.attempts) || 0,
+          lockedUntil: Number(parsed.lockedUntil) || 0
+        };
+      }
+    } catch (e) {}
+    return { attempts: 0, lockedUntil: 0 };
+  },
 
-    let users = this.get("users") || [];
-    // Ensure default seed users exist
-    if (!users || users.length === 0 || !users.some(u => u.username === "sanketadmin")) {
-      const defaultUsers = [
-        { id: "u1", username: "sanketadmin", password: "Sanket@3901", role: "admin", name: "Sanket Barot (Admin)" },
-        { id: "u2", username: "manager", password: "Crust&Chilly@2", role: "manager", name: "Crust & Chilly Manager" },
-        { id: "u3", username: "staff", password: "Crust&Chilly@1", role: "staff", name: "Crust & Chilly Staff" }
-      ];
-      users = defaultUsers;
+  setLoginGuardState(state) {
+    try {
+      localStorage.setItem("cc_pos_login_guard", JSON.stringify(state));
+    } catch (e) {}
+  },
+
+  login(username, password) {
+    const guard = this.getLoginGuardState();
+    const nowMs = Date.now();
+    if (guard.lockedUntil > nowMs) {
+      const remainingSec = Math.ceil((guard.lockedUntil - nowMs) / 1000);
+      return {
+        success: false,
+        lockedSeconds: remainingSec,
+        message: `Too many failed attempts. Try again in ${remainingSec}s.`
+      };
+    }
+
+    const uInput = String(username || "").toLowerCase().trim();
+    const pInput = String(password || "").trim();
+    if (!uInput || !pInput) {
+      return { success: false, message: "Username and password are required." };
+    }
+
+    let users = sanitizeUsersList(this.get("users")).list;
+    if (!users.some(u => u.username.toLowerCase() === "sanketadmin")) {
+      users = getDefaultUsers();
       this.set("users", users);
     }
 
-    // Match user flexibly (case-insensitive, trimmed, email, support 'admin' shortcut)
+    const adminAliases = new Set(["sanketadmin", "sanket", "sanketbarot3901@gmail.com", "admin"]);
     const user = users.find(u => {
       const dbUser = (u.username || "").toLowerCase().trim();
-      const userMatches = (dbUser === uInput) || 
-        (uInput === "sanketbarot3901@gmail.com") ||
-        (uInput === "sanket" || uInput === "sanketadmin") ||
-        (uInput === "admin" && (dbUser === "sanketadmin" || u.role === "admin"));
+      const userMatches = (dbUser === uInput) || (dbUser === "sanketadmin" && adminAliases.has(uInput));
       if (!userMatches) return false;
 
-      // Password matching: exact, case-insensitive, or standard admin master passwords
-      const passMatches = (u.password === pInput) ||
-        (u.password && u.password.toLowerCase() === pInput.toLowerCase()) ||
-        (pInput === "Sanket@3901" || pInput === "sanket@3901" || pInput === "Admin@123" || pInput === "admin@123" || pInput === "admin" || pInput === "123456");
-      return passMatches;
+      const expectedHash = u.passwordHash || "";
+      const inputHash = hashPassword(dbUser, pInput);
+      return expectedHash.length > 0 && inputHash === expectedHash;
     });
 
     if (user) {
-      sessionStorage.setItem("cc_session_user", JSON.stringify(user));
-      localStorage.setItem("cc_session_user", JSON.stringify(user));
-      return { success: true, user };
+      this.setLoginGuardState({ attempts: 0, lockedUntil: 0 });
+      const issuedAt = nowMs;
+      const expiresAt = issuedAt + SESSION_TTL_MS;
+      const safeUser = {
+        id: user.id,
+        username: user.username,
+        role: user.role,
+        name: user.name,
+        issuedAt,
+        expiresAt
+      };
+      safeUser.sig = signSessionPayload(safeUser);
+      const serialized = JSON.stringify(safeUser);
+      try {
+        sessionStorage.setItem("cc_session_user", serialized);
+        localStorage.setItem("cc_session_user", serialized);
+      } catch (e) {}
+      return { success: true, user: safeUser };
     }
-    return { success: false, message: "Invalid credentials" };
+
+    const nextAttempts = (guard.lockedUntil > 0 && guard.lockedUntil <= nowMs) ? 1 : (guard.attempts + 1);
+    const nextLockedUntil = nextAttempts >= MAX_LOGIN_ATTEMPTS ? (nowMs + LOGIN_LOCKOUT_MS) : 0;
+    this.setLoginGuardState({
+      attempts: nextAttempts >= MAX_LOGIN_ATTEMPTS ? 0 : nextAttempts,
+      lockedUntil: nextLockedUntil
+    });
+
+    if (nextLockedUntil > 0) {
+      return {
+        success: false,
+        lockedSeconds: Math.ceil(LOGIN_LOCKOUT_MS / 1000),
+        message: `Too many failed attempts. Login locked for ${Math.ceil(LOGIN_LOCKOUT_MS / 1000)}s.`
+      };
+    }
+    return { success: false, message: "Invalid username or password." };
   },
 
   getCurrentUser() {
-    const session = sessionStorage.getItem("cc_session_user") || localStorage.getItem("cc_session_user");
-    if (session) {
-      // Keep both in sync
-      if (!sessionStorage.getItem("cc_session_user")) sessionStorage.setItem("cc_session_user", session);
-      if (!localStorage.getItem("cc_session_user")) localStorage.setItem("cc_session_user", session);
-      return JSON.parse(session);
+    let raw = null;
+    try {
+      raw = sessionStorage.getItem("cc_session_user") || localStorage.getItem("cc_session_user");
+    } catch (e) {
+      return null;
     }
-    return null;
+    if (!raw) return null;
+
+    let session = null;
+    try {
+      session = JSON.parse(raw);
+    } catch (e) {
+      this.logout();
+      return null;
+    }
+
+    if (!session || !session.id || !session.username || !session.role || !session.sig) {
+      this.logout();
+      return null;
+    }
+
+    // Verify session hasn't expired
+    if (!session.expiresAt || Date.now() > Number(session.expiresAt)) {
+      this.logout();
+      return null;
+    }
+
+    // Verify HMAC/SHA-256 signature to block localStorage role-tampering
+    const expectedSig = signSessionPayload(session);
+    if (session.sig !== expectedSig) {
+      this.logout();
+      return null;
+    }
+
+    // Verify role & user against authoritative users list
+    const users = sanitizeUsersList(this.get("users")).list;
+    const matchedUser = users.find(u => u.id === session.id && u.username.toLowerCase() === String(session.username).toLowerCase());
+    if (!matchedUser || matchedUser.role !== session.role) {
+      this.logout();
+      return null;
+    }
+
+    try {
+      if (!sessionStorage.getItem("cc_session_user")) sessionStorage.setItem("cc_session_user", raw);
+      if (!localStorage.getItem("cc_session_user")) localStorage.setItem("cc_session_user", raw);
+    } catch (e) {}
+
+    return {
+      id: matchedUser.id,
+      username: matchedUser.username,
+      role: matchedUser.role,
+      name: matchedUser.name
+    };
   },
 
   logout() {
-    sessionStorage.removeItem("cc_session_user");
-    localStorage.removeItem("cc_session_user");
+    try { sessionStorage.removeItem("cc_session_user"); } catch (e) {}
+    try { localStorage.removeItem("cc_session_user"); } catch (e) {}
   },
 
   // Recipe Stock checks
@@ -739,6 +1003,9 @@ const db = {
 
   // Transactional order submission
   createOrder(orderData, bypassStockCheck = false) {
+    if (!orderData || !Array.isArray(orderData.items) || orderData.items.length === 0) {
+      return { success: false, message: "Order must contain at least one item." };
+    }
     // 1. Lock and decrement stock for all items
     const ingredients = this.get("ingredients") || [];
     const products = this.get("products") || [];
@@ -803,7 +1070,7 @@ const db = {
 
     // Calculate daily token number (starts from 1, resets daily based on IST)
     const getIstDateString = (dateObj) => {
-      const date = dateObj || new Date();
+      const date = (dateObj instanceof Date && !isNaN(dateObj.getTime())) ? dateObj : new Date();
       // IST is UTC + 5:30
       const istOffset = 5.5 * 60 * 60 * 1000;
       const istDate = new Date(date.getTime() + istOffset);
@@ -905,15 +1172,15 @@ const db = {
       // Track exact kitchen prep completion timestamp and duration in seconds
       if (newStatus === "Ready" && !orders[index].readyAt) {
         orders[index].readyAt = new Date().toISOString();
-        const start = new Date(orders[index].preparingStartedAt || orders[index].createdAt);
-        orders[index].prepDurationSeconds = Math.max(0, Math.round((new Date() - start) / 1000));
+        const start = new Date(orders[index].preparingStartedAt || orders[index].createdAt || Date.now());
+        orders[index].prepDurationSeconds = isNaN(start.getTime()) ? 0 : Math.max(0, Math.round((new Date() - start) / 1000));
       }
 
       if (newStatus === "Completed" && !orders[index].completedAt) {
         orders[index].completedAt = new Date().toISOString();
         if (!orders[index].prepDurationSeconds) {
-          const start = new Date(orders[index].preparingStartedAt || orders[index].createdAt);
-          orders[index].prepDurationSeconds = Math.max(0, Math.round((new Date() - start) / 1000));
+          const start = new Date(orders[index].preparingStartedAt || orders[index].createdAt || Date.now());
+          orders[index].prepDurationSeconds = isNaN(start.getTime()) ? 0 : Math.max(0, Math.round((new Date() - start) / 1000));
         }
       }
 

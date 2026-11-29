@@ -1883,7 +1883,7 @@ window.views.pos = {
                 <i class="fa-solid ${item.comboChoices ? 'fa-layer-group' : 'fa-sliders'}"></i> ${item.comboChoices ? 'Change Combo' : 'Customize'}
               </button>
               <button class="btn-add-note" onclick="views.pos.addItemNotePrompt('${itemId}')" style="background: transparent; border: none; color: #64748b; font-size: 10.5px; font-weight: 700; cursor: pointer; padding: 0; max-width: 100px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                <i class="fa-regular fa-comment-dots"></i> ${item.note ? `Note: ${item.note}` : '+ Note'}
+                <i class="fa-regular fa-comment-dots"></i> ${item.note ? `Note: ${window.escapeHtml(item.note)}` : '+ Note'}
               </button>
             </div>
 
@@ -3092,20 +3092,20 @@ window.views.pos = {
           <div class="receipt-dotted-line"></div>
           
           <div class="receipt-meta">
-            <div style="font-weight: bold; margin-bottom: 4px;">Name: ${order.customerName || "Walk-in Customer"}</div>
-            ${order.customerPhone ? `<div style="font-weight: bold; margin-bottom: 4px;">Phone: ${order.customerPhone}</div>` : ""}
+            <div style="font-weight: bold; margin-bottom: 4px;">Name: ${window.escapeHtml(order.customerName || "Walk-in Customer")}</div>
+            ${order.customerPhone ? `<div style="font-weight: bold; margin-bottom: 4px;">Phone: ${window.escapeHtml(order.customerPhone)}</div>` : ""}
             <div class="receipt-dotted-line" style="margin: 4px 0;"></div>
             <div class="receipt-meta-row">
               <span>Date: ${orderDate}</span>
-              <span style="font-weight: bold;">${order.tableNumber ? `${order.type} (${order.tableNumber})` : order.type}</span>
+              <span style="font-weight: bold;">${order.tableNumber ? `${window.escapeHtml(order.type)} (${window.escapeHtml(order.tableNumber)})` : window.escapeHtml(order.type)}</span>
             </div>
             <div class="receipt-meta-row">
               <span>Time: ${orderTime}</span>
               <span></span>
             </div>
             <div class="receipt-meta-row">
-              <span>Cashier: ${cashierName}</span>
-              <span>Bill No.: ${order.orderNumber}</span>
+              <span>Cashier: ${window.escapeHtml(cashierName)}</span>
+              <span>Bill No.: ${window.escapeHtml(order.orderNumber)}</span>
             </div>
             <div class="receipt-token-no">Token No.: ${tokenNo}</div>
           </div>
@@ -3201,16 +3201,16 @@ window.views.pos = {
           <div class="receipt-dotted-line"></div>
           
           <div class="receipt-meta">
-            <div style="font-weight: bold; margin-bottom: 4px;">Name: ${order.customerName || "Walk-in Customer"}</div>
-            ${order.customerPhone ? `<div style="font-weight: bold; margin-bottom: 4px;">Phone: ${order.customerPhone}</div>` : ""}
+            <div style="font-weight: bold; margin-bottom: 4px;">Name: ${window.escapeHtml(order.customerName || "Walk-in Customer")}</div>
+            ${order.customerPhone ? `<div style="font-weight: bold; margin-bottom: 4px;">Phone: ${window.escapeHtml(order.customerPhone)}</div>` : ""}
             <div class="receipt-dotted-line" style="margin: 4px 0;"></div>
             <div class="receipt-meta-row">
               <span>Date: ${orderDate}</span>
-              <span style="font-weight: bold;">${order.tableNumber ? `${order.type} (${order.tableNumber})` : order.type}</span>
+              <span style="font-weight: bold;">${order.tableNumber ? `${window.escapeHtml(order.type)} (${window.escapeHtml(order.tableNumber)})` : window.escapeHtml(order.type)}</span>
             </div>
             <div class="receipt-meta-row">
               <span>Time: ${orderTime}</span>
-              <span>Bill No.: ${order.orderNumber}</span>
+              <span>Bill No.: ${window.escapeHtml(order.orderNumber)}</span>
             </div>
           </div>
           
@@ -3225,11 +3225,11 @@ window.views.pos = {
             </thead>
             <tbody>
               ${(order.items || []).map(item => {
-      let noteLabel = item.note ? `<br><span class="receipt-item-note" style="font-size: 10px; font-weight: bold; color: #ff7343;">* Note: ${item.note}</span>` : "";
+      let noteLabel = item.note ? `<br><span class="receipt-item-note" style="font-size: 10px; font-weight: bold; color: #ff7343;">* Note: ${window.escapeHtml(item.note)}</span>` : "";
       return `
                   <tr>
                     <td>
-                      <span class="receipt-item-name" style="font-size: 13px; font-weight: bold;">${item.name}</span>
+                      <span class="receipt-item-name" style="font-size: 13px; font-weight: bold;">${window.escapeHtml(item.name)}</span>
                       ${noteLabel}
                     </td>
                     <td style="text-align: right; font-size: 14px; font-weight: 900;">${item.quantity}</td>
@@ -3241,7 +3241,7 @@ window.views.pos = {
 
           ${order.notes ? `
             <div style="margin-top: 8px; border: 1.5px dashed #000; padding: 6px; font-size: 11px; font-weight: bold;">
-              SPECIAL INSTRUCTION: ${order.notes}
+              SPECIAL INSTRUCTION: ${window.escapeHtml(order.notes)}
             </div>
           ` : ""}
           
@@ -3384,8 +3384,8 @@ window.views.pos = {
         }
       });
 
-      nameDatalist.innerHTML = Array.from(uniqueNames).map(name => '<option value="' + name + '"></option>').join("");
-      phoneDatalist.innerHTML = Array.from(uniquePhones).map(phone => '<option value="' + phone + '"></option>').join("");
+      nameDatalist.innerHTML = Array.from(uniqueNames).map(name => `<option value="${window.escapeHtml(name)}"></option>`).join("");
+      phoneDatalist.innerHTML = Array.from(uniquePhones).map(phone => `<option value="${window.escapeHtml(phone)}"></option>`).join("");
     }
   },
 
@@ -3553,14 +3553,14 @@ window.views.pos = {
           <div style="background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 12px; padding: 12px; display: flex; justify-content: space-between; align-items: center; gap: 12px;">
             <div style="flex-grow: 1;">
               <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
-                <span style="font-weight: 800; font-size: 13px; color: #1e293b;">${h.customerName}</span>
-                <span style="font-size: 10px; font-weight: 700; background: #e0f2fe; color: #0284c7; padding: 2px 6px; border-radius: 6px;">${h.orderType} ${h.tableNumber ? `(${h.tableNumber})` : ''}</span>
-                <span style="font-size: 11px; color: #94a3b8; font-weight: 600;"><i class="fa-regular fa-clock"></i> ${h.time}</span>
+                <span style="font-weight: 800; font-size: 13px; color: #1e293b;">${window.escapeHtml(h.customerName)}</span>
+                <span style="font-size: 10px; font-weight: 700; background: #e0f2fe; color: #0284c7; padding: 2px 6px; border-radius: 6px;">${window.escapeHtml(h.orderType)} ${h.tableNumber ? `(${window.escapeHtml(h.tableNumber)})` : ''}</span>
+                <span style="font-size: 11px; color: #94a3b8; font-weight: 600;"><i class="fa-regular fa-clock"></i> ${window.escapeHtml(h.time)}</span>
               </div>
               <div style="font-size: 11.5px; color: #64748b; line-height: 1.3;">
-                ${h.cart.map(i => `${i.quantity}x ${i.name}`).join(", ")}
+                ${h.cart.map(i => `${i.quantity}x ${window.escapeHtml(i.name)}`).join(", ")}
               </div>
-              ${h.notes ? `<div style="font-size: 10.5px; color: #d97706; font-weight: 600; margin-top: 3px;"><i class="fa-solid fa-pencil"></i> ${h.notes}</div>` : ''}
+              ${h.notes ? `<div style="font-size: 10.5px; color: #d97706; font-weight: 600; margin-top: 3px;"><i class="fa-solid fa-pencil"></i> ${window.escapeHtml(h.notes)}</div>` : ''}
             </div>
             <div style="text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 6px;">
               <div style="font-size: 14px; font-weight: 800; color: #2563eb;">₹${h.subtotal.toFixed(2)}</div>

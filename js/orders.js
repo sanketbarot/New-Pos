@@ -1211,7 +1211,7 @@ window.views.orders = {
             <div class="kds-note-banner">
               <i class="fa-solid fa-triangle-exclamation"></i>
               <div style="display: flex; flex-direction: column; gap: 2px;">
-                <span><strong>Kitchen Note:</strong> ${order.notes}</span>
+                <span><strong>Kitchen Note:</strong> ${window.escapeHtml(order.notes)}</span>
                 ${orderNotesModifiers.length > 0 ? `
                   <div style="display: flex; gap: 4px; flex-wrap: wrap; margin-top: 2px;">
                     ${orderNotesModifiers.map(m => `<span class="kds-mod-pill ${m.class}">${m.label}</span>`).join("")}
@@ -1246,7 +1246,7 @@ window.views.orders = {
 
           <!-- Customer details & Bill Amount -->
           <div class="kds-order-cust">
-            <span><i class="fa-regular fa-user" style="color: #94a3b8; margin-right: 5px;"></i> ${order.customerName || "Walk-in Guest"}</span>
+            <span><i class="fa-regular fa-user" style="color: #94a3b8; margin-right: 5px;"></i> ${window.escapeHtml(order.customerName || "Walk-in Guest")}</span>
             <span style="display: inline-flex; align-items: center; gap: 6px;">
               <span class="kds-order-item-count">${order.items ? order.items.length : 0} items</span>
               <span style="background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; padding: 2px 8px; border-radius: 8px; font-weight: 850; font-size: 12px; font-variant-numeric: tabular-nums;">

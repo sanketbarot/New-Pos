@@ -1,7 +1,34 @@
 // Crust & Chilly POS - Root SPA Controller & Router
 // Manages authentication flow, routing transitions, role restrictions, and global layout.
 
-// Global toast notifier helper
+// Global runtime crash guards so unexpected errors never freeze the POS UI
+(function installGlobalCrashGuards() {
+  if (window.__ccCrashGuardsInstalled) return;
+  window.__ccCrashGuardsInstalled = true;
+
+  let lastErrorToastAt = 0;
+  const notifySafeRecovery = (errMsg) => {
+    console.error("[POS Crash Guard]", errMsg);
+    const now = Date.now();
+    if (now - lastErrorToastAt > 5000 && typeof window.showToast === "function") {
+      lastErrorToastAt = now;
+      window.showToast("Recovered from an unexpected glitch. App is safe and running.", "info");
+    }
+  };
+
+  window.addEventListener("error", (event) => {
+    if (!event) return;
+    notifySafeRecovery(event.message || event.error || "Unknown script error");
+  });
+
+  window.addEventListener("unhandledrejection", (event) => {
+    if (!event) return;
+    notifySafeRecovery(event.reason || "Unhandled promise rejection");
+    event.preventDefault();
+  });
+})();
+
+// Global toast notifier helper (XSS-safe text rendering)
 window.showToast = function (message, type = "success") {
   const container = document.getElementById("toast-container");
   if (!container) return;
@@ -13,7 +40,8 @@ window.showToast = function (message, type = "success") {
   if (type === "error") icon = "fa-circle-exclamation";
   if (type === "info") icon = "fa-circle-info";
 
-  toast.innerHTML = `<i class="fa-solid ${icon}"></i> <span>${message}</span>`;
+  const safeMsg = typeof window.escapeHtml === "function" ? window.escapeHtml(message) : String(message || "");
+  toast.innerHTML = `<i class="fa-solid ${icon}"></i> <span>${safeMsg}</span>`;
   container.appendChild(toast);
 
   // Animate slide-out and remove toast after 3 seconds
@@ -48,21 +76,46 @@ window.customModal = {
 
     // Close listeners
     const closeHandler = () => this.hide();
-    this.closeBtn.onclick = closeHandler;
-    this.cancelBtn.onclick = () => {
-      if (this.onCancelCallback) this.onCancelCallback();
-      this.hide();
-    };
+    if (this.closeBtn) this.closeBtn.onclick = closeHandler;
+    if (this.cancelBtn) {
+      this.cancelBtn.onclick = () => {
+        try {
+          if (this.onCancelCallback) this.onCancelCallback();
+        } catch (e) {
+          console.error("Modal cancel handler error:", e);
+        }
+        this.hide();
+      };
+    }
 
     // Confirm listener
-    this.confirmBtn.onclick = () => {
-      if (this.onConfirmCallback) {
-        // If confirm returns false, don't close the modal
-        const result = this.onConfirmCallback();
-        if (result === false) return;
-      }
-      this.hide();
-    };
+    if (this.confirmBtn) {
+      this.confirmBtn.onclick = () => {
+        try {
+          if (this.onConfirmCallback) {
+            // If confirm returns false, don't close the modal
+            const result = this.onConfirmCallback();
+            if (result === false) return;
+          }
+        } catch (e) {
+          console.error("Modal confirm handler error:", e);
+          if (typeof window.showToast === "function") {
+            window.showToast("Action could not be completed. Please try again.", "error");
+          }
+          return;
+        }
+        this.hide();
+      };
+    }
+
+    if (!this._escBound) {
+      this._escBound = true;
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && this.element && this.element.classList.contains("active")) {
+          this.hide();
+        }
+      });
+    }
   },
 
   show({ title, bodyHtml, onConfirm, onCancel, confirmText = "Confirm", cancelText = "Cancel", hideFooter = false }) {
@@ -131,23 +184,27 @@ const app = {
     if (userField) userField.oninput = clearError;
     if (passField) passField.oninput = clearError;
 
-    loginForm.onsubmit = (e) => {
-      e.preventDefault();
-      clearError();
-      const uVal = userField.value;
-      const pVal = passField.value;
+    if (loginForm) {
+      loginForm.onsubmit = (e) => {
+        e.preventDefault();
+        clearError();
+        const uVal = userField ? userField.value : "";
+        const pVal = passField ? passField.value : "";
 
-      const authResult = window.db.login(uVal, pVal);
-      if (authResult.success) {
-        this.runAppSession();
-      } else {
-        if (errorEl) {
-          errorEl.style.display = "block";
-          errorEl.innerHTML = `<i class="fa-solid fa-circle-exclamation"></i> Invalid username or password. Please check credentials.`;
+        const authResult = window.db.login(uVal, pVal);
+        if (authResult.success) {
+          this.runAppSession();
+        } else {
+          const msg = authResult.message || "Invalid username or password. Please check credentials.";
+          const safeMsg = typeof window.escapeHtml === "function" ? window.escapeHtml(msg) : msg;
+          if (errorEl) {
+            errorEl.style.display = "block";
+            errorEl.innerHTML = `<i class="fa-solid fa-circle-exclamation"></i> ${safeMsg}`;
+          }
+          window.showToast(msg, "error");
         }
-        window.showToast("Invalid username or password.", "error");
-      }
-    };
+      };
+    }
 
     // Toggle show/hide password view
     const togglePassBtn = document.getElementById("btn-toggle-password");
@@ -166,11 +223,14 @@ const app = {
     }
 
     // Logout trigger
-    document.getElementById("logout-button").onclick = () => {
-      window.db.logout();
-      window.showToast("Session logged out successfully.", "info");
-      this.showLogin();
-    };
+    const logoutBtn = document.getElementById("logout-button");
+    if (logoutBtn) {
+      logoutBtn.onclick = () => {
+        window.db.logout();
+        window.showToast("Session logged out successfully.", "info");
+        this.showLogin();
+      };
+    }
 
     // Setup Cloud Sync status listeners
     this.setupCloudSyncUI();
@@ -258,6 +318,7 @@ const app = {
     // Click handler for help modal when status is clicked
     const openHelp = () => {
       const isDenied = window.cloudSyncStatus === "permission-denied";
+      const isAdminUser = this.currentUser && this.currentUser.role === "admin";
       window.customModal.show({
         title: isDenied ? "Firebase Firestore Permission Required" : "Cloud Sync Status",
         bodyHtml: `
@@ -266,26 +327,17 @@ const app = {
               <i class="fa-solid ${isDenied ? 'fa-triangle-exclamation' : 'fa-circle-check'}"></i>
               ${isDenied ? 'Firestore Rules Denied: Multi-device sync is paused until rules are updated.' : 'Firestore Cloud is connected and synchronizing live!'}
             </div>
-            ${isDenied ? `
+            ${isDenied ? (isAdminUser ? `
               <p style="margin-bottom: 8px;"><strong>Laptop and PC વચ્ચે ડેટા સિંક કરવા માટે Firebase Console માં આ 1 મિનિટનું સેટિંગ કરો:</strong></p>
               <ol style="padding-left: 20px; margin-bottom: 14px; color: var(--text-muted);">
-                <li><a href="https://console.firebase.google.com/" target="_blank" style="color: #2563eb; font-weight: 700; text-decoration: underline;">Firebase Console</a> ખોલો અને <strong>crust-chilly-pos</strong> પ્રોજેક્ટ પસંદ કરો.</li>
+                <li><a href="https://console.firebase.google.com/" target="_blank" rel="noopener noreferrer" style="color: #2563eb; font-weight: 700; text-decoration: underline;">Firebase Console</a> ખોલો અને <strong>crust-chilly-new-pos</strong> પ્રોજેક્ટ પસંદ કરો.</li>
                 <li>ડાબી બાજુએ <strong>Firestore Database</strong> પર ક્લિક કરો.</li>
                 <li>ઉપર <strong>Rules</strong> ટેબ પર ક્લિક કરો.</li>
-                <li>ત્યાં રહેલા રૂલ્સને બદલીને નીચે મુજબ પેસ્ટ કરો:
-                  <pre style="background: #1e293b; color: #f8fafc; padding: 10px; border-radius: 8px; font-size: 12px; margin: 8px 0; overflow-x: auto;"><code>rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if true;
-    }
-  }
-}</code></pre>
-                </li>
-                <li>ઉપર <strong>Publish</strong> બટન પર ક્લિક કરો.</li>
+                <li>ત્યાં રહેલા રૂલ્સ અપડેટ કરીને <strong>Publish</strong> કરો અને પેજ રિફ્રેશ કરો.</li>
               </ol>
-              <p style="font-size: 12px; color: var(--text-muted);">Publish કર્યા પછી પેજ રિફ્રેશ કરશો એટલે તરત જ 🟢 <strong>Cloud Synced</strong> થઈ જશે અને લેપટોપ & PC વચ્ચે રિયલ-ટાઇમ સિંક ચાલુ થઈ જશે!</p>
             ` : `
+              <p style="color: var(--text-muted);">Cloud sync permissions need administrator attention. Please contact the store admin.</p>
+            `) : `
               <p>તમારું POS System Google Firebase Firestore Cloud સાથે લાઈવ જોડાયેલું છે. લેપટોપ અથવા પીસી પરથી જે પણ બિલ બનશે તે તરત જ બંને ડીવાઈસ પર દેખાશે.</p>
             `}
           </div>
@@ -391,10 +443,17 @@ service cloud.firestore {
 
   onCloudUpdate(key, val) {
     console.log(`[Cloud Sync] Received cloud update for '${key}'`);
+    const safeRun = (fn) => {
+      try {
+        if (typeof fn === "function") fn();
+      } catch (err) {
+        console.error(`[Cloud Sync] UI refresh error on '${key}':`, err);
+      }
+    };
 
     // 1. Orders updated in Cloud (from another terminal / device)
     if (key === "orders") {
-      this.updateSidebarSummary();
+      safeRun(() => this.updateSidebarSummary());
 
       // Check if a new order arrived from cloud
       const currentOrders = window.db.get("orders") || [];
@@ -405,79 +464,51 @@ service cloud.firestore {
       }
       this.lastKnownOrderCount = currentOrders.length;
 
-      // If on KDS Kitchen view or Order History
       if (this.activeView === "orders" && window.views.orders) {
-        if (typeof window.views.orders.renderActiveTab === "function") {
-          window.views.orders.renderActiveTab();
-        }
+        safeRun(() => window.views.orders.renderActiveTab());
       }
-
-      // If on Dashboard, refresh live metrics & charts
       if (this.activeView === "dashboard" && window.views.dashboard) {
-        if (typeof window.views.dashboard.calculateAndRenderMetrics === "function") {
-          window.views.dashboard.calculateAndRenderMetrics();
-        }
+        safeRun(() => window.views.dashboard.calculateAndRenderMetrics());
       }
-
-      // If on Reports view, refresh reports
       if (this.activeView === "reports" && window.views.reports) {
-        if (typeof window.views.reports.processDataAndRender === "function") {
-          window.views.reports.processDataAndRender();
-        }
+        safeRun(() => window.views.reports.processDataAndRender());
       }
-
-      // If on Daily Counter view, refresh counter & table
       if (this.activeView === "counter" && window.views.counter) {
-        if (typeof window.views.counter.render === "function") {
-          window.views.counter.render();
-        }
+        safeRun(() => window.views.counter.render());
       }
-
-      // If on POS view, refresh products stock counts, table indicators, and customer autocompletes
       if (this.activeView === "pos" && window.views.pos) {
-        if (typeof window.views.pos.renderProducts === "function") {
-          window.views.pos.renderProducts();
-        }
-        if (typeof window.views.pos.populateCustomerAutocompletes === "function") {
-          window.views.pos.populateCustomerAutocompletes();
-        }
+        safeRun(() => window.views.pos.renderProducts());
+        safeRun(() => window.views.pos.populateCustomerAutocompletes());
       }
 
-      // Friendly notification
       window.showToast("🔔 Live Sync: Orders updated from Cloud!", "info");
     }
 
     // 2. Expenses or Purchases updated
     if (key === "expenses" || key === "purchases") {
-      this.updateSidebarSummary();
+      safeRun(() => this.updateSidebarSummary());
       if (this.activeView === "dashboard" && window.views.dashboard) {
-        if (typeof window.views.dashboard.calculateAndRenderMetrics === "function") {
-          window.views.dashboard.calculateAndRenderMetrics();
-        }
+        safeRun(() => window.views.dashboard.calculateAndRenderMetrics());
       }
       if (this.activeView === "reports" && window.views.reports) {
-        if (typeof window.views.reports.processDataAndRender === "function") {
-          window.views.reports.processDataAndRender();
-        }
+        safeRun(() => window.views.reports.processDataAndRender());
       }
     }
 
     // 3. Products or Categories updated
     if (key === "products" || key === "categories") {
       if (this.activeView === "pos" && window.views.pos) {
-        if (typeof window.views.pos.renderCategories === "function") window.views.pos.renderCategories();
-        if (typeof window.views.pos.renderProducts === "function") window.views.pos.renderProducts();
+        safeRun(() => window.views.pos.renderCategories());
+        safeRun(() => window.views.pos.renderProducts());
       } else if (this.activeView === "menu" && window.views.menu) {
-        if (typeof window.views.menu.render === "function") window.views.menu.render();
+        safeRun(() => window.views.menu.render());
       }
     }
 
     // 4. Settings updated
     if (key === "settings") {
       if (this.activeView === "dashboard" && window.views.dashboard) {
-        if (typeof window.views.dashboard.calculateAndRenderMetrics === "function") {
-          window.views.dashboard.calculateAndRenderMetrics();
-        }
+        safeRun(() => window.views.dashboard.calculateAndRenderMetrics());
       }
     }
   },
@@ -503,14 +534,18 @@ service cloud.firestore {
       };
       
       const allAppViews = ["dashboard", "reports", "counter", "pos", "orders", "menu"];
-      if (!permissions.admin) permissions.admin = [...allAppViews];
+      let permsChanged = false;
+      if (!permissions.admin) { permissions.admin = [...allAppViews]; permsChanged = true; }
       allAppViews.forEach(v => {
-        if (!permissions.admin.includes(v)) permissions.admin.push(v);
+        if (!permissions.admin.includes(v)) { permissions.admin.push(v); permsChanged = true; }
       });
       if (permissions.manager && !permissions.manager.includes("counter")) {
         permissions.manager.push("counter");
+        permsChanged = true;
       }
-      window.db.set("permissions", permissions);
+      if (this.currentUser.role === "admin" && permsChanged) {
+        window.db.set("permissions", permissions);
+      }
 
       const role = this.currentUser.role;
       const allowedViews = (role === "admin") ? allAppViews : (permissions[role] || ["pos", "orders"]);
@@ -649,8 +684,23 @@ service cloud.firestore {
       viewport.classList.remove("pos-viewport-mode");
     }
 
-    // Trigger module initialization callback
-    window.views[hash].init(viewport);
+    // Trigger module initialization callback inside crash-recovery boundary
+    try {
+      window.views[hash].init(viewport);
+    } catch (err) {
+      console.error(`[Router] Error rendering view '${hash}':`, err);
+      const safeHash = typeof window.escapeHtml === "function" ? window.escapeHtml(hash) : hash;
+      viewport.innerHTML = `
+        <div class="glass-card" style="padding: 36px; text-align: center; max-width: 480px; margin: 40px auto; border-radius: 16px;">
+          <i class="fa-solid fa-shield-halved" style="font-size: 36px; color: #ef4444; margin-bottom: 12px;"></i>
+          <h3 style="margin-bottom: 8px;">View Recovered Safely</h3>
+          <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 18px;">An unexpected issue occurred while loading <strong>${safeHash}</strong>. Your bills and data are safe.</p>
+          <button type="button" class="btn btn-primary" onclick="window.app && window.app.route()">
+            <i class="fa-solid fa-rotate-right"></i> Reload View
+          </button>
+        </div>
+      `;
+    }
 
     // Sync sound indicator state on the active view
     if (window.soundAlerts) {
@@ -689,14 +739,22 @@ service cloud.firestore {
     const yesterdayStr = yesterdayDate.toDateString();
 
     // Filter non-cancelled orders from today
-    const todayOrders = orders.filter(o => new Date(o.createdAt).toDateString() === today && o.status !== "Cancelled");
+    const todayOrders = orders.filter(o => {
+      if (!o || !o.createdAt || o.status === "Cancelled") return false;
+      const d = new Date(o.createdAt);
+      return !isNaN(d.getTime()) && d.toDateString() === today;
+    });
     const totalOrdersCount = todayOrders.length;
-    const totalSalesAmount = todayOrders.reduce((sum, o) => sum + o.total, 0);
+    const totalSalesAmount = todayOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
     const avgOrderValue = totalOrdersCount > 0 ? (totalSalesAmount / totalOrdersCount) : 0;
 
     // Filter non-cancelled orders from yesterday
-    const yesterdayOrders = orders.filter(o => new Date(o.createdAt).toDateString() === yesterdayStr && o.status !== "Cancelled");
-    const yesterdaySalesAmount = yesterdayOrders.reduce((sum, o) => sum + o.total, 0);
+    const yesterdayOrders = orders.filter(o => {
+      if (!o || !o.createdAt || o.status === "Cancelled") return false;
+      const d = new Date(o.createdAt);
+      return !isNaN(d.getTime()) && d.toDateString() === yesterdayStr;
+    });
+    const yesterdaySalesAmount = yesterdayOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
 
     let growthPercent = 0;
     let isPositive = true;

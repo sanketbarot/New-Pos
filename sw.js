@@ -50,9 +50,15 @@ self.addEventListener("activate", (event) => {
 
 // Fetch Event
 self.addEventListener("fetch", (event) => {
-  const url = new URL(event.request.url);
+  let url;
+  try {
+    url = new URL(event.request.url);
+  } catch (e) {
+    return;
+  }
 
   if (
+    (url.protocol !== "http:" && url.protocol !== "https:") ||
     url.hostname.includes("firestore.googleapis.com") ||
     url.hostname.includes("firebase") ||
     url.hostname.includes("gstatic.com") ||
@@ -70,12 +76,12 @@ self.addEventListener("fetch", (event) => {
           if (networkResponse && networkResponse.status === 200 && networkResponse.type === "basic") {
             const responseToCache = networkResponse.clone();
             caches.open(CACHE_NAME).then((cache) => {
-              cache.put(event.request, responseToCache);
+              cache.put(event.request, responseToCache).catch(() => {});
             });
           }
           return networkResponse;
         })
-        .catch(() => cachedResponse);
+        .catch(() => cachedResponse || new Response("Offline", { status: 503, statusText: "Offline" }));
 
       return cachedResponse || fetchPromise;
     })
