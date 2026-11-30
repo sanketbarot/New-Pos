@@ -579,10 +579,10 @@ const app = {
     }
 
     if ("Notification" in window && Notification.permission === "granted") {
+      const logoUrl = new URL("logo.jpg", window.location.origin + "/").href;
       const options = {
         body,
-        icon: "./logo.jpg",
-        badge: "./logo.jpg",
+        icon: logoUrl,
         tag: `cc-order-${ordNo}`,
         renotify: true,
         vibrate: [180, 80, 180]
