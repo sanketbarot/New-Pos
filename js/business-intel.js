@@ -152,7 +152,14 @@
         });
       });
 
-      const totalExpenses = periodExpenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+      const fixedCfg = settings.fixedMonthlyOverheads || {};
+      const monthlyFixedTotal = (Number(fixedCfg.rent) || 0)
+        + (Number(fixedCfg.salaries) || 0)
+        + (Number(fixedCfg.utilities) || 0)
+        + (Number(fixedCfg.other) || 0);
+      const periodDays = period === "today" ? 1 : period === "week" ? 7 : period === "month" ? Math.max(1, new Date().getDate()) : 0;
+      const fixedOverhead = Math.round((monthlyFixedTotal / 30) * periodDays);
+      const totalExpenses = periodExpenses.reduce((s, e) => s + (Number(e.amount) || 0), 0) + fixedOverhead;
       const netProfit = grossSales - totalCogs - totalExpenses;
       const netMarginPct = grossSales > 0 ? Math.round((netProfit / grossSales) * 1000) / 10 : 0;
       const avgTicket = validOrders.length > 0 ? Math.round(grossSales / validOrders.length) : 0;

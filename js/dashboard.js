@@ -353,6 +353,57 @@ window.views.dashboard = {
         <!-- 2B. Dynamic Live Business Intelligence Insights Strip -->
         <div id="dash-smart-insights-strip" class="dash-smart-insights-strip"></div>
 
+        <!-- 2C. Fixed Monthly Overhead & Real Daily Breakeven Command Card -->
+        <div id="dash-breakeven-card" class="glass-card" style="padding: 14px 20px; border-radius: 16px; background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%); border: 1px solid #e2e8f0; box-shadow: 0 4px 16px -2px rgba(22, 27, 46, 0.04); display: flex; flex-direction: column; gap: 11px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+              <div style="width: 34px; height: 34px; border-radius: 10px; background: #eff6ff; color: #2563eb; display: flex; align-items: center; justify-content: center; font-size: 15px; border: 1px solid #bfdbfe;">
+                <i class="fa-solid fa-scale-balanced"></i>
+              </div>
+              <div>
+                <div style="font-size: 13px; font-weight: 850; color: var(--text-dark); display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                  <span>Daily Breakeven & Fixed Overhead</span>
+                  <span id="dash-be-status-badge" style="font-size: 11px; font-weight: 800; padding: 2px 9px; border-radius: 99px; background: #f1f5f9; color: #475569;">Calculating...</span>
+                </div>
+                <div id="dash-be-subtext" style="font-size: 11px; color: var(--text-muted); font-weight: 600; margin-top: 1px;">
+                  Includes rent, staff salaries, utilities & logged expenses
+                </div>
+              </div>
+            </div>
+            <button type="button" onclick="views.reports && views.reports.openFixedOverheadModal()" class="btn btn-secondary" style="height: 32px; padding: 0 12px; font-size: 11.5px; font-weight: 800; border-radius: 9px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid #bae6fd; background: #f0f9ff; color: #0369a1;">
+              <i class="fa-solid fa-sliders"></i> Set Monthly Fixed Costs
+            </button>
+          </div>
+
+          <!-- Progress Bar -->
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <div style="flex: 1; height: 9px; background: #e2e8f0; border-radius: 99px; overflow: hidden;">
+              <div id="dash-be-progress-fill" style="height: 100%; width: 0%; background: linear-gradient(90deg, #3b82f6, #10b981); border-radius: 99px; transition: width 0.45s ease;"></div>
+            </div>
+            <span id="dash-be-progress-pct" style="font-size: 12px; font-weight: 900; color: #1e293b; min-width: 40px; text-align: right;">0%</span>
+          </div>
+
+          <!-- 4 Executive Mini-Metrics -->
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px;">
+            <div style="background: #fff; border: 1px solid #eef2f6; border-radius: 11px; padding: 8px 12px;">
+              <div style="font-size: 10.5px; font-weight: 700; color: #64748b; text-transform: uppercase;">Fixed Burn / Day</div>
+              <div id="dash-be-fixed-day" style="font-size: 14px; font-weight: 900; color: #0f172a; margin-top: 2px;">₹0/day</div>
+            </div>
+            <div style="background: #fff; border: 1px solid #eef2f6; border-radius: 11px; padding: 8px 12px;">
+              <div style="font-size: 10.5px; font-weight: 700; color: #64748b; text-transform: uppercase;">Breakeven Sales Target</div>
+              <div id="dash-be-target-sales" style="font-size: 14px; font-weight: 900; color: #0284c7; margin-top: 2px;">₹0 (0 bills)</div>
+            </div>
+            <div style="background: #fff; border: 1px solid #eef2f6; border-radius: 11px; padding: 8px 12px;">
+              <div style="font-size: 10.5px; font-weight: 700; color: #64748b; text-transform: uppercase;">True Net Profit</div>
+              <div id="dash-be-true-profit" style="font-size: 14px; font-weight: 900; color: #10b981; margin-top: 2px;">₹0</div>
+            </div>
+            <div style="background: #fff; border: 1px solid #eef2f6; border-radius: 11px; padding: 8px 12px;">
+              <div style="font-size: 10.5px; font-weight: 700; color: #64748b; text-transform: uppercase;">30-Day Run-Rate Profit</div>
+              <div id="dash-be-monthly-proj" style="font-size: 14px; font-weight: 900; color: #7c3aed; margin-top: 2px;">₹0/mo</div>
+            </div>
+          </div>
+        </div>
+
         <!-- 3. Smart Store Pulse & Revenue Target Pacing Ribbon (Executive Pastel Suite) -->
         <div class="glass-card" style="padding: 14px 20px; border-radius: 16px; background: #ffffff; border: 1px solid #f0f3f9; box-shadow: 0 4px 16px -2px rgba(22, 27, 46, 0.04); display: flex; flex-direction: column; gap: 12px;">
           
@@ -915,8 +966,32 @@ window.views.dashboard = {
       ? window.db.calculateOrdersFinancials(validOrders)
       : null;
     const actualCOGS = fin ? fin.totalCOGS : (grossSales * 0.32);
-    const netProfit = Math.max(0, grossSales - actualCOGS - totalPeriodExpense);
-    const profitMargin = grossSales > 0 ? Math.round((netProfit / grossSales) * 100) : 0;
+
+    // Days in selected dashboard timeframe for prorated fixed monthly overhead
+    let dashDays = 1;
+    if (this.selectedTimeframe === "week") dashDays = 7;
+    else if (this.selectedTimeframe === "month") dashDays = Math.max(1, new Date().getDate());
+    else if (this.selectedTimeframe === "custom" && this.customStartDate && this.customEndDate) {
+      const d1 = new Date(this.customStartDate);
+      const d2 = new Date(this.customEndDate);
+      dashDays = Math.max(1, Math.round((d2 - d1) / 86400000) + 1);
+    }
+
+    const aovRaw = validOrders.length > 0 ? (grossSales / validOrders.length) : 0;
+    const beMetrics = (window.db && window.db.getFixedOverheadMetrics)
+      ? window.db.getFixedOverheadMetrics({
+          grossSales,
+          cogs: actualCOGS,
+          loggedExpenses: totalPeriodExpense,
+          daysInPeriod: dashDays,
+          avgOrderValue: aovRaw
+        })
+      : null;
+
+    const totalCombinedExpense = beMetrics ? beMetrics.totalCombinedExpenses : totalPeriodExpense;
+    const rawNetProfit = beMetrics ? beMetrics.netProfit : (grossSales - actualCOGS - totalPeriodExpense);
+    const netProfit = Math.max(0, rawNetProfit);
+    const profitMargin = grossSales > 0 ? Math.round((rawNetProfit / grossSales) * 100) : 0;
 
     const profitValEl = document.getElementById("dash-profit-val");
     if (profitValEl) this.animateCounter(profitValEl, netProfit, currencySymbol);
@@ -925,7 +1000,62 @@ window.views.dashboard = {
     if (marginPillEl) marginPillEl.innerHTML = `<i class="fa-solid fa-percent"></i> ${profitMargin}% Margin`;
 
     const expensePillEl = document.getElementById("dash-expense-pill");
-    if (expensePillEl) expensePillEl.innerHTML = `<i class="fa-solid fa-receipt"></i> Exp: ${currencySymbol}${Math.round(totalPeriodExpense).toLocaleString("en-IN")}`;
+    if (expensePillEl) {
+      const fixedTag = beMetrics && beMetrics.periodFixedOverhead > 0 ? ` (Fixed: ${currencySymbol}${beMetrics.periodFixedOverhead.toLocaleString("en-IN")})` : "";
+      expensePillEl.innerHTML = `<i class="fa-solid fa-receipt"></i> Exp: ${currencySymbol}${Math.round(totalCombinedExpense).toLocaleString("en-IN")}${fixedTag}`;
+    }
+
+    // Update Dashboard Breakeven & Fixed Overhead Command Card
+    if (beMetrics) {
+      const badgeEl = document.getElementById("dash-be-status-badge");
+      const subEl = document.getElementById("dash-be-subtext");
+      const fillEl = document.getElementById("dash-be-progress-fill");
+      const pctEl = document.getElementById("dash-be-progress-pct");
+      const fixedDayEl = document.getElementById("dash-be-fixed-day");
+      const targetEl = document.getElementById("dash-be-target-sales");
+      const trueProfEl = document.getElementById("dash-be-true-profit");
+      const projEl = document.getElementById("dash-be-monthly-proj");
+
+      if (badgeEl) {
+        if (beMetrics.status === "NO_FIXED") {
+          badgeEl.textContent = "Setup Monthly Rent & Staff to Track";
+          badgeEl.style.background = "#fef3c7";
+          badgeEl.style.color = "#b45309";
+        } else if (beMetrics.status === "SURPLUS") {
+          badgeEl.textContent = `Breakeven Crossed! +${currencySymbol}${Math.round(beMetrics.surplusAfterBreakeven).toLocaleString("en-IN")} Surplus`;
+          badgeEl.style.background = "#dcfce7";
+          badgeEl.style.color = "#15803d";
+        } else {
+          badgeEl.textContent = `${currencySymbol}${Math.round(beMetrics.remainingToBreakeven).toLocaleString("en-IN")} left (~${beMetrics.ordersLeftToBreakeven} bills) to Breakeven`;
+          badgeEl.style.background = beMetrics.status === "ON_TRACK" ? "#dbeafe" : "#fee2e2";
+          badgeEl.style.color = beMetrics.status === "ON_TRACK" ? "#1d4ed8" : "#b91c1c";
+        }
+      }
+      if (subEl) {
+        subEl.textContent = beMetrics.monthlyFixedTotal > 0
+          ? `Monthly Fixed: ${currencySymbol}${beMetrics.monthlyFixedTotal.toLocaleString("en-IN")} • Burn: ${currencySymbol}${Math.round(beMetrics.hourlyBurnRate)}/hr • Gross Margin: ${Math.round(beMetrics.grossMarginRate * 100)}%`
+          : "Click 'Set Monthly Fixed Costs' to include Rent, Salaries & Utilities in real-time profit";
+      }
+      if (fillEl) {
+        fillEl.style.width = `${beMetrics.progressPct}%`;
+        fillEl.style.background = beMetrics.status === "SURPLUS"
+          ? "linear-gradient(90deg, #10b981, #059669)"
+          : "linear-gradient(90deg, #3b82f6, #0284c7)";
+      }
+      if (pctEl) pctEl.textContent = `${beMetrics.progressPct}%`;
+      if (fixedDayEl) fixedDayEl.textContent = `${currencySymbol}${Math.round(beMetrics.dailyFixedCost).toLocaleString("en-IN")}/day`;
+      if (targetEl) targetEl.textContent = `${currencySymbol}${Math.round(beMetrics.periodBreakevenTarget).toLocaleString("en-IN")} (~${beMetrics.breakevenOrdersDaily * dashDays} bills)`;
+      if (trueProfEl) {
+        const sign = rawNetProfit < 0 ? "-" : "";
+        trueProfEl.textContent = `${sign}${currencySymbol}${Math.abs(Math.round(rawNetProfit)).toLocaleString("en-IN")}`;
+        trueProfEl.style.color = rawNetProfit >= 0 ? "#10b981" : "#dc2626";
+      }
+      if (projEl) {
+        const pSign = beMetrics.projectedMonthlyNetProfit < 0 ? "-" : "";
+        projEl.textContent = `${pSign}${currencySymbol}${Math.abs(beMetrics.projectedMonthlyNetProfit).toLocaleString("en-IN")}/mo`;
+        projEl.style.color = beMetrics.projectedMonthlyNetProfit >= 0 ? "#7c3aed" : "#dc2626";
+      }
+    }
 
     // Orders Count & AOV
     const totalOrdersCount = filteredOrders.length;

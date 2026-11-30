@@ -185,11 +185,14 @@ window.views.reports = {
 
             <div style="height: 16px; width: 1px; background: #e2e8f0;" class="hide-mobile"></div>
 
-            <div style="display: flex; align-items: center; gap: 6px;">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
               <span style="font-size: 12px; font-weight: 700; color: #64748b;">
                 <i class="fa-solid fa-scale-balanced" style="color: #0284c7;"></i> Daily Breakeven Target:
               </span>
               <strong id="rep-breakeven-pill" style="font-size: 12px; color: #0284c7;">₹0 / day (0 orders)</strong>
+              <button type="button" id="btn-set-fixed-overheads" onclick="views.reports.openFixedOverheadModal()" style="padding: 3px 9px; border-radius: 8px; border: 1px solid #bae6fd; background: #f0f9ff; color: #0369a1; font-size: 11px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;" title="Configure monthly rent, salaries, electricity & fixed costs">
+                <i class="fa-solid fa-sliders"></i> Set Monthly Fixed Costs
+              </button>
             </div>
           </div>
 
@@ -437,7 +440,18 @@ window.views.reports = {
 
     const grossSales = grossBilling;
     const netSales = netSalesRealized;
-    const totalOperatingExpenses = periodExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+    const periodLoggedExpenses = periodExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+
+    // Monthly Fixed Overheads (Rent, Salaries, Electricity/Gas, Other) prorated to this period
+    const fixedCfg = settings.fixedMonthlyOverheads || {};
+    const monthlyFixedTotal = (Number(fixedCfg.rent) || 0)
+      + (Number(fixedCfg.salaries) || 0)
+      + (Number(fixedCfg.utilities) || 0)
+      + (Number(fixedCfg.other) || 0);
+    const dailyFixedCost = monthlyFixedTotal / 30;
+    const daysInPeriod = Math.max(1, diffDays);
+    const periodFixedOverhead = Math.round(dailyFixedCost * daysInPeriod);
+    const totalOperatingExpenses = periodLoggedExpenses + periodFixedOverhead;
     
     // Dynamic item-level COGS based on exact dish cost prices & recipes from Menu Management
     const financials = (window.db && typeof window.db.calculateOrdersFinancials === "function")
@@ -458,9 +472,8 @@ window.views.reports = {
     const grossGrowthPct = prevGrossSales > 0 ? (((netSalesRealized - prevGrossSales) / prevGrossSales) * 100).toFixed(1) : null;
     const aovGrowthPct = prevAov > 0 ? (((aov - prevAov) / prevAov) * 100).toFixed(1) : null;
 
-    // Daily breakeven target calculation
-    const daysInPeriod = Math.max(1, diffDays);
-    const dailyExpenses = totalOperatingExpenses / daysInPeriod;
+    // Daily breakeven target calculation (includes both logged daily expenses + prorated fixed monthly overhead)
+    const dailyExpenses = (periodLoggedExpenses / daysInPeriod) + dailyFixedCost;
     const grossMarginRate = (grossMarginPct / 100) || 0.68;
     const dailyBreakevenRevenue = grossMarginRate > 0 ? (dailyExpenses / grossMarginRate) : 0;
     const breakevenOrdersCount = aov > 0 ? Math.ceil(dailyBreakevenRevenue / aov) : 0;
@@ -595,7 +608,8 @@ window.views.reports = {
     }
 
     if (breakevenPill) {
-      breakevenPill.textContent = `${currency}${Math.round(dailyBreakevenRevenue).toLocaleString("en-IN")} / day (approx ${breakevenOrdersCount} orders)`;
+      const fixedHint = dailyFixedCost > 0 ? ` · Fixed: ${currency}${Math.round(dailyFixedCost).toLocaleString("en-IN")}/day` : "";
+      breakevenPill.textContent = `${currency}${Math.round(dailyBreakevenRevenue).toLocaleString("en-IN")} / day (~${breakevenOrdersCount} orders)${fixedHint}`;
     }
 
     if (compLabel) {
@@ -2429,5 +2443,97 @@ window.views.reports = {
     document.body.removeChild(link);
     
     window.showToast("Comprehensive P&L CSV file successfully downloaded.", "success");
+  },
+
+  openFixedOverheadModal() {
+    const settings = (window.db && window.db.get("settings")) || {};
+    const currency = settings.currencySymbol || "₹";
+    const fixed = settings.fixedMonthlyOverheads || { rent: 0, salaries: 0, utilities: 0, other: 0 };
+
+    const bodyHtml = `
+      <div style="display: flex; flex-direction: column; gap: 12px;">
+        <p style="font-size: 12px; color: var(--text-muted); margin: 0;">
+          Enter your shop's fixed monthly expenses. POS automatically prorates them (÷ 30 days) into your <strong>Daily Breakeven Target</strong> and <strong>Net Profit</strong>.
+        </p>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+          <div>
+            <label class="form-label" style="font-size: 11.5px;">Shop Rent (${currency}/mo)</label>
+            <input type="number" id="fx-rent" class="form-input" min="0" value="${Number(fixed.rent) || 0}" oninput="views.reports.updateFixedPreview()">
+          </div>
+          <div>
+            <label class="form-label" style="font-size: 11.5px;">Staff Salaries (${currency}/mo)</label>
+            <input type="number" id="fx-salaries" class="form-input" min="0" value="${Number(fixed.salaries) || 0}" oninput="views.reports.updateFixedPreview()">
+          </div>
+          <div>
+            <label class="form-label" style="font-size: 11.5px;">Electricity, Gas & Wi-Fi (${currency}/mo)</label>
+            <input type="number" id="fx-utilities" class="form-input" min="0" value="${Number(fixed.utilities) || 0}" oninput="views.reports.updateFixedPreview()">
+          </div>
+          <div>
+            <label class="form-label" style="font-size: 11.5px;">Other Fixed Costs (${currency}/mo)</label>
+            <input type="number" id="fx-other" class="form-input" min="0" value="${Number(fixed.other) || 0}" oninput="views.reports.updateFixedPreview()">
+          </div>
+        </div>
+        <div id="fx-preview-box" style="background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 10px; padding: 10px 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+          <div style="font-size: 12px; font-weight: 700; color: #0369a1;">Monthly Fixed: <strong id="fx-total-lbl">${currency}0</strong></div>
+          <div style="font-size: 12px; font-weight: 800; color: #0284c7;">Daily Fixed Burn: <strong id="fx-daily-lbl">${currency}0/day</strong></div>
+          <div style="font-size: 12px; font-weight: 700; color: #475569;">Hourly Burn (15h): <strong id="fx-hourly-lbl">${currency}0/hr</strong></div>
+          <div style="font-size: 12px; font-weight: 800; color: #059669;">Est. Breakeven Sales: <strong id="fx-breakeven-lbl">${currency}0/day</strong></div>
+        </div>
+      </div>
+    `;
+
+    window.customModal.show({
+      title: "Fixed Monthly Overheads & Breakeven",
+      bodyHtml,
+      confirmText: "Save & Recalculate",
+      cancelText: "Cancel",
+      onConfirm: () => {
+        const rent = Math.max(0, Number(document.getElementById("fx-rent")?.value) || 0);
+        const salaries = Math.max(0, Number(document.getElementById("fx-salaries")?.value) || 0);
+        const utilities = Math.max(0, Number(document.getElementById("fx-utilities")?.value) || 0);
+        const other = Math.max(0, Number(document.getElementById("fx-other")?.value) || 0);
+
+        const latest = (window.db && window.db.get("settings")) || {};
+        latest.fixedMonthlyOverheads = { rent, salaries, utilities, other };
+        if (window.db) window.db.set("settings", latest);
+        if (window.showToast) window.showToast("Fixed monthly overheads saved & breakeven updated!", "success");
+        if (document.getElementById("rep-breakeven-pill")) {
+          this.processDataAndRender();
+        }
+        if (document.getElementById("dash-breakeven-card") && window.views.dashboard && typeof window.views.dashboard.renderMetrics === "function") {
+          window.views.dashboard.renderMetrics();
+        }
+        if (window.businessIntel && typeof window.businessIntel.refreshAll === "function") {
+          window.businessIntel.refreshAll();
+        }
+        return true;
+      }
+    });
+
+    setTimeout(() => this.updateFixedPreview(), 30);
+  },
+
+  updateFixedPreview() {
+    const settings = (window.db && window.db.get("settings")) || {};
+    const currency = settings.currencySymbol || "₹";
+    const total = (Number(document.getElementById("fx-rent")?.value) || 0)
+      + (Number(document.getElementById("fx-salaries")?.value) || 0)
+      + (Number(document.getElementById("fx-utilities")?.value) || 0)
+      + (Number(document.getElementById("fx-other")?.value) || 0);
+    const daily = total / 30;
+    const hourly = Math.round(daily / 15);
+    const marginRate = (this.currentData && this.currentData.grossMarginPct)
+      ? Math.max(0.1, this.currentData.grossMarginPct / 100)
+      : 0.65;
+    const estBreakeven = Math.round(daily / marginRate);
+
+    const totalEl = document.getElementById("fx-total-lbl");
+    const dailyEl = document.getElementById("fx-daily-lbl");
+    const hourlyEl = document.getElementById("fx-hourly-lbl");
+    const beEl = document.getElementById("fx-breakeven-lbl");
+    if (totalEl) totalEl.textContent = `${currency}${total.toLocaleString("en-IN")}`;
+    if (dailyEl) dailyEl.textContent = `${currency}${Math.round(daily).toLocaleString("en-IN")}/day`;
+    if (hourlyEl) hourlyEl.textContent = `${currency}${hourly.toLocaleString("en-IN")}/hr`;
+    if (beEl) beEl.textContent = `${currency}${estBreakeven.toLocaleString("en-IN")}/day`;
   }
 };

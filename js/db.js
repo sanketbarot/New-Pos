@@ -1485,6 +1485,67 @@ const db = {
     return map;
   },
 
+  // Centralized Fixed Monthly Overhead & Real Daily Breakeven Engine
+  getFixedOverheadMetrics({ grossSales = 0, cogs = 0, loggedExpenses = 0, daysInPeriod = 1, avgOrderValue = 0 } = {}) {
+    const settings = this.get("settings") || {};
+    const cfg = settings.fixedMonthlyOverheads || {};
+    const rent = Number(cfg.rent) || 0;
+    const salaries = Number(cfg.salaries) || 0;
+    const utilities = Number(cfg.utilities) || 0;
+    const other = Number(cfg.other) || 0;
+
+    const monthlyFixedTotal = rent + salaries + utilities + other;
+    const days = Math.max(1, Number(daysInPeriod) || 1);
+    const dailyFixedCost = monthlyFixedTotal / 30;
+    const hourlyBurnRate = dailyFixedCost / 15; // 15-Hr continuous operation (12 PM - 3 AM)
+    const periodFixedOverhead = Math.round(dailyFixedCost * days);
+    const totalCombinedExpenses = (Number(loggedExpenses) || 0) + periodFixedOverhead;
+
+    const grossProfit = Math.max(0, (Number(grossSales) || 0) - (Number(cogs) || 0));
+    const grossMarginRate = grossSales > 0 ? Math.max(0.05, grossProfit / grossSales) : 0.68;
+
+    const dailyTotalExpense = ((Number(loggedExpenses) || 0) / days) + dailyFixedCost;
+    const dailyBreakevenRevenue = grossMarginRate > 0 ? (dailyTotalExpense / grossMarginRate) : 0;
+    const periodBreakevenTarget = dailyBreakevenRevenue * days;
+
+    const aov = Number(avgOrderValue) || 0;
+    const breakevenOrdersDaily = aov > 0 ? Math.ceil(dailyBreakevenRevenue / aov) : 0;
+    const remainingToBreakeven = Math.max(0, periodBreakevenTarget - grossSales);
+    const ordersLeftToBreakeven = aov > 0 ? Math.ceil(remainingToBreakeven / aov) : 0;
+    const surplusAfterBreakeven = Math.max(0, grossSales - periodBreakevenTarget);
+    const progressPct = periodBreakevenTarget > 0 ? Math.min(100, Math.round((grossSales / periodBreakevenTarget) * 100)) : (grossSales > 0 ? 100 : 0);
+
+    const netProfit = grossProfit - totalCombinedExpenses;
+    const projectedMonthlyNetProfit = Math.round((netProfit / days) * 30);
+
+    let status = "BELOW_BE";
+    if (monthlyFixedTotal === 0 && (Number(loggedExpenses) || 0) === 0) status = "NO_FIXED";
+    else if (grossSales >= periodBreakevenTarget && periodBreakevenTarget > 0) status = "SURPLUS";
+    else if (progressPct >= 60) status = "ON_TRACK";
+
+    return {
+      breakdown: { rent, salaries, utilities, other },
+      monthlyFixedTotal,
+      dailyFixedCost,
+      hourlyBurnRate,
+      periodFixedOverhead,
+      totalCombinedExpenses,
+      grossProfit,
+      grossMarginRate,
+      dailyTotalExpense,
+      dailyBreakevenRevenue,
+      periodBreakevenTarget,
+      breakevenOrdersDaily,
+      remainingToBreakeven,
+      ordersLeftToBreakeven,
+      surplusAfterBreakeven,
+      progressPct,
+      netProfit,
+      projectedMonthlyNetProfit,
+      status
+    };
+  },
+
   // Centralized Dynamic Order & Item Cost Calculation Engine
   calculateOrdersFinancials(ordersList, costMapInput = null) {
     const costMap = costMapInput || this.getProductCostMap();
