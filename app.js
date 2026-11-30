@@ -235,26 +235,46 @@ const app = {
     // Setup Cloud Sync status listeners
     this.setupCloudSyncUI();
 
-    // Setup global db-update listener
+    // Setup global reactive db-update & cross-tab storage listeners (Real-Time Zero-Refresh Sync)
+    let _dbSyncTimer = null;
+    const _pendingKeys = new Set();
+    const scheduleReactiveRefresh = (key, source = "local") => {
+      if (key) _pendingKeys.add(key);
+      clearTimeout(_dbSyncTimer);
+      _dbSyncTimer = setTimeout(() => {
+        const keys = Array.from(_pendingKeys);
+        _pendingKeys.clear();
+        this.updateSidebarSummary();
+        if (window.businessIntel && typeof window.businessIntel.refreshAll === "function") {
+          try { window.businessIntel.refreshAll(); } catch (e) {}
+        }
+        const relevant = keys.some(k => ["orders", "products", "categories", "expenses", "purchases", "ingredients", "settings"].includes(k));
+        if (!relevant) return;
+
+        if (keys.includes("orders")) {
+          this.checkAndNotifyNewOrders();
+        }
+        this.refreshActiveViewLive(keys);
+      }, 40);
+    };
+
     window.addEventListener("db-update", (e) => {
       const detail = e.detail || {};
-      this.updateSidebarSummary();
       if (detail.source === "cloud") {
         this.onCloudUpdate(detail.key, detail.val);
-      } else if (detail.key === "orders") {
-        this.checkAndNotifyNewOrders();
-        if (this.activeView === "orders" && window.views.orders && typeof window.views.orders.renderActiveTab === "function") {
-          try { window.views.orders.renderActiveTab(); } catch (err) {}
-        } else if (this.activeView === "dashboard" && window.views.dashboard && typeof window.views.dashboard.calculateAndRenderMetrics === "function") {
-          try { window.views.dashboard.calculateAndRenderMetrics(); } catch (err) {}
+        if (window.businessIntel && typeof window.businessIntel.refreshAll === "function") {
+          try { window.businessIntel.refreshAll(); } catch (err) {}
         }
-      } else if (detail.key === "products" || detail.key === "categories") {
-        if (this.activeView === "pos" && window.views.pos && typeof window.views.pos.renderProducts === "function") {
-          window.views.pos.renderProducts();
-        } else if (this.activeView === "menu" && window.views.menu && typeof window.views.menu.render === "function") {
-          window.views.menu.render();
-        }
+      } else {
+        scheduleReactiveRefresh(detail.key, "local");
       }
+    });
+
+    // Cross-tab real-time sync (updates open Dashboard/Reports/KDS tabs without refresh)
+    window.addEventListener("storage", (e) => {
+      if (!e.key || !e.key.startsWith("new_pos_")) return;
+      const key = e.key.slice("new_pos_".length);
+      scheduleReactiveRefresh(key, "tab");
     });
 
     // Check session on startup
@@ -619,6 +639,37 @@ const app = {
         try { window.soundAlerts.playNewOrderSound(); } catch (e) {}
       }
       this.notifyNewOrder(newOrders[0], false);
+    }
+  },
+
+  refreshActiveViewLive(keys = []) {
+    const safeRun = (fn) => {
+      try {
+        if (typeof fn === "function") fn();
+      } catch (err) {
+        console.error("[Live Sync] View refresh error:", err);
+      }
+    };
+    const v = this.activeView;
+    if (v === "dashboard" && window.views.dashboard) {
+      safeRun(() => window.views.dashboard.calculateAndRenderMetrics());
+      safeRun(() => window.views.dashboard.renderInventoryWatch());
+    } else if (v === "pos" && window.views.pos) {
+      if (keys.includes("products") || keys.includes("categories")) {
+        safeRun(() => window.views.pos.renderProducts());
+      }
+      if (keys.includes("orders")) {
+        safeRun(() => window.views.pos.populateCustomerAutocompletes());
+      }
+      safeRun(() => window.views.pos.calculateBillTotals());
+    } else if (v === "orders" && window.views.orders) {
+      safeRun(() => window.views.orders.renderActiveTab());
+    } else if (v === "menu" && window.views.menu) {
+      safeRun(() => window.views.menu.render());
+    } else if (v === "counter" && window.views.counter) {
+      safeRun(() => window.views.counter.render());
+    } else if (v === "reports" && window.views.reports) {
+      safeRun(() => window.views.reports.processDataAndRender());
     }
   },
 

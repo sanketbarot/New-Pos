@@ -2519,8 +2519,8 @@ window.views.reports = {
         if (document.getElementById("rep-breakeven-pill")) {
           this.processDataAndRender();
         }
-        if (document.getElementById("dash-breakeven-card") && window.views.dashboard && typeof window.views.dashboard.renderMetrics === "function") {
-          window.views.dashboard.renderMetrics();
+        if (document.getElementById("dash-breakeven-card") && window.views.dashboard && typeof window.views.dashboard.calculateAndRenderMetrics === "function") {
+          window.views.dashboard.calculateAndRenderMetrics();
         }
         if (window.businessIntel && typeof window.businessIntel.refreshAll === "function") {
           window.businessIntel.refreshAll();

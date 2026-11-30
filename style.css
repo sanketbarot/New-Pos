@@ -122,6 +122,21 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+/* Global Soft & Smooth Momentum Scrolling */
+html,
+body,
+.main-workspace,
+.view-section,
+.table-container,
+.pos-products-grid-scroll,
+.cart-items-scroll,
+.modal-body,
+.kds-lane-body {
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
+
 /* App Container Layout */
 #app-container {
   display: flex;
