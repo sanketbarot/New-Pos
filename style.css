@@ -12160,20 +12160,8 @@ table:not(.receipt-table) td,
    ========================================================================== */
 .dash-floor-table-matrix {
   display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
-  gap: 10px;
-}
-
-@media (max-width: 1200px) {
-  .dash-floor-table-matrix {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 640px) {
-  .dash-floor-table-matrix {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
 }
 
 .dash-table-tile {
@@ -12704,4 +12692,21 @@ table:not(.receipt-table) td,
     flex-shrink: 0 !important;
     white-space: nowrap !important;
   }
+}
+
+
+/* Fix POS Table Input padding & width so T-1 never clips (v71.0) */
+#pos-table-input {
+  width: 48px !important;
+  min-width: 48px !important;
+  height: 26px !important;
+  padding: 0 6px !important;
+  text-align: center !important;
+  font-size: 12px !important;
+  font-weight: 800 !important;
+  color: #ea580c !important;
+  background: #fff7ed !important;
+  border: 1px solid #fed7aa !important;
+  border-radius: 8px !important;
+  box-sizing: border-box !important;
 }

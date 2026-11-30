@@ -149,7 +149,7 @@ window.views.pos = {
     const container = document.getElementById("pos-table-chips-list");
     if (!container) return;
     const occupiedMap = this.getOccupiedTables();
-    const tables = ["T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8"];
+    const tables = ["T1", "T2"];
     const currentTableVal = (document.getElementById("pos-table-input") ? document.getElementById("pos-table-input").value : "").toUpperCase().replace("-", "");
 
     container.innerHTML = tables.map(t => {
@@ -359,7 +359,7 @@ window.views.pos = {
             <!-- Table Input & Quick Selector Chips -->
             <div id="header-table-box" style="display: ${this.orderType === 'Dine-in' ? 'flex' : 'none'}; align-items: center; gap: 6px; background: #ffffff; border: 1px solid var(--border-color); border-radius: 14px; padding: 4px 10px; height: 38px; box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
               <span style="font-size: 11.5px; font-weight: 700; color: var(--text-dark); display: flex; align-items: center; gap: 4px;"><i class="fa-solid fa-chair" style="color: #ff8a5c;"></i> Table:</span>
-              <input type="text" id="pos-table-input" placeholder="T-1" value="${this.orderType === 'Dine-in' ? 'T-1' : ''}" style="border: none; outline: none; font-size: 12px; font-weight: 800; width: 44px; color: #ff8a5c; background: transparent;">
+              <input type="text" id="pos-table-input" placeholder="T-1" value="${this.orderType === 'Dine-in' ? 'T-1' : ''}" style="border: 1px solid #fed7aa; border-radius: 8px; outline: none; font-size: 12px; font-weight: 800; width: 46px; height: 26px; padding: 0 6px; text-align: center; color: #ea580c; background: #fff7ed;">
               <div class="pos-table-chips" id="pos-table-chips-list">
                 <!-- Populated dynamically by renderTableChips() -->
               </div>

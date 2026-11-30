@@ -79,7 +79,7 @@ window.views.dashboard = {
   renderFloorTableMatrix(orders) {
     const container = document.getElementById("dash-floor-table-matrix");
     if (!container) return;
-    const tables = ["T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8"];
+    const tables = ["T1", "T2"];
     const activeMap = new Map();
     orders.forEach(o => {
       if (o.type === "Dine-in" && o.status !== "Completed" && o.status !== "Cancelled" && o.tableNumber) {
@@ -380,7 +380,7 @@ window.views.dashboard = {
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
               <!-- Table Occupancy Pill -->
               <span id="dash-table-occupancy-pill" style="font-size: 11.5px; font-weight: 750; color: #166534; background: #f0fdf4; border: 1px solid #86efac; padding: 4px 12px; border-radius: 20px; display: inline-flex; align-items: center; gap: 6px;">
-                <i class="fa-solid fa-chair" style="color: #16a34a;"></i> <strong>0/8</strong> Tables Active (0% Occ.)
+                <i class="fa-solid fa-chair" style="color: #16a34a;"></i> <strong>0/2</strong> Tables Active (0% Occ.)
               </span>
 
               <!-- Projected Closing Pill -->
@@ -422,11 +422,11 @@ window.views.dashboard = {
 
         </div>
 
-        <!-- 3B. Live Floor Table Occupancy Matrix (T1 - T8) -->
+        <!-- 3B. Live Floor Table Occupancy Matrix (T1 - T2) -->
         <div class="glass-card" style="padding: 13px 18px; border-radius: 16px; background: #ffffff; border: 1px solid #f0f3f9; display: flex; flex-direction: column; gap: 10px;">
           <div style="display: flex; justify-content: space-between; align-items: center;">
             <span style="font-size: 13px; font-weight: 800; color: var(--text-dark); display: flex; align-items: center; gap: 7px;">
-              <i class="fa-solid fa-chair" style="color: #10b981;"></i> Live Floor Table Matrix (T1 – T8)
+              <i class="fa-solid fa-chair" style="color: #10b981;"></i> Live Floor Table Matrix (T1 – T2)
             </span>
             <span style="font-size: 11px; color: var(--text-muted); font-weight: 600;">Click any free table to bill or occupied table to track in KDS</span>
           </div>
@@ -956,9 +956,9 @@ window.views.dashboard = {
     });
     const occEl = document.getElementById("dash-table-occupancy-pill");
     if (occEl) {
-      const occCount = activeTables.size;
-      const occPct = Math.round((occCount / 8) * 100);
-      occEl.innerHTML = `<i class="fa-solid fa-chair" style="color: ${occCount > 0 ? '#16a34a' : '#64748b'};"></i> <strong>${occCount}/8</strong> Tables Active (${occPct}% Occ.)`;
+      const occCount = Math.min(2, activeTables.size);
+      const occPct = Math.round((occCount / 2) * 100);
+      occEl.innerHTML = `<i class="fa-solid fa-chair" style="color: ${occCount > 0 ? '#16a34a' : '#64748b'};"></i> <strong>${occCount}/2</strong> Tables Active (${occPct}% Occ.)`;
     }
 
     const activeValEl = document.getElementById("dash-active-val");

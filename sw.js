@@ -1,5 +1,5 @@
 // Crust & Chilly - Service Worker for PWA Support
-const CACHE_NAME = "cc-pos-v1.0.0";
+const CACHE_NAME = "cc-pos-v1.0.2";
 const ASSETS_TO_CACHE = [
   "./",
   "./index.html",
