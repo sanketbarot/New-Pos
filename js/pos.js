@@ -1522,11 +1522,22 @@ window.views.pos = {
 
   getAvailableAddons() {
     return [
-      { id: "add_cheese", name: "Extra Cheese Slice", price: 20 },
-      { id: "add_patty", name: "Extra Veg Patty", price: 20 },
-      { id: "add_cheese_patty", name: "Extra Cheese Patty", price: 40 },
-      { id: "add_extra_cheese", name: "Extra Cheese", price: 30 }
+      { id: "add_cheese", name: "Extra Cheese Slice", price: 20, costPrice: 7 },
+      { id: "add_patty", name: "Extra Veg Patty", price: 20, costPrice: 10 },
+      { id: "add_cheese_patty", name: "Extra Cheese Patty", price: 40, costPrice: 28 },
+      { id: "add_extra_cheese", name: "Extra Cheese", price: 30, costPrice: 15 }
     ];
+  },
+
+  getAddonsCostTotal(addonsList = []) {
+    const catalog = this.getAvailableAddons();
+    return (addonsList || []).reduce((sum, a) => {
+      if (a && a.costPrice !== undefined && a.costPrice !== null && !isNaN(a.costPrice)) {
+        return sum + Number(a.costPrice);
+      }
+      const match = catalog.find(c => (a && a.id && c.id === a.id) || (a && a.name && c.name.toLowerCase() === a.name.toLowerCase()));
+      return sum + (match ? Number(match.costPrice) : 0);
+    }, 0);
   },
 
   openComboSelectionModal(product, existingCartItem = null) {
@@ -1615,7 +1626,7 @@ window.views.pos = {
       return `
                 <label style="display: flex; justify-content: space-between; align-items: center; background: #f8fafc; border: 1px solid var(--border-color); padding: 7px 12px; border-radius: 10px; cursor: pointer; font-size: 12px;">
                   <span style="display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--text-dark);">
-                    <input type="checkbox" class="combo-addon-chk" data-id="${add.id}" data-name="${add.name}" data-price="${add.price}" ${isChecked ? 'checked' : ''}>
+                    <input type="checkbox" class="combo-addon-chk" data-id="${add.id}" data-name="${add.name}" data-price="${add.price}" data-cost="${add.costPrice || 0}" ${isChecked ? 'checked' : ''}>
                     ${add.name}
                   </span>
                   <span style="font-weight: 800; color: #2563eb;">${add.price > 0 ? `+₹${add.price}` : 'Free'}</span>
@@ -1657,7 +1668,8 @@ window.views.pos = {
           finalAddons.push({
             id: chk.getAttribute("data-id"),
             name: chk.getAttribute("data-name"),
-            price: Number(chk.getAttribute("data-price")) || 0
+            price: Number(chk.getAttribute("data-price")) || 0,
+            costPrice: Number(chk.getAttribute("data-cost")) || 0
           });
         });
 
@@ -1939,15 +1951,16 @@ window.views.pos = {
     let totalCost = 0;
 
     this.cart.forEach(item => {
-      const addonsCost = (item.addons || []).reduce((sum, a) => sum + (Number(a.price) || 0), 0);
-      const unitPriceWithAddons = item.price + addonsCost;
+      const addonsPrice = (item.addons || []).reduce((sum, a) => sum + (Number(a.price) || 0), 0);
+      const addonsCostPrice = this.getAddonsCostTotal(item.addons);
+      const unitPriceWithAddons = item.price + addonsPrice;
       const prod = productsList.find(p => p.id === item.productId || p.name === item.name);
       const cleanKey = String(item.name || "").trim().toLowerCase();
       const costInfo = (item.productId && costMap[item.productId]) || costMap[cleanKey];
-      const unitCost = (item.costPrice !== undefined && item.costPrice !== null && !isNaN(item.costPrice) && Number(item.costPrice) >= 0)
+      const baseUnitCost = (item.costPrice !== undefined && item.costPrice !== null && !isNaN(item.costPrice) && Number(item.costPrice) >= 0)
         ? Number(item.costPrice)
-        : (prod && prod.costPrice !== undefined && prod.costPrice !== null ? Number(prod.costPrice) : (costInfo ? costInfo.costPrice : Math.round(unitPriceWithAddons * 0.32 * 100) / 100));
-      totalCost += unitCost * (Number(item.quantity) || 1);
+        : (prod && prod.costPrice !== undefined && prod.costPrice !== null ? Number(prod.costPrice) : (costInfo ? costInfo.costPrice : Math.round(item.price * 0.32 * 100) / 100));
+      totalCost += (baseUnitCost + addonsCostPrice) * (Number(item.quantity) || 1);
     });
 
     const netAfterDiscount = Math.max(0, (Number(subtotal) || 0) - (Number(discountAmount) || 0));
@@ -2630,7 +2643,7 @@ window.views.pos = {
       return `
               <label style="display: flex; justify-content: space-between; align-items: center; background: #f8fafc; border: 1px solid var(--border-color); padding: 8px 12px; border-radius: 10px; cursor: pointer;">
                 <span style="display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--text-dark);">
-                  <input type="checkbox" class="addon-chk" data-id="${add.id}" data-name="${add.name}" data-price="${add.price}" ${isChecked ? 'checked' : ''}>
+                  <input type="checkbox" class="addon-chk" data-id="${add.id}" data-name="${add.name}" data-price="${add.price}" data-cost="${add.costPrice || 0}" ${isChecked ? 'checked' : ''}>
                   ${add.name}
                 </span>
                 <span style="font-weight: 800; color: #2563eb;">${add.price > 0 ? `+₹${add.price}` : 'Free'}</span>
@@ -2651,7 +2664,8 @@ window.views.pos = {
           selected.push({
             id: chk.getAttribute("data-id"),
             name: chk.getAttribute("data-name"),
-            price: Number(chk.getAttribute("data-price")) || 0
+            price: Number(chk.getAttribute("data-price")) || 0,
+            costPrice: Number(chk.getAttribute("data-cost")) || 0
           });
         });
         item.addons = selected;
@@ -2820,15 +2834,18 @@ window.views.pos = {
       const prod = productsList.find(p => p.id === item.productId || p.name === item.name);
       const cleanKey = String(item.name || "").trim().toLowerCase();
       const costInfo = (item.productId && costMap[item.productId]) || costMap[cleanKey];
-      const unitCost = (item.costPrice !== undefined && item.costPrice !== null && !isNaN(item.costPrice) && Number(item.costPrice) >= 0)
+      const baseUnitCost = (item.costPrice !== undefined && item.costPrice !== null && !isNaN(item.costPrice) && Number(item.costPrice) >= 0)
         ? Number(item.costPrice)
-        : (prod && prod.costPrice !== undefined && prod.costPrice !== null ? Number(prod.costPrice) : (costInfo ? costInfo.costPrice : Math.round(unitPriceWithAddons * 0.32 * 100) / 100));
+        : (prod && prod.costPrice !== undefined && prod.costPrice !== null ? Number(prod.costPrice) : (costInfo ? costInfo.costPrice : Math.round(item.price * 0.32 * 100) / 100));
+      const addonsCostPrice = this.getAddonsCostTotal(item.addons);
+      const unitCost = Math.round((baseUnitCost + addonsCostPrice) * 100) / 100;
 
       return {
         productId: item.productId,
         name: displayName,
         price: unitPriceWithAddons,
         costPrice: unitCost,
+        addons: item.addons || [],
         quantity: item.quantity,
         category: item.category,
         lineTotal: lineTotal,

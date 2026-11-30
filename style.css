@@ -134,6 +134,11 @@ body,
 .kds-lane-body {
   scroll-behavior: smooth;
   -webkit-overflow-scrolling: touch;
+}
+
+.pos-products-grid-scroll,
+.cart-items-scroll,
+.modal-body {
   overscroll-behavior-y: contain;
 }
 

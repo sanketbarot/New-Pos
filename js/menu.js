@@ -876,9 +876,9 @@ window.views.menu = {
         <!-- Products View (Table or Cards) -->
         ${this.viewMode === 'table' ? `
           <div class="glass-card" style="padding: 16px 20px; border-radius: 16px; background: #ffffff; border: 1px solid #f0f3f9;">
-            <div class="table-container" style="width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: 12px; border: 1px solid var(--border-color);">
+            <div class="table-container" style="width: 100%; max-height: calc(100vh - 280px); min-height: 360px; overflow-x: auto; overflow-y: auto; -webkit-overflow-scrolling: touch; border-radius: 12px; border: 1px solid var(--border-color);">
               <table class="premium-table">
-                <thead>
+                <thead style="position: sticky; top: 0; z-index: 2; background: #f8fafc;">
                   <tr>
                     <th style="width: 38px; text-align: center;">
                       <input type="checkbox" id="menu-select-all-chk" title="Select All Filtered Dishes" style="cursor: pointer; width: 15px; height: 15px; accent-color: #2563eb;">

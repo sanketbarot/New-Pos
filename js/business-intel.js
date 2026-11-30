@@ -132,7 +132,9 @@
           totalItemsSold += qty;
           const rev = (Number(it.price) || 0) * qty;
           const prod = prodMap.get(it.productId) || prodNameMap.get((it.name || "").toLowerCase());
-          const unitCost = prod && prod.costPrice ? Number(prod.costPrice) : (Number(it.price) || 0) * 0.32;
+          const unitCost = (it.costPrice !== undefined && it.costPrice !== null && Number(it.costPrice) > 0)
+            ? Number(it.costPrice)
+            : (prod && prod.costPrice ? Number(prod.costPrice) : (Number(it.price) || 0) * 0.32);
           const cost = unitCost * qty;
           totalCogs += cost;
 
