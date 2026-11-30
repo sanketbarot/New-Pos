@@ -242,6 +242,7 @@ const app = {
       if (detail.source === "cloud") {
         this.onCloudUpdate(detail.key, detail.val);
       } else if (detail.key === "orders") {
+        this.checkAndNotifyNewOrders();
         if (this.activeView === "orders" && window.views.orders && typeof window.views.orders.renderActiveTab === "function") {
           try { window.views.orders.renderActiveTab(); } catch (err) {}
         } else if (this.activeView === "dashboard" && window.views.dashboard && typeof window.views.dashboard.calculateAndRenderMetrics === "function") {
@@ -511,7 +512,9 @@ const app = {
 
     const refreshBtn = () => {
       if (!("Notification" in window)) {
-        btn.style.display = "none";
+        btn.className = "btn-header-alerts";
+        btn.innerHTML = `<i class="fa-regular fa-bell"></i> <span>Order Alerts</span>`;
+        btn.title = "Tap to check Notification support";
         return;
       }
       const perm = Notification.permission;
@@ -533,7 +536,10 @@ const app = {
     refreshBtn();
 
     btn.onclick = () => {
-      if (!("Notification" in window)) return;
+      if (!("Notification" in window)) {
+        window.showToast("આ બ્રાઉઝરમાં Notification સપોર્ટ માટે પહેલા PWA App (Add to Home Screen) ઇન્સ્ટોલ કરો.", "info");
+        return;
+      }
       if (Notification.permission === "granted") {
         this.notifyNewOrder({
           id: "test_" + Date.now(),
@@ -566,9 +572,7 @@ const app = {
     const title = isTest ? `🔔 Test Alert: Order #${ordNo} — ₹${total}` : `🍔 New Order #${ordNo} — ₹${total}`;
     const body = `${order.type || "Dine-in"}${tbl} • ${itemsCount} items • ${order.paymentMethod || "Cash"}`;
 
-    if (!isTest) {
-      window.showToast(`New Order #${ordNo} — ₹${total}`, "success");
-    }
+    window.showToast(isTest ? `Test Alert મોકલ્યો! (Order #${ordNo} — ₹${total})` : `New Order #${ordNo} — ₹${total}`, "success");
 
     if (navigator.vibrate) {
       try { navigator.vibrate([180, 80, 180]); } catch (e) {}
@@ -584,12 +588,37 @@ const app = {
         vibrate: [180, 80, 180]
       };
       if ("serviceWorker" in navigator) {
-        navigator.serviceWorker.ready
-          .then((reg) => reg.showNotification(title, options))
+        navigator.serviceWorker.getRegistration()
+          .then((reg) => {
+            if (reg && typeof reg.showNotification === "function") {
+              return reg.showNotification(title, options);
+            }
+            new Notification(title, options);
+          })
           .catch(() => { try { new Notification(title, options); } catch (e) {} });
       } else {
         try { new Notification(title, options); } catch (e) {}
       }
+    }
+  },
+
+  checkAndNotifyNewOrders() {
+    const currentOrders = (window.db && window.db.get("orders")) || [];
+    if (!this._notifiedOrderIds) {
+      this._notifiedOrderIds = new Set(currentOrders.map(o => o && o.id).filter(Boolean));
+      this.lastKnownOrderCount = currentOrders.length;
+      return;
+    }
+
+    const newOrders = currentOrders.filter(o => o && o.id && !this._notifiedOrderIds.has(o.id) && o.status !== "Cancelled");
+    currentOrders.forEach(o => { if (o && o.id) this._notifiedOrderIds.add(o.id); });
+    this.lastKnownOrderCount = currentOrders.length;
+
+    if (newOrders.length > 0) {
+      if (window.soundAlerts && typeof window.soundAlerts.playNewOrderSound === "function") {
+        try { window.soundAlerts.playNewOrderSound(); } catch (e) {}
+      }
+      this.notifyNewOrder(newOrders[0], false);
     }
   },
 
@@ -608,17 +637,7 @@ const app = {
       safeRun(() => this.updateSidebarSummary());
 
       // Check if a new order arrived from cloud
-      const currentOrders = window.db.get("orders") || [];
-      if (this.lastKnownOrderCount !== undefined && currentOrders.length > this.lastKnownOrderCount) {
-        if (window.soundAlerts && typeof window.soundAlerts.playNewOrderSound === "function") {
-          try { window.soundAlerts.playNewOrderSound(); } catch (e) {}
-        }
-        const newestOrder = currentOrders[0];
-        if (newestOrder && newestOrder.status !== "Cancelled") {
-          this.notifyNewOrder(newestOrder, false);
-        }
-      }
-      this.lastKnownOrderCount = currentOrders.length;
+      this.checkAndNotifyNewOrders();
 
       if (this.activeView === "orders" && window.views.orders) {
         safeRun(() => window.views.orders.renderActiveTab());
@@ -724,8 +743,10 @@ const app = {
       this.updateSidebarSummary();
       window.updateSidebarSummary = () => this.updateSidebarSummary();
 
-      // Track known order count for new order sound alerts
-      this.lastKnownOrderCount = (window.db.get("orders") || []).length;
+      // Track known orders for new order alerts
+      const initialOrders = window.db.get("orders") || [];
+      this._notifiedOrderIds = new Set(initialOrders.map(o => o && o.id).filter(Boolean));
+      this.lastKnownOrderCount = initialOrders.length;
       if (window.soundAlerts) window.soundAlerts.updateAllSoundUI();
     } else {
       this.showLogin();
