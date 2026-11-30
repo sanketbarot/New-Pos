@@ -496,6 +496,7 @@ const db = {
       if (!currentSettings.upiId) { currentSettings.upiId = "7487980840@okbizaxis"; settingsChanged = true; }
       if (!currentSettings.telegramBotToken) { currentSettings.telegramBotToken = "9211491628:AAE_17RvxACp6tansNrzTSTAh8O7RfMtzDU"; settingsChanged = true; }
       if (!currentSettings.telegramChatId) { currentSettings.telegramChatId = "6208492860"; settingsChanged = true; }
+      if (!currentSettings.ntfyTopic) { currentSettings.ntfyTopic = "crustchilly_pos_966487"; settingsChanged = true; }
       if (!currentSettings.targetPrepMinutes) { currentSettings.targetPrepMinutes = 15; settingsChanged = true; }
       if (settingsChanged) {
         localStorage.setItem(DB_PREFIX + "settings", JSON.stringify(currentSettings));
@@ -811,6 +812,7 @@ const db = {
       upiId: "7487980840@okbizaxis",
       telegramBotToken: "9211491628:AAE_17RvxACp6tansNrzTSTAh8O7RfMtzDU",
       telegramChatId: "6208492860",
+      ntfyTopic: "crustchilly_pos_966487",
       gstPercentage: 5,
       enableGst: false,
       serviceCharge: 0,

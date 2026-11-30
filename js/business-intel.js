@@ -509,14 +509,31 @@
       const settings = (window.db && window.db.get("settings")) || {};
       const botToken = this.escapeHtml(settings.telegramBotToken || "");
       const chatId = this.escapeHtml(settings.telegramChatId || "");
+      const ntfyTopic = this.escapeHtml(settings.ntfyTopic || "crustchilly_pos_966487");
       const isConfigured = Boolean(botToken && chatId);
 
       return `
+        <div class="b360-box" style="margin-bottom: 12px; border-color: #a7f3d0; background: #f0fdf4;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <h4 style="margin:0;"><i class="fa-solid fa-bell" style="color:#059669;"></i> Instant Mobile Push (ntfy App — Works Even When Closed!)</h4>
+            <span class="b360-chip" style="background:#ecfdf5; color:#059669; border-color:#a7f3d0;">Active</span>
+          </div>
+          <p style="font-size:11.5px; color:#334155; margin-bottom:8px;">
+            Install free <strong>ntfy</strong> app on your phone & subscribe to topic: <strong style="color:#059669;">${ntfyTopic}</strong>
+          </p>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <input type="text" id="b360-ntfy-topic" class="form-input" placeholder="ntfy Topic Name" value="${ntfyTopic}" style="flex:1; min-width:180px; height:34px; font-size:12px; padding:4px 10px; border-radius:9px;">
+            <button type="button" class="btn-b360 whatsapp" style="flex:0 0 auto; padding:0 14px;" onclick="window.businessIntel.saveAndTestNtfy()">
+              <i class="fa-solid fa-paper-plane"></i> Save & Test ntfy
+            </button>
+          </div>
+        </div>
+
         <div class="b360-box" style="margin-bottom: 12px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-            <h4 style="margin:0;"><i class="fa-brands fa-telegram" style="color:#0284c7;"></i> Telegram Live Order Alerts (App બંધ હોય તો પણ)</h4>
+            <h4 style="margin:0;"><i class="fa-brands fa-telegram" style="color:#0284c7;"></i> Telegram Live Order Alerts (Optional)</h4>
             <span class="b360-chip" style="background:${isConfigured ? '#ecfdf5' : '#fffbeb'}; color:${isConfigured ? '#059669' : '#b45309'}; border-color:${isConfigured ? '#a7f3d0' : '#fde68a'};">
-              ${isConfigured ? 'Active' : 'Not Setup'}
+              ${isConfigured ? 'Configured' : 'Not Setup'}
             </span>
           </div>
           <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-bottom:10px;">
@@ -580,8 +597,57 @@
       }
     },
 
+    async sendNtfyNotification(title, message, topicOverride = null) {
+      const settings = (window.db && window.db.get("settings")) || {};
+      const topic = (topicOverride !== null ? topicOverride : settings.ntfyTopic || "crustchilly_pos_966487").trim();
+      if (!topic) return false;
+      try {
+        const res = await fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
+          method: "POST",
+          headers: {
+            "Title": title.replace(/[^\x20-\x7E]/g, ""),
+            "Priority": "high",
+            "Tags": "hamburger,moneybag"
+          },
+          body: message
+        });
+        return res.ok;
+      } catch (e) {
+        return false;
+      }
+    },
+
+    async saveAndTestNtfy() {
+      const topicEl = document.getElementById("b360-ntfy-topic");
+      const topic = topicEl ? topicEl.value.trim() : "crustchilly_pos_966487";
+      if (!topic) {
+        if (window.showToast) window.showToast("Please enter an ntfy topic name.", "error");
+        return;
+      }
+      const settings = (window.db && window.db.get("settings")) || {};
+      settings.ntfyTopic = topic;
+      if (window.db) window.db.set("settings", settings);
+
+      const ok = await this.sendNtfyNotification(
+        "Crust & Chilly POS Connected!",
+        `Live Order Alerts are now active on topic: ${topic}`,
+        topic
+      );
+      if (window.showToast) {
+        window.showToast(ok ? "Test alert sent via ntfy! Check your phone." : "Could not reach ntfy.sh", ok ? "success" : "error");
+      }
+    },
+
     sendTelegramOrderAlert(order) {
       if (!order) return;
+      const itemsPlain = (order.items || [])
+        .map(it => `• ${Number(it.quantity) || 1}x ${it.name} (₹${Math.round((Number(it.price) || 0) * (Number(it.quantity) || 1))})`)
+        .join("\n");
+      const tablePlain = order.tableNumber ? ` (${order.tableNumber})` : "";
+      const ntfyTitle = `New Order #${order.orderNumber || order.id} - Rs.${Math.round(Number(order.total) || 0)}`;
+      const ntfyBody = `${order.type || "Dine-in"}${tablePlain} | ${order.paymentMethod || "Cash"} | ${order.customerName || "Walk-in"}\n${itemsPlain}`;
+      this.sendNtfyNotification(ntfyTitle, ntfyBody);
+
       const itemsHtml = (order.items || [])
         .map(it => `• ${Number(it.quantity) || 1}x ${this.escapeHtml(it.name)} (₹${Math.round((Number(it.price) || 0) * (Number(it.quantity) || 1))})`)
         .join("\n");
