@@ -168,8 +168,8 @@ const INITIAL_PRODUCTS = [
 
   // 1. Burger (cat1)
   // Classic
-  { id: "p1", name: "Classic Burger", price: 49, ingredientCost: 30, packagingCost: 3.5, costPrice: 33.5, grossProfit: 15.5, category: "cat1", subCategory: "Classic", available: true, veg: true, recipe: {} },
-  { id: "p2", name: "Veg Delight Burger", price: 59, ingredientCost: 30, packagingCost: 3.5, costPrice: 33.5, grossProfit: 25.5, category: "cat1", subCategory: "Classic", available: true, veg: true, recipe: {} },
+  { id: "p1", name: "Classic Burger", price: 49, ingredientCost: 26.5, packagingCost: 3.5, costPrice: 30, grossProfit: 19, category: "cat1", subCategory: "Classic", available: true, veg: true, recipe: {} },
+  { id: "p2", name: "Veg Delight Burger", price: 59, ingredientCost: 27.5, packagingCost: 3.5, costPrice: 31, grossProfit: 28, category: "cat1", subCategory: "Classic", available: true, veg: true, recipe: {} },
   { id: "p3", name: "Aloo Tikki Burger", price: 69, ingredientCost: 30, packagingCost: 3.5, costPrice: 33.5, grossProfit: 35.5, category: "cat1", subCategory: "Classic", available: true, veg: true, recipe: {} },
   // Signature
   { id: "p4", name: "Makhani Burger", price: 109, ingredientCost: 42.5, packagingCost: 3.5, costPrice: 46, grossProfit: 63, category: "cat1", subCategory: "Signature", available: true, veg: true, recipe: {} },
@@ -210,9 +210,9 @@ const INITIAL_PRODUCTS = [
 
   // 3. Sandwich (cat3)
   // Classic
-  { id: "p33", name: "Veg Sandwich", price: 99, ingredientCost: 80, packagingCost: 5, costPrice: 85, grossProfit: 14, category: "cat3", subCategory: "Classic", available: true, veg: true, recipe: {} },
-  { id: "p34", name: "Cheese Chutney Sandwich", price: 109, ingredientCost: 80, packagingCost: 5, costPrice: 85, grossProfit: 24, category: "cat3", subCategory: "Classic", available: true, veg: true, recipe: {} },
-  { id: "p35", name: "Veg Cheese Sandwich", price: 119, ingredientCost: 80, packagingCost: 5, costPrice: 85, grossProfit: 34, category: "cat3", subCategory: "Classic", available: true, veg: true, recipe: {} },
+  { id: "p33", name: "Veg Sandwich", price: 99, ingredientCost: 55, packagingCost: 5, costPrice: 60, grossProfit: 39, category: "cat3", subCategory: "Classic", available: true, veg: true, recipe: {} },
+  { id: "p34", name: "Cheese Chutney Sandwich", price: 109, ingredientCost: 60, packagingCost: 5, costPrice: 65, grossProfit: 44, category: "cat3", subCategory: "Classic", available: true, veg: true, recipe: {} },
+  { id: "p35", name: "Veg Cheese Sandwich", price: 119, ingredientCost: 75, packagingCost: 5, costPrice: 80, grossProfit: 39, category: "cat3", subCategory: "Classic", available: true, veg: true, recipe: {} },
   { id: "p36", name: "Coleslaw Cheese Sandwich", price: 119, ingredientCost: 80, packagingCost: 5, costPrice: 85, grossProfit: 34, category: "cat3", subCategory: "Classic", available: true, veg: true, recipe: {} },
   // Signature
   { id: "p37", name: "Junglee Sandwich", price: 169, ingredientCost: 100, packagingCost: 5, costPrice: 105, grossProfit: 64, category: "cat3", subCategory: "Signature", available: true, veg: true, recipe: {} },
