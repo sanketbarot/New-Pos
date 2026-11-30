@@ -12710,3 +12710,90 @@ table:not(.receipt-table) td,
   border-radius: 8px !important;
   box-sizing: border-box !important;
 }
+
+
+/* ==========================================================================
+   ORDER ALERTS BUTTON & PWA AUTO-UPDATE BANNER (v1.0.3)
+   ========================================================================== */
+.btn-header-alerts {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
+  border: 1px solid #fde68a;
+  background: #fffbeb;
+  color: #b45309;
+  transition: all 0.2s ease;
+}
+
+.btn-header-alerts.granted {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #059669;
+}
+
+.btn-header-alerts.denied {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #64748b;
+}
+
+@media (max-width: 768px) {
+  .btn-header-alerts {
+    height: 30px !important;
+    padding: 0 10px !important;
+    font-size: 11px !important;
+    border-radius: 10px !important;
+  }
+}
+
+.pwa-update-banner {
+  position: fixed;
+  bottom: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9998;
+  background: #0f172a;
+  color: #ffffff;
+  padding: 10px 14px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  white-space: nowrap;
+}
+
+.pwa-update-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.pwa-update-text i {
+  color: #ff7a45;
+}
+
+.pwa-update-btn {
+  background: linear-gradient(135deg, #ff7a45 0%, #ea580c 100%);
+  color: #ffffff;
+  border: none;
+  border-radius: 10px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}

@@ -360,18 +360,48 @@ const app = {
   deferredInstallPrompt: null,
 
   setupPWA() {
-    // 1. Register Service Worker for PWA
+    // 1. Register Service Worker for PWA with Auto-Update Detection
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js?v=1.0.0")
+        navigator.serviceWorker.register("./sw.js?v=1.0.3")
           .then((reg) => {
             console.log("[PWA] Service Worker registered with scope:", reg.scope);
+
+            if (reg.waiting) {
+              this.showPwaUpdateBanner(reg);
+            }
+
+            reg.addEventListener("updatefound", () => {
+              const newWorker = reg.installing;
+              if (!newWorker) return;
+              newWorker.addEventListener("statechange", () => {
+                if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
+                  this.showPwaUpdateBanner(reg);
+                }
+              });
+            });
+
+            // Check for new updates whenever user returns to the mobile app
+            document.addEventListener("visibilitychange", () => {
+              if (document.visibilityState === "visible") {
+                reg.update().catch(() => {});
+              }
+            });
           })
           .catch((err) => {
             console.warn("[PWA] Service Worker registration failed:", err);
           });
       });
+
+      let refreshing = false;
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (refreshing) return;
+        refreshing = true;
+        window.location.reload();
+      });
     }
+
+    this.setupOrderNotificationUI();
 
     // 2. Capture install prompt on Desktop & Android Chrome/Edge
     const installBtn = document.getElementById("btn-pwa-install");
@@ -447,6 +477,122 @@ const app = {
     });
   },
 
+  showPwaUpdateBanner(reg) {
+    if (document.getElementById("pwa-update-banner")) return;
+    const banner = document.createElement("div");
+    banner.id = "pwa-update-banner";
+    banner.className = "pwa-update-banner";
+    banner.innerHTML = `
+      <div class="pwa-update-text">
+        <i class="fa-solid fa-sparkles"></i>
+        <span>New App Update Ready!</span>
+      </div>
+      <button type="button" id="btn-pwa-apply-update" class="pwa-update-btn">
+        <i class="fa-solid fa-rotate"></i> Update Now
+      </button>
+    `;
+    document.body.appendChild(banner);
+
+    const btn = document.getElementById("btn-pwa-apply-update");
+    if (btn) {
+      btn.onclick = () => {
+        if (reg && reg.waiting) {
+          reg.waiting.postMessage({ type: "SKIP_WAITING" });
+        } else {
+          window.location.reload();
+        }
+      };
+    }
+  },
+
+  setupOrderNotificationUI() {
+    const btn = document.getElementById("btn-order-alerts");
+    if (!btn) return;
+
+    const refreshBtn = () => {
+      if (!("Notification" in window)) {
+        btn.style.display = "none";
+        return;
+      }
+      const perm = Notification.permission;
+      if (perm === "granted") {
+        btn.className = "btn-header-alerts granted";
+        btn.innerHTML = `<i class="fa-solid fa-bell"></i> <span>Alerts On</span>`;
+        btn.title = "New Order Mobile Alerts Active (Tap to test)";
+      } else if (perm === "denied") {
+        btn.className = "btn-header-alerts denied";
+        btn.innerHTML = `<i class="fa-solid fa-bell-slash"></i> <span>Alerts Blocked</span>`;
+        btn.title = "Notifications blocked in browser settings";
+      } else {
+        btn.className = "btn-header-alerts";
+        btn.innerHTML = `<i class="fa-regular fa-bell"></i> <span>Order Alerts</span>`;
+        btn.title = "Tap to enable New Order Mobile Notifications";
+      }
+    };
+
+    refreshBtn();
+
+    btn.onclick = () => {
+      if (!("Notification" in window)) return;
+      if (Notification.permission === "granted") {
+        this.notifyNewOrder({
+          id: "test_" + Date.now(),
+          orderNumber: "TEST",
+          total: 249,
+          type: "Dine-in",
+          tableNumber: "T-1",
+          items: [{ name: "Test Burger" }],
+          paymentMethod: "UPI"
+        }, true);
+        return;
+      }
+      Notification.requestPermission().then((perm) => {
+        refreshBtn();
+        if (perm === "granted") {
+          window.showToast("New Order Mobile Alerts enabled!", "success");
+        } else {
+          window.showToast("Please allow notifications in browser settings.", "info");
+        }
+      });
+    };
+  },
+
+  notifyNewOrder(order, isTest = false) {
+    if (!order) return;
+    const ordNo = order.orderNumber || order.id || "";
+    const total = Math.round(Number(order.total) || 0);
+    const itemsCount = Array.isArray(order.items) ? order.items.length : 0;
+    const tbl = order.tableNumber ? ` (${order.tableNumber})` : "";
+    const title = isTest ? `🔔 Test Alert: Order #${ordNo} — ₹${total}` : `🍔 New Order #${ordNo} — ₹${total}`;
+    const body = `${order.type || "Dine-in"}${tbl} • ${itemsCount} items • ${order.paymentMethod || "Cash"}`;
+
+    if (!isTest) {
+      window.showToast(`New Order #${ordNo} — ₹${total}`, "success");
+    }
+
+    if (navigator.vibrate) {
+      try { navigator.vibrate([180, 80, 180]); } catch (e) {}
+    }
+
+    if ("Notification" in window && Notification.permission === "granted") {
+      const options = {
+        body,
+        icon: "./logo.jpg",
+        badge: "./logo.jpg",
+        tag: `cc-order-${ordNo}`,
+        renotify: true,
+        vibrate: [180, 80, 180]
+      };
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.ready
+          .then((reg) => reg.showNotification(title, options))
+          .catch(() => { try { new Notification(title, options); } catch (e) {} });
+      } else {
+        try { new Notification(title, options); } catch (e) {}
+      }
+    }
+  },
+
   onCloudUpdate(key, val) {
     console.log(`[Cloud Sync] Received cloud update for '${key}'`);
     const safeRun = (fn) => {
@@ -466,6 +612,10 @@ const app = {
       if (this.lastKnownOrderCount !== undefined && currentOrders.length > this.lastKnownOrderCount) {
         if (window.soundAlerts && typeof window.soundAlerts.playNewOrderSound === "function") {
           try { window.soundAlerts.playNewOrderSound(); } catch (e) {}
+        }
+        const newestOrder = currentOrders[0];
+        if (newestOrder && newestOrder.status !== "Cancelled") {
+          this.notifyNewOrder(newestOrder, false);
         }
       }
       this.lastKnownOrderCount = currentOrders.length;

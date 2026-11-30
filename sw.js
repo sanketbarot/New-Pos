@@ -1,5 +1,5 @@
 // Crust & Chilly - Service Worker for PWA Support
-const CACHE_NAME = "cc-pos-v1.0.2";
+const CACHE_NAME = "cc-pos-v1.0.3";
 const ASSETS_TO_CACHE = [
   "./",
   "./index.html",
@@ -84,6 +84,31 @@ self.addEventListener("fetch", (event) => {
         .catch(() => cachedResponse || new Response("Offline", { status: 503, statusText: "Offline" }));
 
       return cachedResponse || fetchPromise;
+    })
+  );
+});
+
+
+// Allow client app to trigger immediate activation of waiting Service Worker
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
+});
+
+// Focus or open the PWA when user taps a New Order mobile notification
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(
+    clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if ("focus" in client) {
+          return client.focus();
+        }
+      }
+      if (clients.openWindow) {
+        return clients.openWindow("./#dashboard");
+      }
     })
   );
 });
