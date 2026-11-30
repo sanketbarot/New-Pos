@@ -2811,6 +2811,9 @@ window.views.pos = {
     if (response.success) {
       // Audio completely silenced across application
       window.showToast(`Order #${response.order.orderNumber} successfully processed!`, "success");
+      if (window.businessIntel && typeof window.businessIntel.sendTelegramOrderAlert === "function") {
+        window.businessIntel.sendTelegramOrderAlert(response.order);
+      }
 
       // Trigger printable receipt billing modal
       if (!skipPrint) {
