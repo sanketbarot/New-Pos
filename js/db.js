@@ -1141,6 +1141,7 @@ const db = {
       items: enrichedItems,
       subtotal: orderData.subtotal,
       discount: orderData.discount || 0,
+      discountReason: orderData.discountReason || "",
       bogoDiscount: 0,
       tax: orderData.tax || 0,
       total: orderData.total,
@@ -1483,6 +1484,148 @@ const db = {
       }
     });
     return map;
+  },
+
+  // Smart Tomorrow Stock & Prep Forecast Engine (Weekday + 7-Day Blended Velocity + Safety Buffer)
+  getTomorrowStockForecast(bufferPct = 10) {
+    const orders = this.get("orders") || [];
+    const products = this.get("products") || [];
+    const prodById = new Map(products.map(p => [p.id, p]));
+    const prodByName = new Map(products.map(p => [(p.name || "").trim().toLowerCase(), p]));
+
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrowDayIdx = tomorrow.getDay();
+    const tomorrowDayName = tomorrow.toLocaleDateString("en-IN", { weekday: "long" });
+    const tomorrowDateLabel = tomorrow.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+
+    const toLocalDateStr = (d) => {
+      const dt = d instanceof Date ? d : new Date(d);
+      if (isNaN(dt.getTime())) return "";
+      const offset = dt.getTimezoneOffset() * 60000;
+      return new Date(dt.getTime() - offset).toISOString().substring(0, 10);
+    };
+
+    const cutoff21 = new Date();
+    cutoff21.setDate(cutoff21.getDate() - 21);
+    const cutoff21Str = toLocalDateStr(cutoff21);
+
+    const cutoff7 = new Date();
+    cutoff7.setDate(cutoff7.getDate() - 7);
+    const cutoff7Str = toLocalDateStr(cutoff7);
+
+    // Group non-cancelled orders by local date
+    const dayMap = new Map();
+    const hourCounts = new Array(24).fill(0);
+    orders.forEach(o => {
+      if (!o || o.status === "Cancelled" || !o.createdAt) return;
+      const dStr = toLocalDateStr(o.createdAt);
+      if (!dStr || dStr < cutoff21Str) return;
+      if (!dayMap.has(dStr)) {
+        const dt = new Date(o.createdAt);
+        dayMap.set(dStr, { dStr, dayIdx: dt.getDay(), orders: 0, revenue: 0, cogs: 0, items: new Map(), cats: new Map() });
+      }
+      const bucket = dayMap.get(dStr);
+      const dtOrd = new Date(o.createdAt);
+      if (!isNaN(dtOrd.getTime())) hourCounts[dtOrd.getHours()] += 1;
+      bucket.orders += 1;
+      bucket.revenue += Number(o.total) || 0;
+      bucket.cogs += Number(o.totalCOGS) || ((Number(o.total) || 0) * 0.35);
+
+      (o.items || []).forEach(it => {
+        const qty = Number(it.quantity) || 1;
+        const rawName = (it.name || "").replace(/\s*\(\+.*\)$/, "").trim();
+        const prod = prodById.get(it.productId) || prodByName.get(rawName.toLowerCase());
+        const itemName = prod ? prod.name : rawName;
+        const catId = (prod && prod.category) || it.category || "other";
+
+        bucket.items.set(itemName, (bucket.items.get(itemName) || 0) + qty);
+        bucket.cats.set(catId, (bucket.cats.get(catId) || 0) + qty);
+      });
+    });
+
+    const allDays = Array.from(dayMap.values());
+    const recentDays = allDays.filter(d => d.dStr >= cutoff7Str);
+    const sameWeekdayDays = allDays.filter(d => d.dayIdx === tomorrowDayIdx);
+
+    const avgFromList = (list, getter) => {
+      if (!list.length) return 0;
+      return list.reduce((s, d) => s + getter(d), 0) / list.length;
+    };
+
+    const blend = (recentVal, weekdayVal) => {
+      if (recentDays.length > 0 && sameWeekdayDays.length > 0) {
+        return (weekdayVal * 0.6) + (recentVal * 0.4);
+      }
+      return sameWeekdayDays.length > 0 ? weekdayVal : recentVal;
+    };
+
+    const mult = 1 + (Math.max(0, Number(bufferPct) || 0) / 100);
+    const estOrders = Math.round(blend(avgFromList(recentDays, d => d.orders), avgFromList(sameWeekdayDays, d => d.orders)) * mult);
+    const estRevenue = Math.round(blend(avgFromList(recentDays, d => d.revenue), avgFromList(sameWeekdayDays, d => d.revenue)) * mult);
+    const estCogs = Math.round(blend(avgFromList(recentDays, d => d.cogs), avgFromList(sameWeekdayDays, d => d.cogs)) * mult);
+    const estGrossProfit = Math.max(0, estRevenue - estCogs);
+
+    let peakHr = -1;
+    let peakCnt = 0;
+    hourCounts.forEach((cnt, h) => {
+      if (cnt > peakCnt) { peakCnt = cnt; peakHr = h; }
+    });
+    const fmtHr = (h) => `${h % 12 === 0 ? 12 : h % 12}${h < 12 ? "AM" : "PM"}`;
+    const peakPrepWindow = peakHr >= 0 ? `${fmtHr(peakHr)}–${fmtHr((peakHr + 2) % 24)}` : "7PM–10PM";
+
+    const catForecast = (catId) => {
+      const rAvg = avgFromList(recentDays, d => d.cats.get(catId) || 0);
+      const wAvg = avgFromList(sameWeekdayDays, d => d.cats.get(catId) || 0);
+      return Math.ceil(blend(rAvg, wAvg) * mult);
+    };
+
+    const prepSummary = [
+      { label: "Burger Buns", icon: "🍔", qty: catForecast("cat1"), unit: "pcs", hint: "All Burgers" },
+      { label: "Sandwich Breads", icon: "🥪", qty: catForecast("cat3") + catForecast("cat7"), unit: "orders", hint: "Sandwiches + Slices" },
+      { label: "Tikka Pav", icon: "🫓", qty: catForecast("cat2"), unit: "pcs", hint: "All Tikka Pavs" },
+      { label: "Frankie Wraps", icon: "🌯", qty: catForecast("cat4"), unit: "wraps", hint: "All Frankies" },
+      { label: "Maggi Packs", icon: "🍜", qty: catForecast("cat6"), unit: "packs", hint: "All Maggi" },
+      { label: "French Fries", icon: "🍟", qty: catForecast("cat5"), unit: "portions", hint: "All Fries" },
+      { label: "Mojito Mix", icon: "🥤", qty: catForecast("cat8"), unit: "glasses", hint: "All Mojitos" },
+      { label: "Cold Drinks & Water", icon: "🧊", qty: catForecast("cat10"), unit: "bottles", hint: "Beverages" }
+    ];
+
+    const allItemNames = new Set();
+    allDays.forEach(d => d.items.forEach((_, name) => allItemNames.add(name)));
+    const itemForecasts = [];
+    const beverageForecasts = [];
+
+    allItemNames.forEach(name => {
+      const rAvg = avgFromList(recentDays, d => d.items.get(name) || 0);
+      const wAvg = avgFromList(sameWeekdayDays, d => d.items.get(name) || 0);
+      const estQty = Math.ceil(blend(rAvg, wAvg) * mult);
+      if (estQty <= 0) return;
+      const prod = prodByName.get(name.toLowerCase());
+      const entry = { name, qty: estQty, category: prod ? prod.category : "other" };
+      itemForecasts.push(entry);
+      if (entry.category === "cat10") beverageForecasts.push(entry);
+    });
+
+    itemForecasts.sort((a, b) => b.qty - a.qty);
+    beverageForecasts.sort((a, b) => b.qty - a.qty);
+
+    return {
+      tomorrowDayName,
+      tomorrowDateLabel,
+      bufferPct,
+      activeDaysAnalyzed: allDays.length,
+      sameWeekdayCount: sameWeekdayDays.length,
+      usedWeekdayWeight: recentDays.length > 0 && sameWeekdayDays.length > 0,
+      estOrders,
+      estRevenue,
+      estCogs,
+      estGrossProfit,
+      peakPrepWindow,
+      prepSummary,
+      topItems: itemForecasts.slice(0, 10),
+      beverageForecasts
+    };
   },
 
   // Centralized Fixed Monthly Overhead & Real Daily Breakeven Engine

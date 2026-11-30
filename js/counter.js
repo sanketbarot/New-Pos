@@ -973,8 +973,11 @@ window.views.counter = {
       }
 
       const discTotal = (Number(o.bogoDiscount) || 0) + (Number(o.discount) || 0);
+      const discReasonBadge = (discTotal > 0 && o.discountReason)
+        ? `<div style="font-size: 9.5px; color: #64748b; font-weight: 700; margin-top: 2px;">🏷️ ${window.escapeHtml(o.discountReason)}</div>`
+        : "";
       const discTag = discTotal > 0
-        ? `<span style="color: #16a34a; font-weight: 800; font-size: 11px;">-${currency}${discTotal.toFixed(0)}</span>`
+        ? `<span style="color: #16a34a; font-weight: 800; font-size: 11px;">-${currency}${discTotal.toFixed(0)}</span>${discReasonBadge}`
         : `<span style="color: var(--text-muted); font-size: 11px;">-</span>`;
 
       const typeBadge = (o.type || "Dine-in") === "Takeaway"

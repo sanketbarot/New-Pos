@@ -940,17 +940,17 @@ window.views.orders = {
             <td><span style="font-size: 11.5px; font-weight: 750; background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe; padding: 2px 8px; border-radius: 8px;">${o.type}</span></td>
             <td style="font-weight: 850; color: #2563eb; font-size: 13.5px;">${currency}${Number(o.total || 0).toFixed(2)}</td>
             <td>
-              <div style="display: flex; flex-direction: column; gap: 3px;">
+              <div style="display: flex; flex-direction: column; align-items: flex-start; gap: 3px;">
                 <span class="badge ${statusBadge}">${o.status}</span>
                 ${o.status === "Completed" ? `<span style="font-size: 10px; color: #059669; font-weight: 700;"><i class="fa-solid fa-stopwatch"></i> ${prepTime}</span>` : ""}
               </div>
             </td>
             <td>
               <div style="display: flex; gap: 6px; align-items: center;">
-                <button class="btn btn-secondary btn-reprint" data-id="${o.id}" style="padding: 5px 9px; font-size: 11px; border-radius: 8px;" title="Print Customer Bill Receipt">
+                <button class="btn btn-secondary btn-reprint" data-id="${o.id}" style="padding: 5px 10px; font-size: 11px; font-weight: 700; border-radius: 8px; border: 1px solid #cbd5e1; background: #f8fafc; color: #1e293b; display: inline-flex; align-items: center; gap: 5px;" title="Print Customer Bill Receipt">
                   <i class="fa-solid fa-print" style="color: #2563eb;"></i> Bill
                 </button>
-                <button class="kds-btn-kot" data-id="${o.id}" style="padding: 5px 9px; font-size: 11px; border-radius: 8px;" title="Print Kitchen KOT Slip">
+                <button class="kds-btn-kot" data-id="${o.id}" style="padding: 5px 10px; font-size: 11px; font-weight: 700; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; color: #1e293b; display: inline-flex; align-items: center; gap: 5px;" title="Print Kitchen KOT Slip">
                   <i class="fa-solid fa-receipt"></i> KOT
                 </button>
                 ${o.status === "Completed" ? `
@@ -970,9 +970,9 @@ window.views.orders = {
     }
 
     mount.innerHTML = `
-      <div class="table-container view-animate" style="max-height: 560px; overflow-y: auto;">
-        <table class="premium-table" style="font-size: 12.5px;">
-          <thead>
+      <div class="table-container view-animate" style="max-height: calc(100vh - 205px); min-height: 360px; overflow-y: auto; border-radius: 16px; border: 1px solid #e2e8f0; background: #fff;">
+        <table class="premium-table" style="font-size: 12.5px; margin: 0;">
+          <thead style="position: sticky; top: 0; z-index: 2; background: #f8fafc;">
             <tr>
               <th>Order / Token</th>
               <th>Date & Time</th>

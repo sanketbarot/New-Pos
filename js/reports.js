@@ -2166,6 +2166,24 @@ window.views.reports = {
     const totalDiscounts = flatDiscounts;
     const rate = grossSales > 0 ? ((totalDiscounts / (grossSales + totalDiscounts)) * 100).toFixed(1) : 0;
 
+    const reasonMap = {};
+    orders.forEach(o => {
+      const amt = Number(o.discount) || 0;
+      if (amt <= 0) return;
+      const reason = (o.discountReason || "Unspecified").trim();
+      if (!reasonMap[reason]) reasonMap[reason] = { amt: 0, count: 0 };
+      reasonMap[reason].amt += amt;
+      reasonMap[reason].count += 1;
+    });
+    const reasonRows = Object.entries(reasonMap)
+      .sort((a, b) => b[1].amt - a[1].amt)
+      .map(([r, d]) => `
+        <div style="display: flex; justify-content: space-between; font-size: 11px; color: #475569; padding: 3px 6px; border-radius: 6px; background: #f8fafc;">
+          <span>🏷️ ${r} <strong style="color:#94a3b8;">(${d.count})</strong></span>
+          <strong style="color:#0f172a;">${currencySymbol}${Math.round(d.amt).toLocaleString("en-IN")}</strong>
+        </div>
+      `).join("");
+
     const badge = document.getElementById("rep-discount-rate-badge");
     if (badge) badge.textContent = `${rate}% Discount Rate`;
 
@@ -2178,6 +2196,7 @@ window.views.reports = {
         <span style="color: #9f1239;">Total Customer Savings:</span>
         <span style="color: #be123c;">${currencySymbol}${Math.round(totalDiscounts).toLocaleString("en-IN")}</span>
       </div>
+      ${reasonRows ? `<div style="display: flex; flex-direction: column; gap: 4px; margin-top: 4px;">${reasonRows}</div>` : ""}
     `;
   },
 

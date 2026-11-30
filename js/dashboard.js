@@ -56,6 +56,197 @@ window.views.dashboard = {
     return isNaN(d.getTime()) ? "--:--" : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   },
 
+  buildTomorrowForecastMessage(f) {
+    const settings = (window.db && window.db.get("settings")) || {};
+    const currency = settings.currencySymbol || "₹";
+    const lines = [
+      `*Crust & Chilly — Tomorrow Stock Forecast*`,
+      `📅 ${f.tomorrowDayName} (${f.tomorrowDateLabel})`,
+      `📊 Est. Load: ~${f.estOrders} bills | ~${currency}${f.estRevenue.toLocaleString("en-IN")} (+${f.bufferPct}% buffer)`,
+      `--------------------------`,
+      `*Prep & Purchase List:*`,
+      ...f.prepSummary.filter(p => p.qty > 0).map(p => `${p.icon} ${p.label}: *${p.qty} ${p.unit}*`)
+    ];
+    if (f.beverageForecasts.length > 0) {
+      lines.push(`--------------------------`);
+      lines.push(`*Cold Drinks & Water:*`);
+      f.beverageForecasts.forEach(b => lines.push(`• ${b.name}: *${b.qty} pcs*`));
+    }
+    return lines.join("\n");
+  },
+
+  forecastBufferPct: 10,
+
+  setForecastBuffer(pct) {
+    this.forecastBufferPct = Number(pct) || 10;
+    document.querySelectorAll(".forecast-buf-btn").forEach(btn => {
+      const active = Number(btn.dataset.buf) === this.forecastBufferPct;
+      btn.style.background = active ? "#2563eb" : "transparent";
+      btn.style.color = active ? "#fff" : "#475569";
+    });
+    this.renderInventoryWatch();
+  },
+
+  openTomorrowForecastModal() {
+    if (!window.db || typeof window.db.getTomorrowStockForecast !== "function") return;
+    const f = window.db.getTomorrowStockForecast(this.forecastBufferPct || 10);
+    const settings = window.db.get("settings") || {};
+    const currency = settings.currencySymbol || "₹";
+
+    const prepCardsHtml = f.prepSummary.map(p => `
+      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 9px 11px; display: flex; justify-content: space-between; align-items: center;">
+        <div>
+          <div style="font-size: 12px; font-weight: 800; color: #0f172a;">${p.icon} ${p.label}</div>
+          <div style="font-size: 10px; color: #64748b; font-weight: 600;">${p.hint}</div>
+        </div>
+        <div style="font-size: 14px; font-weight: 900; color: ${p.qty > 0 ? '#2563eb' : '#94a3b8'};">${p.qty} <span style="font-size: 10px; font-weight: 700;">${p.unit}</span></div>
+      </div>
+    `).join("");
+
+    const topItemsHtml = f.topItems.length > 0
+      ? f.topItems.map((it, i) => `
+          <div style="display: flex; justify-content: space-between; padding: 5px 8px; border-bottom: 1px dashed #e2e8f0; font-size: 12px;">
+            <span style="font-weight: 700; color: #1e293b;">${i + 1}. ${window.escapeHtml(it.name)}</span>
+            <strong style="color: #059669;">~${it.qty} pcs</strong>
+          </div>
+        `).join("")
+      : `<div style="font-size: 12px; color: #64748b; padding: 10px; text-align: center;">Place a few bills in POS to generate item-level tomorrow predictions.</div>`;
+
+    const bodyHtml = `
+      <div style="display: flex; flex-direction: column; gap: 12px;">
+        <div style="background: linear-gradient(135deg, #eff6ff, #f0fdf4); border: 1px solid #bfdbfe; border-radius: 12px; padding: 11px 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+          <div>
+            <div style="font-size: 13px; font-weight: 900; color: #1e3a8a;">📅 ${f.tomorrowDayName}, ${f.tomorrowDateLabel}</div>
+            <div style="font-size: 11px; color: #475569; font-weight: 600;">
+              Based on ${f.activeDaysAnalyzed} active days${f.usedWeekdayWeight ? ` (60% ${f.tomorrowDayName} history + 40% 7-day trend)` : ""} · +${f.bufferPct}% safety buffer
+            </div>
+          </div>
+          <div style="text-align: right;">
+            <div style="font-size: 14px; font-weight: 900; color: #059669;">Est. ~${f.estOrders} Bills</div>
+            <div style="font-size: 11.5px; font-weight: 800; color: #2563eb;">Est. Sales: ${currency}${f.estRevenue.toLocaleString("en-IN")}</div>
+          </div>
+        </div>
+
+        <div style="font-size: 11.5px; font-weight: 800; color: #475569; text-transform: uppercase;">Recommended Prep & Purchase Quantities</div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 8px;">
+          ${prepCardsHtml}
+        </div>
+
+        <div style="font-size: 11.5px; font-weight: 800; color: #475569; text-transform: uppercase; margin-top: 2px;">Top Fast-Moving Items Expected Tomorrow</div>
+        <div style="max-height: 150px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 10px; padding: 4px 6px; background: #fff;">
+          ${topItemsHtml}
+        </div>
+
+        <div style="display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap;">
+          <button type="button" onclick="views.dashboard.copyTomorrowForecastList()" style="padding: 7px 12px; border-radius: 8px; border: 1px solid #cbd5e1; background: #f8fafc; color: #0f172a; font-size: 12px; font-weight: 800; cursor: pointer;">
+            <i class="fa-regular fa-copy"></i> Copy Supplier List
+          </button>
+          <button type="button" onclick="views.dashboard.shareTomorrowForecastWhatsApp()" style="padding: 7px 12px; border-radius: 8px; border: 1.5px solid #16a34a; background: #dcfce7; color: #15803d; font-size: 12px; font-weight: 800; cursor: pointer;">
+            <i class="fa-brands fa-whatsapp"></i> Share on WhatsApp
+          </button>
+        </div>
+      </div>
+    `;
+
+    window.customModal.show({
+      title: "Smart Tomorrow Stock Forecast",
+      bodyHtml,
+      confirmText: "Done",
+      cancelText: "Close",
+      onConfirm: () => true
+    });
+  },
+
+  copyTomorrowForecastList() {
+    const f = window.db.getTomorrowStockForecast(this.forecastBufferPct || 10);
+    const text = this.buildTomorrowForecastMessage(f);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => {
+        if (window.showToast) window.showToast("Tomorrow stock list copied!", "success");
+      });
+    }
+  },
+
+  shareTomorrowForecastWhatsApp() {
+    const f = window.db.getTomorrowStockForecast(this.forecastBufferPct || 10);
+    const text = this.buildTomorrowForecastMessage(f);
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
+  },
+
+  computeProfitStreakAndBestHour(allOrders, validPeriodOrders, expenses, dailyFixedCost = 0, currencySymbol = "₹") {
+    const ordersByDay = new Map();
+    (allOrders || []).forEach(o => {
+      if (!o || o.status === "Cancelled") return;
+      const dStr = this.getOrderLocalDateStr(o);
+      if (!dStr) return;
+      if (!ordersByDay.has(dStr)) ordersByDay.set(dStr, []);
+      ordersByDay.get(dStr).push(o);
+    });
+
+    const expByDay = new Map();
+    (expenses || []).forEach(e => {
+      const dStr = this.getOrderLocalDateStr(e);
+      if (!dStr) return;
+      expByDay.set(dStr, (expByDay.get(dStr) || 0) + (Number(e.amount) || 0));
+    });
+
+    const isDayProfitable = (dStr) => {
+      const dayOrders = ordersByDay.get(dStr);
+      if (!dayOrders || dayOrders.length === 0) return false;
+      const sales = dayOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
+      const fin = (window.db && window.db.calculateOrdersFinancials) ? window.db.calculateOrdersFinancials(dayOrders) : null;
+      const cogs = fin ? fin.totalCOGS : (sales * 0.32);
+      const dayExp = expByDay.get(dStr) || 0;
+      return (sales - cogs - dayExp - dailyFixedCost) > 0;
+    };
+
+    const formatLocal = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
+    let streakDays = 0;
+    const cursor = new Date();
+    const todayProfitable = isDayProfitable(formatLocal(cursor));
+    if (!todayProfitable) {
+      cursor.setDate(cursor.getDate() - 1);
+    }
+    for (let i = 0; i < 60; i++) {
+      if (isDayProfitable(formatLocal(cursor))) {
+        streakDays++;
+        cursor.setDate(cursor.getDate() - 1);
+      } else {
+        break;
+      }
+    }
+
+    const hourBuckets = new Map();
+    (validPeriodOrders || []).forEach(o => {
+      const dt = new Date(o.createdAt || o.date);
+      if (isNaN(dt.getTime())) return;
+      const h = dt.getHours();
+      const cur = hourBuckets.get(h) || { rev: 0, count: 0 };
+      cur.rev += Number(o.total) || 0;
+      cur.count += 1;
+      hourBuckets.set(h, cur);
+    });
+
+    let bestHour = -1;
+    let bestData = { rev: 0, count: 0 };
+    hourBuckets.forEach((val, h) => {
+      if (val.rev > bestData.rev || (val.rev === bestData.rev && val.count > bestData.count)) {
+        bestHour = h;
+        bestData = val;
+      }
+    });
+
+    const fmtHr = (h) => {
+      const h12 = h % 12 === 0 ? 12 : h % 12;
+      return `${h12}${h < 12 ? "AM" : "PM"}`;
+    };
+    const bestHourLabel = bestHour >= 0
+      ? `⏰ Best Hour: ${fmtHr(bestHour)}–${fmtHr((bestHour + 1) % 24)} (${currencySymbol}${Math.round(bestData.rev).toLocaleString("en-IN")} · ${bestData.count} bills)`
+      : "⏰ Best Hour: --";
+
+    return { streakDays, bestHourLabel };
+  },
+
   animateCounter(el, targetVal, prefix = "", duration = 380) {
     if (!el) return;
     const end = Math.round(Number(targetVal) || 0);
@@ -364,6 +555,8 @@ window.views.dashboard = {
                 <div style="font-size: 13px; font-weight: 850; color: var(--text-dark); display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                   <span>Daily Breakeven & Fixed Overhead</span>
                   <span id="dash-be-status-badge" style="font-size: 11px; font-weight: 800; padding: 2px 9px; border-radius: 99px; background: #f1f5f9; color: #475569;">Calculating...</span>
+                  <span id="dash-profit-streak-badge" style="font-size: 11px; font-weight: 800; padding: 2px 9px; border-radius: 99px; background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa;">🔥 0-Day Streak</span>
+                  <span id="dash-best-hour-badge" style="font-size: 11px; font-weight: 800; padding: 2px 9px; border-radius: 99px; background: #f5f3ff; color: #6d28d9; border: 1px solid #ddd6fe;">⏰ Best Hour: --</span>
                 </div>
                 <div id="dash-be-subtext" style="font-size: 11px; color: var(--text-muted); font-weight: 600; margin-top: 1px;">
                   Includes rent, staff salaries, utilities & logged expenses
@@ -572,36 +765,42 @@ window.views.dashboard = {
             </div>
           </div>
 
-          <!-- Raw Material Inventory Health Watch & Expenses -->
-          <div style="display: flex; flex-direction: column; gap: 14px;">
-            
-            <div class="glass-card dash-card-box" style="padding: 18px 20px; border-radius: 18px; background: #ffffff; border: 1px solid #f0f3f9;">
-              <div class="dash-card-box-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
-                <h3 style="font-size: 14px; font-weight: 850; color: var(--text-dark); margin: 0; display: flex; align-items: center; gap: 8px;">
-                  <i class="fa-solid fa-boxes-stacked" style="color: #dc2626;"></i> Raw Material Stock Health
-                </h3>
-                <span id="dash-inventory-badge" class="dash-tag tag-neutral">Checking...</span>
+          <!-- Smart Tomorrow Stock Forecast (Full-Height Executive Card) -->
+          <div style="display: flex; flex-direction: column; height: 100%;">
+            <div class="glass-card dash-card-box" style="padding: 18px 20px; border-radius: 18px; background: #ffffff; border: 1px solid #f0f3f9; flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 12px;">
+              <div>
+                <div class="dash-card-box-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 8px; flex-wrap: wrap;">
+                  <h3 style="font-size: 14px; font-weight: 850; color: var(--text-dark); margin: 0; display: flex; align-items: center; gap: 8px;">
+                    <i class="fa-solid fa-wand-magic-sparkles" style="color: #2563eb;"></i> Smart Tomorrow Stock Forecast
+                  </h3>
+                  <div style="display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
+                    <span id="dash-inventory-badge" class="dash-tag tag-neutral">Predicting...</span>
+                    <div style="display: inline-flex; background: #f1f5f9; border-radius: 8px; padding: 2px; gap: 2px;">
+                      <button type="button" class="forecast-buf-btn" data-buf="10" onclick="views.dashboard.setForecastBuffer(10)" style="border: none; background: #2563eb; color: #fff; font-size: 10px; font-weight: 800; padding: 3px 7px; border-radius: 6px; cursor: pointer;">+10%</button>
+                      <button type="button" class="forecast-buf-btn" data-buf="25" onclick="views.dashboard.setForecastBuffer(25)" style="border: none; background: transparent; color: #475569; font-size: 10px; font-weight: 800; padding: 3px 7px; border-radius: 6px; cursor: pointer;">+25%</button>
+                      <button type="button" class="forecast-buf-btn" data-buf="40" onclick="views.dashboard.setForecastBuffer(40)" style="border: none; background: transparent; color: #475569; font-size: 10px; font-weight: 800; padding: 3px 7px; border-radius: 6px; cursor: pointer;">+40%</button>
+                    </div>
+                  </div>
+                </div>
+                <div id="dash-inventory-watch-list" style="display: flex; flex-direction: column; gap: 10px;">
+                  <!-- Injected dynamically -->
+                </div>
               </div>
-              <div id="dash-inventory-watch-list" style="display: flex; flex-direction: column; gap: 8px; max-height: 200px; overflow-y: auto;">
-                <!-- Injected dynamically -->
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-top: 10px; border-top: 1px dashed #e2e8f0; flex-wrap: wrap;">
+                <span id="dash-forecast-peak-hint" style="font-size: 11px; font-weight: 700; color: #64748b;">🔥 Prep ready before peak rush</span>
+                <div style="display: flex; align-items: center; gap: 6px;">
+                  <button type="button" onclick="views.dashboard.copyTomorrowForecastList()" class="btn btn-secondary" style="height: 29px; padding: 0 10px; font-size: 11px; font-weight: 800; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px;">
+                    <i class="fa-regular fa-copy"></i> Copy
+                  </button>
+                  <button type="button" onclick="views.dashboard.openTomorrowForecastModal()" class="btn btn-secondary" style="height: 29px; padding: 0 10px; font-size: 11px; font-weight: 800; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;">
+                    <i class="fa-solid fa-expand"></i> Full List
+                  </button>
+                  <button type="button" onclick="views.dashboard.shareTomorrowForecastWhatsApp()" class="btn btn-secondary" style="height: 29px; padding: 0 10px; font-size: 11px; font-weight: 800; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px; background: #dcfce7; color: #15803d; border: 1px solid #86efac;">
+                    <i class="fa-brands fa-whatsapp"></i> WhatsApp
+                  </button>
+                </div>
               </div>
             </div>
-
-            <!-- Overhead Expenses Quick Watch -->
-            <div class="glass-card dash-card-box" style="padding: 18px 20px; border-radius: 18px; background: #ffffff; border: 1px solid #f0f3f9;">
-              <div class="dash-card-box-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
-                <h3 style="font-size: 14px; font-weight: 850; color: var(--text-dark); margin: 0; display: flex; align-items: center; gap: 8px;">
-                  <i class="fa-solid fa-receipt" style="color: #2563eb;"></i> Period Expenses Log
-                </h3>
-                <button type="button" class="btn btn-secondary" onclick="views.dashboard.openQuickExpenseModal()" style="height: 30px; padding: 0 10px; font-size: 11px; font-weight: 800; border-radius: 8px; display: inline-flex; align-items: center; gap: 5px;">
-                  <i class="fa-solid fa-plus"></i> Expense
-                </button>
-              </div>
-              <div id="dash-expenses-summary-list" style="display: flex; flex-direction: column; gap: 7px; max-height: 140px; overflow-y: auto;">
-                <!-- Injected dynamically -->
-              </div>
-            </div>
-
           </div>
 
         </div>
@@ -1054,6 +1253,19 @@ window.views.dashboard = {
         const pSign = beMetrics.projectedMonthlyNetProfit < 0 ? "-" : "";
         projEl.textContent = `${pSign}${currencySymbol}${Math.abs(beMetrics.projectedMonthlyNetProfit).toLocaleString("en-IN")}/mo`;
         projEl.style.color = beMetrics.projectedMonthlyNetProfit >= 0 ? "#7c3aed" : "#dc2626";
+      }
+
+      // Daily Profit Streak & Best Hour Badge
+      const streakBadgeEl = document.getElementById("dash-profit-streak-badge");
+      const bestHourBadgeEl = document.getElementById("dash-best-hour-badge");
+      const { streakDays, bestHourLabel } = this.computeProfitStreakAndBestHour(orders, validOrders, expenses, beMetrics.dailyFixedCost, currencySymbol);
+      if (streakBadgeEl) {
+        streakBadgeEl.textContent = streakDays > 0 ? `🔥 ${streakDays}-Day Profit Streak` : "🔥 Start Today's Streak";
+        streakBadgeEl.style.background = streakDays >= 3 ? "#ffedd5" : "#fff7ed";
+        streakBadgeEl.style.color = streakDays > 0 ? "#c2410c" : "#64748b";
+      }
+      if (bestHourBadgeEl) {
+        bestHourBadgeEl.textContent = bestHourLabel;
       }
     }
 
@@ -1612,10 +1824,95 @@ window.views.dashboard = {
     }).join("");
   },
 
-  // Raw Material Inventory Health Watch
+  // Smart Tomorrow Stock Forecast Card (Full-Height Executive UI)
   renderInventoryWatch() {
     const container = document.getElementById("dash-inventory-watch-list");
     if (!container) return;
+
+    const badgeEl = document.getElementById("dash-inventory-badge");
+    const peakHintEl = document.getElementById("dash-forecast-peak-hint");
+    const tabBadgeLow = document.getElementById("tab-badge-low-stock");
+    if (tabBadgeLow) tabBadgeLow.style.display = "none";
+
+    if (!window.db || typeof window.db.getTomorrowStockForecast !== "function") {
+      container.innerHTML = `<div style="font-size: 12px; color: var(--text-muted); text-align: center; padding: 12px;">Forecast engine loading...</div>`;
+      return;
+    }
+
+    const buf = this.forecastBufferPct || 10;
+    const f = window.db.getTomorrowStockForecast(buf);
+    const settings = window.db.get("settings") || {};
+    const currency = settings.currencySymbol || "₹";
+
+    if (badgeEl) {
+      badgeEl.className = "dash-tag tag-cash";
+      badgeEl.textContent = `📅 ${f.tomorrowDayName.slice(0, 3)} · ~${f.estOrders} Bills`;
+    }
+    if (peakHintEl) {
+      peakHintEl.innerHTML = `🔥 Peak Prep Window: <strong style="color:#0f172a;">${f.peakPrepWindow || "7PM–10PM"}</strong> · Based on ${f.activeDaysAnalyzed}d`;
+    }
+
+    const activePrep = f.prepSummary.filter(p => p.qty > 0);
+    const listToShow = (activePrep.length > 0 ? activePrep : f.prepSummary).slice(0, 6);
+    const maxPrepQty = Math.max(1, ...listToShow.map(p => p.qty));
+    const topDishes = (f.topItems || []).slice(0, 4);
+
+    container.innerHTML = `
+      <!-- 3-Metric Executive Summary Strip -->
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; background: linear-gradient(135deg, #eff6ff, #f0fdf4); border: 1px solid #bfdbfe; border-radius: 12px; padding: 9px 12px;">
+        <div>
+          <div style="font-size: 10px; font-weight: 700; color: #475569; text-transform: uppercase;">${f.tomorrowDayName.slice(0, 3)} (${f.tomorrowDateLabel.slice(0, 6)})</div>
+          <div style="font-size: 14px; font-weight: 900; color: #1e3a8a;">~${f.estOrders} Bills</div>
+        </div>
+        <div>
+          <div style="font-size: 10px; font-weight: 700; color: #475569; text-transform: uppercase;">Est. Sales (+${f.bufferPct}%)</div>
+          <div style="font-size: 14px; font-weight: 900; color: #2563eb;">${currency}${f.estRevenue.toLocaleString("en-IN")}</div>
+        </div>
+        <div>
+          <div style="font-size: 10px; font-weight: 700; color: #475569; text-transform: uppercase;">Est. Gross Profit</div>
+          <div style="font-size: 14px; font-weight: 900; color: #059669;">+${currency}${(f.estGrossProfit || 0).toLocaleString("en-IN")}</div>
+        </div>
+      </div>
+
+      <!-- Prep & Purchase Quantities Grid -->
+      <div>
+        <div style="font-size: 10.5px; font-weight: 800; color: #64748b; text-transform: uppercase; margin-bottom: 6px; letter-spacing: 0.3px;">Prep & Purchase Checklist</div>
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px;">
+          ${listToShow.map(p => {
+            const pct = Math.min(100, Math.round((p.qty / maxPrepQty) * 100));
+            return `
+              <div style="padding: 8px 10px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;">
+                <div style="display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; margin-bottom: 4px;">
+                  <span style="font-weight: 750; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${p.icon} ${p.label}</span>
+                  <strong style="color: ${p.qty > 0 ? '#2563eb' : '#94a3b8'}; font-weight: 900; flex-shrink: 0; margin-left: 6px;">${p.qty} ${p.unit}</strong>
+                </div>
+                <div style="height: 4px; background: #e2e8f0; border-radius: 99px; overflow: hidden;">
+                  <div style="height: 100%; width: ${p.qty > 0 ? pct : 0}%; background: linear-gradient(90deg, #3b82f6, #10b981); border-radius: 99px;"></div>
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      </div>
+
+      <!-- Top Expected Items Tomorrow -->
+      <div>
+        <div style="font-size: 10.5px; font-weight: 800; color: #64748b; text-transform: uppercase; margin-bottom: 6px; letter-spacing: 0.3px;">Top Dishes Expected Tomorrow</div>
+        <div style="display: flex; flex-direction: column; gap: 5px;">
+          ${topDishes.length > 0 ? topDishes.map((it, idx) => `
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; background: #fff; border: 1px solid #eef2f6; border-radius: 9px; font-size: 11.5px;">
+              <span style="font-weight: 700; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                <span style="color: #94a3b8; font-weight: 800; margin-right: 5px;">#${idx + 1}</span>${window.escapeHtml(it.name)}
+              </span>
+              <span style="font-weight: 850; color: #059669; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 1px 8px; border-radius: 99px; font-size: 10.5px; flex-shrink: 0;">~${it.qty} pcs</span>
+            </div>
+          `).join("") : `<div style="font-size: 11.5px; color: #94a3b8; text-align: center; padding: 8px; background: #f8fafc; border-radius: 8px;">Place bills in POS to see tomorrow's top dish predictions.</div>`}
+        </div>
+      </div>
+    `;
+  },
+
+  _legacyRenderInventoryWatch_unused() {
 
     const ingredients = window.db.get("ingredients") || [];
     const lowItems = ingredients.filter(i => {

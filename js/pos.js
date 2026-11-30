@@ -97,6 +97,7 @@ window.views.pos = {
   splitDetails: { cash: 0, upi: 0, card: 0 },
   discountMode: "percent", // 'percent' | 'flat'
   discountFlatVal: 0,
+  selectedDiscountReason: "Regular VIP",
 
   getTodayStats() {
     const orders = window.db ? (window.db.get("orders") || []) : [];
@@ -505,6 +506,13 @@ window.views.pos = {
                     <button type="button" class="cart-discount-chip" data-discount="50flat" onclick="views.pos.setQuickDiscount('50flat')">₹50 Flat</button>
                   </div>
                   <input type="number" id="bill-discount-input" value="0" min="0" max="100" style="display: none;">
+                  <div id="bill-discount-reason-wrap" style="display: none; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 2px;">
+                    <span style="font-size: 10px; font-weight: 800; color: #64748b;">Reason:</span>
+                    ${["Regular VIP", "Friend / Family", "Promo / Offer", "Complaint Fix", "Staff"].map(r => `
+                      <button type="button" class="disc-reason-chip" data-reason="${r}" onclick="views.pos.setDiscountReason('${r}')" style="padding: 2px 7px; border-radius: 6px; border: 1px solid ${r === 'Regular VIP' ? '#2563eb' : '#cbd5e1'}; background: ${r === 'Regular VIP' ? '#eff6ff' : '#f8fafc'}; color: ${r === 'Regular VIP' ? '#1d4ed8' : '#475569'}; font-size: 10px; font-weight: 700; cursor: pointer;">${r}</button>
+                    `).join("")}
+                  </div>
+                  <div id="bill-margin-guard-banner" style="display: none; font-size: 10.5px; font-weight: 800; padding: 5px 8px; border-radius: 7px; margin-top: 2px; line-height: 1.35;"></div>
                 </div>
                 <div class="billing-line">
                   <span class="tax-text-line">
@@ -1915,6 +1923,40 @@ window.views.pos = {
     return 0;
   },
 
+  setDiscountReason(reason) {
+    this.selectedDiscountReason = reason || "Regular VIP";
+    document.querySelectorAll(".disc-reason-chip").forEach(btn => {
+      const active = btn.dataset.reason === this.selectedDiscountReason;
+      btn.style.borderColor = active ? "#2563eb" : "#cbd5e1";
+      btn.style.background = active ? "#eff6ff" : "#f8fafc";
+      btn.style.color = active ? "#1d4ed8" : "#475569";
+    });
+  },
+
+  getCartMarginAnalysis(subtotal, discountAmount) {
+    const productsList = window.db ? (window.db.get("products") || []) : [];
+    const costMap = (window.db && typeof window.db.getProductCostMap === "function") ? window.db.getProductCostMap() : {};
+    let totalCost = 0;
+
+    this.cart.forEach(item => {
+      const addonsCost = (item.addons || []).reduce((sum, a) => sum + (Number(a.price) || 0), 0);
+      const unitPriceWithAddons = item.price + addonsCost;
+      const prod = productsList.find(p => p.id === item.productId || p.name === item.name);
+      const cleanKey = String(item.name || "").trim().toLowerCase();
+      const costInfo = (item.productId && costMap[item.productId]) || costMap[cleanKey];
+      const unitCost = (item.costPrice !== undefined && item.costPrice !== null && !isNaN(item.costPrice) && Number(item.costPrice) >= 0)
+        ? Number(item.costPrice)
+        : (prod && prod.costPrice !== undefined && prod.costPrice !== null ? Number(prod.costPrice) : (costInfo ? costInfo.costPrice : Math.round(unitPriceWithAddons * 0.32 * 100) / 100));
+      totalCost += unitCost * (Number(item.quantity) || 1);
+    });
+
+    const netAfterDiscount = Math.max(0, (Number(subtotal) || 0) - (Number(discountAmount) || 0));
+    const netMargin = netAfterDiscount - totalCost;
+    const marginPct = netAfterDiscount > 0 ? Math.round((netMargin / netAfterDiscount) * 100) : (netMargin < 0 ? -100 : 0);
+    const maxSafeDiscount = Math.max(0, Math.floor((Number(subtotal) || 0) - totalCost));
+    return { totalCost, netAfterDiscount, netMargin, marginPct, maxSafeDiscount };
+  },
+
   calculateBillTotals() {
     let subtotal = 0;
 
@@ -1970,6 +2012,39 @@ window.views.pos = {
         savingsBadge.textContent = `🎉 Saved ₹${flatDiscountAmount.toFixed(2)}`;
       } else {
         savingsBadge.style.display = "none";
+      }
+    }
+
+    // Discount Reason Pills visibility
+    const reasonWrap = document.getElementById("bill-discount-reason-wrap");
+    if (reasonWrap) {
+      reasonWrap.style.display = (this.cart.length > 0 && flatDiscountAmount > 0) ? "flex" : "none";
+    }
+
+    // Live Discount Margin Guard Banner
+    const guardEl = document.getElementById("bill-margin-guard-banner");
+    if (guardEl) {
+      if (this.cart.length > 0 && flatDiscountAmount > 0) {
+        const guard = this.getCartMarginAnalysis(subtotal, flatDiscountAmount);
+        guardEl.style.display = "block";
+        if (guard.netMargin < 0) {
+          guardEl.style.background = "#fef2f2";
+          guardEl.style.border = "1px solid #fca5a5";
+          guardEl.style.color = "#b91c1c";
+          guardEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> Loss Alert: Net ₹${Math.round(guard.netAfterDiscount)} is below Food Cost ₹${Math.round(guard.totalCost)} (Loss: -₹${Math.abs(Math.round(guard.netMargin))}). Max safe discount: ₹${guard.maxSafeDiscount}`;
+        } else if (guard.marginPct < 15) {
+          guardEl.style.background = "#fffbeb";
+          guardEl.style.border = "1px solid #fcd34d";
+          guardEl.style.color = "#b45309";
+          guardEl.innerHTML = `<i class="fa-solid fa-shield-halved"></i> Thin Margin: Only ₹${Math.round(guard.netMargin)} profit (${guard.marginPct}%) left after discount (Cost: ₹${Math.round(guard.totalCost)})`;
+        } else {
+          guardEl.style.background = "#ecfdf5";
+          guardEl.style.border = "1px solid #a7f3d0";
+          guardEl.style.color = "#047857";
+          guardEl.innerHTML = `<i class="fa-solid fa-shield-check"></i> Safe Margin: ₹${Math.round(guard.netMargin)} profit (${guard.marginPct}%) after ₹${Math.round(flatDiscountAmount)} discount`;
+        }
+      } else {
+        guardEl.style.display = "none";
       }
     }
 
@@ -2412,6 +2487,7 @@ window.views.pos = {
     } else {
       this.discountMode = "percent";
       this.discountFlatVal = 0;
+      this.setDiscountReason("Regular VIP");
       const num = Number(val) || 0;
       if (discInput) discInput.value = num;
     }
@@ -2704,7 +2780,7 @@ window.views.pos = {
     });
   },
 
-  processCheckout(skipPrint = false, bypassStockCheck = false) {
+  processCheckout(skipPrint = false, bypassStockCheck = false, bypassMarginGuard = false) {
     if (this.cart.length === 0) {
       window.showToast("Cannot place order. The cart is empty.", "error");
       return;
@@ -2735,7 +2811,7 @@ window.views.pos = {
 
       let displayName = item.name;
       if (item.comboChoices) {
-        displayName += ` [${item.comboChoices.mainItem} + ${item.comboChoices.beverage}]`;
+              displayName += ` [${item.comboChoices.mainItem} + ${item.comboChoices.beverage}]`;
       }
       if (item.addons && item.addons.length > 0) {
         displayName += ` (+ ${item.addons.map(a => a.name).join(", ")})`;
@@ -2764,8 +2840,42 @@ window.views.pos = {
     const settings = window.db.get("settings") || {};
     const gstRate = settings.gstPercentage || 5;
 
-    const discountPercent = Math.min(100, Math.max(0, discountVal));
-    const flatDiscountAmount = Math.round(subtotal * (discountPercent / 100) * 100) / 100;
+    let flatDiscountAmount = 0;
+    if (this.discountMode === "flat") {
+      flatDiscountAmount = Math.min(subtotal, this.discountFlatVal || 50);
+    } else {
+      const discountPercent = Math.min(100, Math.max(0, discountVal));
+      flatDiscountAmount = Math.round(subtotal * (discountPercent / 100) * 100) / 100;
+    }
+
+    // Discount Margin Guard: Warn before selling below food cost
+    if (!bypassMarginGuard && flatDiscountAmount > 0) {
+      const guard = this.getCartMarginAnalysis(subtotal, flatDiscountAmount);
+      if (guard.netMargin < 0 && window.customModal) {
+        window.customModal.show({
+          title: "Discount Margin Guard Alert",
+          bodyHtml: `
+            <div style="background: #fef2f2; border: 1px solid #fca5a5; border-radius: 10px; padding: 12px; color: #991b1b; font-size: 13px; line-height: 1.5; margin-bottom: 10px;">
+              <strong><i class="fa-solid fa-triangle-exclamation"></i> This discount causes a net loss!</strong><br>
+              Bill Subtotal: <strong>₹${subtotal.toFixed(2)}</strong><br>
+              Discount Applied: <strong>-₹${flatDiscountAmount.toFixed(2)}</strong><br>
+              Item Food Cost: <strong>₹${guard.totalCost.toFixed(2)}</strong><br>
+              Resulting Loss: <strong style="color: #dc2626;">-₹${Math.abs(guard.netMargin).toFixed(2)}</strong>
+            </div>
+            <div style="font-size: 12.5px; color: var(--text-dark); font-weight: 700;">
+              Maximum break-even discount for this cart is <strong>₹${guard.maxSafeDiscount}</strong>. Do you still want to place this order?
+            </div>
+          `,
+          confirmText: "Allow Loss & Place Order",
+          cancelText: "Cancel & Adjust Discount",
+          onConfirm: () => {
+            this.processCheckout(skipPrint, bypassStockCheck, true);
+            return true;
+          }
+        });
+        return;
+      }
+    }
 
     const netBeforeTax = Math.max(0, subtotal - flatDiscountAmount);
     const taxVal = gstEnabled ? Math.round(netBeforeTax * (gstRate / 100) * 100) / 100 : 0;
@@ -2798,6 +2908,7 @@ window.views.pos = {
       items: formattedItems,
       subtotal: subtotal,
       discount: flatDiscountAmount,
+      discountReason: flatDiscountAmount > 0 ? (this.selectedDiscountReason || "Regular VIP") : "",
       bogoDiscount: 0,
       tax: taxVal,
       total: netTotal,
@@ -2827,6 +2938,7 @@ window.views.pos = {
       document.getElementById("bill-discount-input").value = "0";
       this.discountMode = "percent";
       this.discountFlatVal = 0;
+      this.setDiscountReason("Regular VIP");
       const crmBanner = document.getElementById("pos-cust-crm-banner");
       if (crmBanner) crmBanner.style.display = "none";
       const splitCashIn = document.getElementById("split-cash-input");
