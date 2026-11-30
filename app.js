@@ -151,7 +151,7 @@ window.customModal = {
 try {
   localStorage.removeItem("cc_pos_theme");
   document.body.removeAttribute("data-theme");
-} catch (e) {}
+} catch (e) { }
 
 // Initialize views object namespace safely
 window.views = window.views || {};
@@ -167,7 +167,7 @@ const app = {
     try {
       localStorage.removeItem("cc_pos_theme");
       document.body.removeAttribute("data-theme");
-    } catch (e) {}
+    } catch (e) { }
 
     // Bind Session authentication
     const loginForm = document.getElementById("login-form");
@@ -246,7 +246,7 @@ const app = {
         _pendingKeys.clear();
         this.updateSidebarSummary();
         if (window.businessIntel && typeof window.businessIntel.refreshAll === "function") {
-          try { window.businessIntel.refreshAll(); } catch (e) {}
+          try { window.businessIntel.refreshAll(); } catch (e) { }
         }
         const relevant = keys.some(k => ["orders", "products", "categories", "expenses", "purchases", "ingredients", "settings"].includes(k));
         if (!relevant) return;
@@ -263,7 +263,7 @@ const app = {
       if (detail.source === "cloud") {
         this.onCloudUpdate(detail.key, detail.val);
         if (window.businessIntel && typeof window.businessIntel.refreshAll === "function") {
-          try { window.businessIntel.refreshAll(); } catch (err) {}
+          try { window.businessIntel.refreshAll(); } catch (err) { }
         }
       } else {
         scheduleReactiveRefresh(detail.key, "local");
@@ -405,7 +405,7 @@ const app = {
             // Check for new updates whenever user returns to the mobile app
             document.addEventListener("visibilitychange", () => {
               if (document.visibilityState === "visible") {
-                reg.update().catch(() => {});
+                reg.update().catch(() => { });
               }
             });
           })
@@ -595,7 +595,7 @@ const app = {
     window.showToast(isTest ? `Test Alert મોકલ્યો! (Order #${ordNo} — ₹${total})` : `New Order #${ordNo} — ₹${total}`, "success");
 
     if (navigator.vibrate) {
-      try { navigator.vibrate([180, 80, 180]); } catch (e) {}
+      try { navigator.vibrate([180, 80, 180]); } catch (e) { }
     }
 
     if ("Notification" in window && Notification.permission === "granted") {
@@ -615,9 +615,9 @@ const app = {
             }
             new Notification(title, options);
           })
-          .catch(() => { try { new Notification(title, options); } catch (e) {} });
+          .catch(() => { try { new Notification(title, options); } catch (e) { } });
       } else {
-        try { new Notification(title, options); } catch (e) {}
+        try { new Notification(title, options); } catch (e) { }
       }
     }
   },
@@ -636,7 +636,7 @@ const app = {
 
     if (newOrders.length > 0) {
       if (window.soundAlerts && typeof window.soundAlerts.playNewOrderSound === "function") {
-        try { window.soundAlerts.playNewOrderSound(); } catch (e) {}
+        try { window.soundAlerts.playNewOrderSound(); } catch (e) { }
       }
       this.notifyNewOrder(newOrders[0], false);
     }
@@ -758,7 +758,7 @@ const app = {
         manager: ["dashboard", "reports", "counter", "pos", "orders", "menu"],
         staff: ["pos", "orders"]
       };
-      
+
       const allAppViews = ["dashboard", "reports", "counter", "pos", "orders", "menu"];
       let permsChanged = false;
       if (!permissions.admin) { permissions.admin = [...allAppViews]; permsChanged = true; }
@@ -824,7 +824,7 @@ const app = {
       manager: allAppViews,
       staff: ["pos", "orders"]
     };
-    
+
     // Admin role has unconditional 100% full access to all sections
     const allowedViews = (role === "admin") ? allAppViews : (permissions[role] || ["pos", "orders"]);
 
@@ -941,6 +941,8 @@ const app = {
   startHeaderTimer() {
     const clock = document.getElementById("header-date-time");
     if (!clock) return;
+    const isLocalTest = window.testClock && window.testClock.isLocalhost();
+
     const tick = () => {
       const date = new Date();
       const options = {
@@ -952,10 +954,69 @@ const app = {
         minute: '2-digit',
         second: '2-digit'
       };
-      clock.innerHTML = `<i class="fa-regular fa-calendar-days" style="color: #2563eb; font-size: 11px;"></i> ${date.toLocaleDateString('en-US', options)}`;
+      const isMockActive = isLocalTest && window.testClock.getTestDate();
+      clock.innerHTML = `${isMockActive ? '<span style="background:#fef3c7;color:#b45309;padding:1px 6px;border-radius:6px;font-size:10px;font-weight:900;margin-right:4px;">TEST</span>' : ''}<i class="fa-regular fa-calendar-days" style="color: ${isMockActive ? '#d97706' : '#2563eb'}; font-size: 11px;"></i> ${date.toLocaleDateString('en-US', options)}`;
+      if (isLocalTest) {
+        clock.style.cursor = "pointer";
+        clock.style.borderColor = isMockActive ? "#f59e0b" : "";
+        clock.title = "Click to change Test Date (Localhost Only)";
+      }
     };
+
+    if (isLocalTest) {
+      clock.onclick = () => this.openTestDateModal();
+      window.addEventListener("test-clock-changed", () => {
+        tick();
+        this.updateSidebarSummary();
+        this.route();
+      });
+    }
+
     tick();
     setInterval(tick, 1000);
+  },
+
+  openTestDateModal() {
+    if (!window.testClock || !window.testClock.isLocalhost()) return;
+    const curDate = new Date();
+    const curYmd = `${curDate.getFullYear()}-${String(curDate.getMonth() + 1).padStart(2, "0")}-${String(curDate.getDate()).padStart(2, "0")}`;
+    const realYmd = window.testClock.getRealDateStr();
+    const activeTest = window.testClock.getTestDate();
+
+    window.customModal.show({
+      title: "Test Date Simulator (Localhost Only)",
+      bodyHtml: `
+        <div style="display: flex; flex-direction: column; gap: 12px; font-size: 13px;">
+          <div style="padding: 9px 12px; border-radius: 10px; background: ${activeTest ? '#fef3c7' : '#eff6ff'}; color: ${activeTest ? '#92400e' : '#1e40af'}; font-weight: 700; font-size: 12px;">
+            ${activeTest ? `Simulated Date Active: <strong>${activeTest}</strong> (Real: ${realYmd})` : `Running on Real Date: <strong>${realYmd}</strong>`}
+          </div>
+          <div>
+            <label class="form-label" style="font-weight: 700; display: block; margin-bottom: 5px;">Select Test Date</label>
+            <input type="date" id="test-clock-date-input" class="form-input" value="${curYmd}" style="height: 38px; border-radius: 10px; font-weight: 700;">
+          </div>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button type="button" class="btn btn-secondary" onclick="window.testClock.shiftDays(-1); window.customModal.hide();" style="flex: 1; font-weight: 800;">
+              <i class="fa-solid fa-backward"></i> -1 Day
+            </button>
+            <button type="button" class="btn btn-secondary" onclick="window.testClock.shiftDays(1); window.customModal.hide();" style="flex: 1; font-weight: 800;">
+              +1 Day <i class="fa-solid fa-forward"></i>
+            </button>
+            <button type="button" class="btn btn-secondary" onclick="window.testClock.reset(); window.customModal.hide();" style="flex: 1; font-weight: 800; color: #dc2626; border-color: #fecaca; background: #fef2f2;">
+              <i class="fa-solid fa-rotate-left"></i> Reset Real Date
+            </button>
+          </div>
+        </div>
+      `,
+      confirmText: "Apply Test Date",
+      cancelText: "Close",
+      onConfirm: () => {
+        const val = document.getElementById("test-clock-date-input") ? document.getElementById("test-clock-date-input").value : "";
+        if (!val) return false;
+        window.testClock.setTestDate(val === realYmd ? "" : val);
+        window.showToast(`Test date set to ${val}`, "info");
+        return true;
+      }
+    });
   },
 
   updateSidebarSummary() {

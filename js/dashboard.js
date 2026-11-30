@@ -481,10 +481,14 @@ window.views.dashboard = {
   animateCounter(el, targetVal, prefix = "", duration = 380) {
     if (!el) return;
     const end = Math.round(Number(targetVal) || 0);
+    const formatVal = (val) => {
+      const sign = val < 0 ? "-" : "";
+      return `${sign}${prefix}${Math.abs(val).toLocaleString("en-IN")}`;
+    };
     const startRaw = parseInt((el.textContent || "0").replace(/[^\d-]/g, ""), 10);
     const start = isNaN(startRaw) ? 0 : startRaw;
     if (start === end) {
-      el.textContent = `${prefix}${end.toLocaleString("en-IN")}`;
+      el.textContent = formatVal(end);
       return;
     }
     const startTime = performance.now();
@@ -492,7 +496,7 @@ window.views.dashboard = {
       const progress = Math.min(1, (now - startTime) / duration);
       const eased = 1 - Math.pow(1 - progress, 3);
       const current = Math.round(start + (end - start) * eased);
-      el.textContent = `${prefix}${current.toLocaleString("en-IN")}`;
+      el.textContent = formatVal(current);
       if (progress < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
@@ -718,12 +722,16 @@ window.views.dashboard = {
             <div class="dash-kpi-icon-wrap rep-ring-green">
               <i class="fa-solid fa-arrow-trend-up"></i>
             </div>
-            <div class="rep-kpi-info">
+            <div class="dash-kpi-info">
               <div class="rep-kpi-val" id="dash-profit-val" style="color: #10b981;">₹0</div>
               <div class="rep-kpi-label">Estimated Net Profit</div>
               <div class="rep-kpi-badges">
-                <span class="dash-sub-pill pill-cash" id="dash-margin-pill"><i class="fa-solid fa-percent"></i> 0% Margin</span>
-                <span class="dash-sub-pill pill-neutral" id="dash-expense-pill"><i class="fa-solid fa-receipt"></i> Exp: ₹0</span>
+                <span class="dash-sub-pill pill-cash" id="dash-gross-profit-pill"><i class="fa-solid fa-coins"></i> Earned: ₹0</span>
+                <span class="dash-sub-pill pill-neutral" id="dash-margin-pill"><i class="fa-solid fa-hourglass-half"></i> Left: ₹0</span>
+              </div>
+              <div id="dash-expense-pill" onclick="views.dashboard.openQuickExpenseModal()" title="Click to add, view or clear Today's Expenses" style="width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 9px; padding: 6px 10px; margin-top: 6px; font-size: 11px; font-weight: 700; color: #475569; box-sizing: border-box; cursor: pointer;">
+                <span>Fixed: <strong style="color: #0f172a;">₹0</strong></span>
+                <span>Total Exp: <strong style="color: #dc2626;">₹0</strong></span>
               </div>
               <div id="dash-profit-sparkline" style="margin-top: 6px; height: 22px; width: 100%;"></div>
             </div>
@@ -827,6 +835,7 @@ window.views.dashboard = {
               <div style="background: #fff; border: 1px solid #eef2f6; border-radius: 11px; padding: 9px 12px;">
                 <div style="font-size: 10.5px; font-weight: 700; color: #64748b; text-transform: uppercase;">Fixed Burn / Day</div>
                 <div id="dash-be-fixed-day" style="font-size: 14px; font-weight: 900; color: #0f172a; margin-top: 2px;">₹0/day</div>
+                <div id="dash-be-carry-note" style="font-size: 10px; font-weight: 700; color: #64748b; margin-top: 2px;"></div>
               </div>
               <div style="background: #fff; border: 1px solid #eef2f6; border-radius: 11px; padding: 9px 12px;">
                 <div style="font-size: 10.5px; font-weight: 700; color: #64748b; text-transform: uppercase;">Breakeven Sales Target</div>
@@ -837,8 +846,9 @@ window.views.dashboard = {
                 <div id="dash-be-true-profit" style="font-size: 14px; font-weight: 900; color: #10b981; margin-top: 2px;">₹0</div>
               </div>
               <div style="background: #fff; border: 1px solid #eef2f6; border-radius: 11px; padding: 9px 12px;">
-                <div style="font-size: 10.5px; font-weight: 700; color: #64748b; text-transform: uppercase;">30-Day Run-Rate Profit</div>
-                <div id="dash-be-monthly-proj" style="font-size: 14px; font-weight: 900; color: #7c3aed; margin-top: 2px;">₹0/mo</div>
+                <div style="font-size: 10.5px; font-weight: 700; color: #64748b; text-transform: uppercase;">Monthly Profit Balance</div>
+                <div id="dash-be-monthly-proj" style="font-size: 14px; font-weight: 900; color: #7c3aed; margin-top: 2px;">₹0</div>
+                <div id="dash-be-monthly-note" style="font-size: 10px; font-weight: 700; color: #64748b; margin-top: 2px;"></div>
               </div>
             </div>
           </div>
@@ -1465,31 +1475,60 @@ window.views.dashboard = {
     }
 
     const aovRaw = validOrders.length > 0 ? (grossSales / validOrders.length) : 0;
+    const enableCarryForward = (this.selectedTimeframe === "today" || this.selectedTimeframe === "yesterday");
+    const targetDateStr = this.selectedTimeframe === "yesterday" ? yesterdayStr : todayStr;
     const beMetrics = (window.db && window.db.getFixedOverheadMetrics)
       ? window.db.getFixedOverheadMetrics({
           grossSales,
           cogs: actualCOGS,
           loggedExpenses: totalPeriodExpense,
           daysInPeriod: dashDays,
-          avgOrderValue: aovRaw
+          avgOrderValue: aovRaw,
+          targetDateStr,
+          enableCarryForward
         })
       : null;
 
     const totalCombinedExpense = beMetrics ? beMetrics.totalCombinedExpenses : totalPeriodExpense;
     const rawNetProfit = beMetrics ? beMetrics.netProfit : (grossSales - actualCOGS - totalPeriodExpense);
-    const netProfit = Math.max(0, rawNetProfit);
-    const profitMargin = grossSales > 0 ? Math.round((rawNetProfit / grossSales) * 100) : 0;
+    const displayNetProfit = Math.max(0, Math.round(rawNetProfit));
+    const grossDishProfit = Math.max(0, Math.round(grossSales - actualCOGS));
+    const profitMargin = grossSales > 0 ? Math.round((displayNetProfit / grossSales) * 100) : 0;
+    const remainingToPositive = Math.max(0, Math.round(-rawNetProfit));
 
     const profitValEl = document.getElementById("dash-profit-val");
-    if (profitValEl) this.animateCounter(profitValEl, netProfit, currencySymbol);
+    if (profitValEl) {
+      profitValEl.style.color = "#10b981";
+      this.animateCounter(profitValEl, displayNetProfit, currencySymbol);
+    }
+
+    const grossProfitPillEl = document.getElementById("dash-gross-profit-pill");
+    if (grossProfitPillEl) {
+      grossProfitPillEl.innerHTML = `<i class="fa-solid fa-coins"></i> Earned: ${currencySymbol}${grossDishProfit.toLocaleString("en-IN")}`;
+    }
 
     const marginPillEl = document.getElementById("dash-margin-pill");
-    if (marginPillEl) marginPillEl.innerHTML = `<i class="fa-solid fa-percent"></i> ${profitMargin}% Margin`;
+    if (marginPillEl) {
+      if (rawNetProfit >= 0) {
+        marginPillEl.style.background = "#dcfce7";
+        marginPillEl.style.color = "#15803d";
+        marginPillEl.innerHTML = `<i class="fa-solid fa-percent"></i> ${profitMargin}% Net`;
+      } else {
+        marginPillEl.style.background = "#fff7ed";
+        marginPillEl.style.color = "#c2410c";
+        marginPillEl.innerHTML = `<i class="fa-solid fa-hourglass-half"></i> Left: ${currencySymbol}${remainingToPositive.toLocaleString("en-IN")}`;
+      }
+    }
 
     const expensePillEl = document.getElementById("dash-expense-pill");
     if (expensePillEl) {
-      const fixedTag = beMetrics && beMetrics.periodFixedOverhead > 0 ? ` (Fixed: ${currencySymbol}${beMetrics.periodFixedOverhead.toLocaleString("en-IN")})` : "";
-      expensePillEl.innerHTML = `<i class="fa-solid fa-receipt"></i> Exp: ${currencySymbol}${Math.round(totalCombinedExpense).toLocaleString("en-IN")}${fixedTag}`;
+      const todayFixedVal = beMetrics
+        ? (beMetrics.basePeriodFixedOverhead || Math.round(beMetrics.dailyFixedCost * dashDays))
+        : 0;
+      expensePillEl.innerHTML = `
+        <span>Fixed: <strong style="color: #0f172a;">${currencySymbol}${todayFixedVal.toLocaleString("en-IN")}</strong></span>
+        <span>Total Exp: <strong style="color: #dc2626;">${currencySymbol}${Math.round(totalCombinedExpense).toLocaleString("en-IN")}</strong></span>
+      `;
     }
 
     // Update Dashboard Breakeven & Fixed Overhead Command Card
@@ -1509,7 +1548,10 @@ window.views.dashboard = {
           badgeEl.style.background = "#fef3c7";
           badgeEl.style.color = "#b45309";
         } else if (beMetrics.status === "SURPLUS") {
-          badgeEl.textContent = `Breakeven Crossed! +${currencySymbol}${Math.round(beMetrics.surplusAfterBreakeven).toLocaleString("en-IN")} Surplus`;
+          const surplusDisplay = beMetrics.carrySurplusCreditLeft > 0
+            ? Math.round(beMetrics.surplusProfitAfterOverhead)
+            : Math.round(beMetrics.surplusAfterBreakeven);
+          badgeEl.textContent = `Breakeven Crossed! +${currencySymbol}${Math.max(0, surplusDisplay).toLocaleString("en-IN")} Surplus`;
           badgeEl.style.background = "#dcfce7";
           badgeEl.style.color = "#15803d";
         } else {
@@ -1519,8 +1561,14 @@ window.views.dashboard = {
         }
       }
       if (subEl) {
+        let carryTxt = "";
+        if (beMetrics.carryForwardBalance > 0) {
+          carryTxt = ` • Prev Surplus: -${currencySymbol}${Math.round(beMetrics.carryForwardBalance).toLocaleString("en-IN")}`;
+        } else if (beMetrics.carryForwardBalance < 0) {
+          carryTxt = ` • Prev Due Added: +${currencySymbol}${Math.abs(Math.round(beMetrics.carryForwardBalance)).toLocaleString("en-IN")}`;
+        }
         subEl.textContent = beMetrics.monthlyFixedTotal > 0
-          ? `Monthly Fixed: ${currencySymbol}${beMetrics.monthlyFixedTotal.toLocaleString("en-IN")} • Burn: ${currencySymbol}${Math.round(beMetrics.hourlyBurnRate)}/hr • Gross Margin: ${Math.round(beMetrics.grossMarginRate * 100)}%`
+          ? `Monthly Fixed: ${currencySymbol}${beMetrics.monthlyFixedTotal.toLocaleString("en-IN")} • Burn: ${currencySymbol}${Math.round(beMetrics.hourlyBurnRate)}/hr${carryTxt} • Gross Margin: ${Math.round(beMetrics.grossMarginRate * 100)}%`
           : "Click 'Set Monthly Fixed Costs' to include Rent, Salaries & Utilities in real-time profit";
       }
       if (gaugeArcEl) {
@@ -1529,17 +1577,66 @@ window.views.dashboard = {
         gaugeArcEl.style.strokeDashoffset = `${offset.toFixed(1)}`;
       }
       if (pctEl) pctEl.textContent = `${beMetrics.progressPct}%`;
-      if (fixedDayEl) fixedDayEl.textContent = `${currencySymbol}${Math.round(beMetrics.dailyFixedCost).toLocaleString("en-IN")}/day`;
+      if (fixedDayEl) {
+        if (enableCarryForward) {
+          const remFixed = Math.max(0, Math.round(beMetrics.remainingDailyFixed || 0));
+          fixedDayEl.textContent = remFixed === 0 && beMetrics.monthlyFixedTotal > 0
+            ? `${currencySymbol}0 left`
+            : `${currencySymbol}${remFixed.toLocaleString("en-IN")} left`;
+          fixedDayEl.style.color = (remFixed === 0 && beMetrics.monthlyFixedTotal > 0) ? "#059669" : "#0f172a";
+        } else {
+          fixedDayEl.textContent = `${currencySymbol}${Math.round(beMetrics.dailyFixedCost).toLocaleString("en-IN")}/day`;
+          fixedDayEl.style.color = "#0f172a";
+        }
+      }
+      const carryNoteEl = document.getElementById("dash-be-carry-note");
+      if (carryNoteEl) {
+        const baseDaily = beMetrics.baseDailyFixedRounded || Math.round(beMetrics.dailyFixedCost);
+        const earnedToday = Math.round(beMetrics.todayNetBeforeFixed || 0);
+        if (enableCarryForward && beMetrics.monthlyFixedTotal > 0) {
+          const parts = [`Base ${currencySymbol}${baseDaily.toLocaleString("en-IN")}`];
+          if (beMetrics.carryForwardBalance > 0) {
+            parts.push(`− ${currencySymbol}${Math.round(beMetrics.carryForwardBalance).toLocaleString("en-IN")} prev surp`);
+          } else if (beMetrics.carryForwardBalance < 0) {
+            parts.push(`+ ${currencySymbol}${Math.abs(Math.round(beMetrics.carryForwardBalance)).toLocaleString("en-IN")} prev due`);
+          }
+          if (earnedToday > 0) {
+            parts.push(`− ${currencySymbol}${earnedToday.toLocaleString("en-IN")} today`);
+          } else if (earnedToday < 0) {
+            parts.push(`+ ${currencySymbol}${Math.abs(earnedToday).toLocaleString("en-IN")} today exp`);
+          }
+          carryNoteEl.textContent = parts.join(" ");
+          carryNoteEl.style.color = beMetrics.remainingDailyFixed === 0 ? "#059669" : (beMetrics.carryForwardBalance < 0 ? "#dc2626" : "#64748b");
+        } else if (beMetrics.monthlyFixedTotal > 0) {
+          carryNoteEl.textContent = `Base ${currencySymbol}${baseDaily.toLocaleString("en-IN")}/day`;
+          carryNoteEl.style.color = "#64748b";
+        } else {
+          carryNoteEl.textContent = "";
+        }
+      }
       if (targetEl) targetEl.textContent = `${currencySymbol}${Math.round(beMetrics.periodBreakevenTarget).toLocaleString("en-IN")} (~${beMetrics.breakevenOrdersDaily * dashDays} bills)`;
       if (trueProfEl) {
-        const sign = rawNetProfit < 0 ? "-" : "";
-        trueProfEl.textContent = `${sign}${currencySymbol}${Math.abs(Math.round(rawNetProfit)).toLocaleString("en-IN")}`;
+        const sign = rawNetProfit < 0 ? "-" : "+";
+        trueProfEl.textContent = `${rawNetProfit === 0 ? "" : sign}${currencySymbol}${Math.abs(Math.round(rawNetProfit)).toLocaleString("en-IN")}`;
         trueProfEl.style.color = rawNetProfit >= 0 ? "#10b981" : "#dc2626";
       }
       if (projEl) {
-        const pSign = beMetrics.projectedMonthlyNetProfit < 0 ? "-" : "";
-        projEl.textContent = `${pSign}${currencySymbol}${Math.abs(beMetrics.projectedMonthlyNetProfit).toLocaleString("en-IN")}/mo`;
-        projEl.style.color = beMetrics.projectedMonthlyNetProfit >= 0 ? "#7c3aed" : "#dc2626";
+        const mBal = Math.round(beMetrics.monthlyProfitBalance || 0);
+        const mSign = mBal < 0 ? "-" : (mBal > 0 ? "+" : "");
+        projEl.textContent = `${mSign}${currencySymbol}${Math.abs(mBal).toLocaleString("en-IN")}`;
+        projEl.style.color = mBal >= 0 ? "#10b981" : "#dc2626";
+      }
+      const monthlyNoteEl = document.getElementById("dash-be-monthly-note");
+      if (monthlyNoteEl) {
+        if (beMetrics.monthlyFixedTotal > 0) {
+          const earnedMo = Math.round(beMetrics.mtdNetBeforeFixed || 0);
+          monthlyNoteEl.textContent = beMetrics.monthlyProfitBalance >= 0
+            ? `${currencySymbol}${beMetrics.monthlyFixedTotal.toLocaleString("en-IN")} mo covered!`
+            : `Earned ${currencySymbol}${earnedMo.toLocaleString("en-IN")} / ${currencySymbol}${beMetrics.monthlyFixedTotal.toLocaleString("en-IN")} mo`;
+          monthlyNoteEl.style.color = beMetrics.monthlyProfitBalance >= 0 ? "#059669" : "#64748b";
+        } else {
+          monthlyNoteEl.textContent = "";
+        }
       }
 
       // Daily Profit Streak & Best Hour Badge
@@ -2810,11 +2907,71 @@ window.views.dashboard = {
     });
   },
 
-  // Modal 1: Quick Shop Overhead Expense Logger
+  deleteQuickExpense(expId) {
+    if (!expId || !window.db) return;
+    window.db.deleteExpense(expId);
+    window.showToast("Expense removed.", "info");
+    this.calculateAndRenderMetrics();
+    if (document.getElementById("dash-quick-expense-form")) {
+      this.openQuickExpenseModal();
+    }
+  },
+
+  clearTodayExpenses() {
+    if (!window.db) return;
+    const todayStr = this.getLocalDateStr();
+    const expenses = window.db.get("expenses") || [];
+    const remaining = expenses.filter(e => this.getOrderLocalDateStr(e) !== todayStr);
+    window.db.set("expenses", remaining);
+    window.showToast("Today's expenses cleared (₹0).", "success");
+    this.calculateAndRenderMetrics();
+    if (window.customModal) window.customModal.hide();
+  },
+
+  // Modal 1: Quick Shop Overhead Expense Logger & Today Expense Manager
   openQuickExpenseModal() {
     const todayStr = this.getLocalDateStr();
+    const settings = (window.db && window.db.get("settings")) || {};
+    const currency = settings.currencySymbol || "₹";
+    const allExpenses = (window.db && window.db.get("expenses")) || [];
+    const todayExpenses = allExpenses.filter(e => this.getOrderLocalDateStr(e) === todayStr);
+    const todayExpTotal = todayExpenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+    const esc = typeof window.escapeHtml === "function" ? window.escapeHtml : (v) => String(v || "");
+
+    const todayListHtml = todayExpenses.length === 0
+      ? `<div style="font-size: 11.5px; color: var(--text-muted); padding: 8px 0;">No expenses logged for today (${todayStr}). Today Exp is ₹0.</div>`
+      : `
+        <div style="display: flex; flex-direction: column; gap: 6px; max-height: 150px; overflow-y: auto; margin-top: 6px;">
+          ${todayExpenses.map(e => `
+            <div style="display: flex; justify-content: space-between; align-items: center; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 6px 10px; font-size: 12px;">
+              <div>
+                <strong style="color: #0f172a;">${esc(e.description || e.category || "Expense")}</strong>
+                <span style="color: #64748b; font-size: 11px; margin-left: 4px;">(${esc(e.category || "General")} • ${esc(e.paymentMethod || "Cash")})</span>
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <strong style="color: #dc2626;">${currency}${Math.round(Number(e.amount) || 0).toLocaleString("en-IN")}</strong>
+                <button type="button" onclick="views.dashboard.deleteQuickExpense('${esc(e.id)}')" title="Delete expense" style="border: none; background: #fee2e2; color: #dc2626; border-radius: 6px; padding: 3px 7px; cursor: pointer; font-size: 11px;">
+                  <i class="fa-solid fa-trash-can"></i>
+                </button>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      `;
+
     const bodyHtml = `
       <form id="dash-quick-expense-form" style="display: flex; flex-direction: column; gap: 12px; font-size: 13px;">
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+            <span style="font-size: 12px; font-weight: 800; color: #0f172a;">Today's Logged Expenses: <span style="color: #dc2626;">${currency}${Math.round(todayExpTotal).toLocaleString("en-IN")}</span></span>
+            ${todayExpenses.length > 0 ? `
+              <button type="button" onclick="views.dashboard.clearTodayExpenses()" style="border: 1px solid #fecaca; background: #fef2f2; color: #dc2626; font-size: 11px; font-weight: 800; border-radius: 7px; padding: 4px 9px; cursor: pointer;">
+                <i class="fa-solid fa-eraser"></i> Reset Today to ₹0
+              </button>
+            ` : ""}
+          </div>
+          ${todayListHtml}
+        </div>
         <div>
           <label style="font-weight: 700; color: var(--text-dark); display: block; margin-bottom: 4px;">Expense Description / Item *</label>
           <input type="text" id="quick-exp-desc" placeholder="e.g. Burger Buns, Dairy / Milk, Gas Cylinder, Staff Tea" required style="width: 100%; border: 1.5px solid var(--border-color); border-radius: 10px; padding: 8px 12px; font-size: 13px; outline: none; box-sizing: border-box;">

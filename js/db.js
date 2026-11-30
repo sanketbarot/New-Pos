@@ -8,6 +8,94 @@ const SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const MAX_LOGIN_ATTEMPTS = 5;
 const LOGIN_LOCKOUT_MS = 60 * 1000; // 60 seconds
 
+// Localhost-Only Test Date Simulator (lets developer step dates forward/back safely without touching production)
+(function installLocalTestClock() {
+  const NativeDate = window.Date;
+  const TEST_DATE_KEY = "cc_pos_test_date";
+  const isLocalEnv = () => {
+    try {
+      return window.location.hostname === "localhost" ||
+        window.location.hostname === "127.0.0.1" ||
+        window.location.protocol === "file:";
+    } catch (e) {
+      return false;
+    }
+  };
+
+  const formatLocalYmd = (d) => {
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    return `${yyyy}-${mm}-${dd}`;
+  };
+
+  const computeOffsetMs = () => {
+    if (!isLocalEnv()) return 0;
+    try {
+      const saved = localStorage.getItem(TEST_DATE_KEY);
+      if (!saved) return 0;
+      const parts = saved.split("-").map(Number);
+      if (parts.length !== 3 || parts.some(isNaN)) return 0;
+      const realNow = new NativeDate();
+      const realMid = new NativeDate(realNow.getFullYear(), realNow.getMonth(), realNow.getDate()).getTime();
+      const targetMid = new NativeDate(parts[0], parts[1] - 1, parts[2]).getTime();
+      return targetMid - realMid;
+    } catch (e) {
+      return 0;
+    }
+  };
+
+  let offsetMs = computeOffsetMs();
+
+  if (isLocalEnv()) {
+    function PatchedDate(...args) {
+      if (!(this instanceof PatchedDate)) {
+        return new PatchedDate().toString();
+      }
+      if (args.length === 0) {
+        return new NativeDate(NativeDate.now() + offsetMs);
+      }
+      return new NativeDate(...args);
+    }
+    PatchedDate.prototype = NativeDate.prototype;
+    Object.setPrototypeOf(PatchedDate, NativeDate);
+    PatchedDate.now = () => NativeDate.now() + offsetMs;
+    PatchedDate.parse = NativeDate.parse;
+    PatchedDate.UTC = NativeDate.UTC;
+    window.Date = PatchedDate;
+  }
+
+  window.testClock = {
+    isLocalhost: isLocalEnv,
+    realNow: () => NativeDate.now(),
+    getRealDateStr: () => formatLocalYmd(new NativeDate()),
+    getTestDate: () => {
+      if (!isLocalEnv()) return "";
+      try { return localStorage.getItem(TEST_DATE_KEY) || ""; } catch (e) { return ""; }
+    },
+    isActive: () => isLocalEnv() && offsetMs !== 0,
+    setTestDate: (ymd) => {
+      if (!isLocalEnv()) return;
+      try {
+        if (!ymd) {
+          localStorage.removeItem(TEST_DATE_KEY);
+        } else {
+          localStorage.setItem(TEST_DATE_KEY, String(ymd));
+        }
+      } catch (e) {}
+      offsetMs = computeOffsetMs();
+      window.dispatchEvent(new CustomEvent("test-clock-changed", { detail: { testDate: ymd || "" } }));
+    },
+    shiftDays: (deltaDays) => {
+      if (!isLocalEnv()) return;
+      const cur = new window.Date();
+      cur.setDate(cur.getDate() + (Number(deltaDays) || 0));
+      window.testClock.setTestDate(formatLocalYmd(cur));
+    },
+    reset: () => window.testClock.setTestDate("")
+  };
+})();
+
 // Global HTML escaping helper to prevent XSS across dynamic templates
 window.escapeHtml = function (value) {
   if (value === null || value === undefined) return "";
@@ -872,7 +960,7 @@ const db = {
 
   login(username, password) {
     const guard = this.getLoginGuardState();
-    const nowMs = Date.now();
+    const nowMs = (window.testClock && typeof window.testClock.realNow === "function") ? window.testClock.realNow() : Date.now();
     if (guard.lockedUntil > nowMs) {
       const remainingSec = Math.ceil((guard.lockedUntil - nowMs) / 1000);
       return {
@@ -965,8 +1053,9 @@ const db = {
       return null;
     }
 
-    // Verify session hasn't expired
-    if (!session.expiresAt || Date.now() > Number(session.expiresAt)) {
+    // Verify session hasn't expired (using real wall-clock time so test date shifting never logs out)
+    const realNowMs = (window.testClock && typeof window.testClock.realNow === "function") ? window.testClock.realNow() : Date.now();
+    if (!session.expiresAt || realNowMs > Number(session.expiresAt)) {
       this.logout();
       return null;
     }
@@ -1628,8 +1717,117 @@ const db = {
     };
   },
 
-  // Centralized Fixed Monthly Overhead & Real Daily Breakeven Engine
-  getFixedOverheadMetrics({ grossSales = 0, cogs = 0, loggedExpenses = 0, daysInPeriod = 1, avgOrderValue = 0 } = {}) {
+  getLocalDateKey(input) {
+    if (!input) return "";
+    const d = (input instanceof Date) ? input : new Date(input);
+    if (isNaN(d.getTime())) return "";
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    return `${yyyy}-${mm}-${dd}`;
+  },
+
+  // Compute cumulative monthly surplus/deficit carry-forward from active days prior to targetDateStr
+  getMonthlyCarryForwardBalance(targetDateStr, dailyFixedUnit) {
+    if (!targetDateStr || !(dailyFixedUnit > 0)) {
+      return { carryForwardBalance: 0, priorActiveDays: 0, firstActiveDateStr: null };
+    }
+
+    const parts = String(targetDateStr).split("-").map(Number);
+    if (parts.length !== 3 || parts.some(isNaN)) {
+      return { carryForwardBalance: 0, priorActiveDays: 0, firstActiveDateStr: null };
+    }
+    const targetDate = new Date(parts[0], parts[1] - 1, parts[2]);
+    const monthStartStr = `${parts[0]}-${String(parts[1]).padStart(2, "0")}-01`;
+
+    const prevDate = new Date(targetDate);
+    prevDate.setDate(prevDate.getDate() - 1);
+    const prevDateStr = this.getLocalDateKey(prevDate);
+
+    if (prevDateStr < monthStartStr) {
+      return { carryForwardBalance: 0, priorActiveDays: 0, firstActiveDateStr: null };
+    }
+
+    const orders = this.get("orders") || [];
+    const expenses = this.get("expenses") || [];
+    const priorOrders = [];
+    const priorExpenses = [];
+    let firstActiveDateStr = null;
+
+    const considerDate = (dStr) => {
+      if (dStr && dStr >= monthStartStr && dStr <= prevDateStr) {
+        if (!firstActiveDateStr || dStr < firstActiveDateStr) {
+          firstActiveDateStr = dStr;
+        }
+        return true;
+      }
+      return false;
+    };
+
+    orders.forEach(o => {
+      if (!o || o.status === "Cancelled") return;
+      const dStr = this.getLocalDateKey(o.createdAt || o.date);
+      if (considerDate(dStr)) priorOrders.push(o);
+    });
+
+    expenses.forEach(e => {
+      if (!e) return;
+      const dStr = this.getLocalDateKey(e.createdAt || e.date);
+      if (considerDate(dStr)) priorExpenses.push(e);
+    });
+
+    if (!firstActiveDateStr) {
+      return { carryForwardBalance: 0, priorActiveDays: 0, firstActiveDateStr: null };
+    }
+
+    const firstParts = firstActiveDateStr.split("-").map(Number);
+    const firstDate = new Date(firstParts[0], firstParts[1] - 1, firstParts[2]);
+    const priorActiveDays = Math.max(1, Math.round((prevDate - firstDate) / 86400000) + 1);
+
+    const priorFin = this.calculateOrdersFinancials(priorOrders);
+    const priorGrossProfit = Math.max(0, priorFin.netSales - priorFin.totalCOGS);
+    const priorLoggedExp = priorExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+    const priorFixedOverhead = priorActiveDays * dailyFixedUnit;
+
+    const carryForwardBalance = Math.round((priorGrossProfit - priorLoggedExp) - priorFixedOverhead);
+
+    return {
+      carryForwardBalance,
+      priorActiveDays,
+      firstActiveDateStr,
+      priorGrossProfit,
+      priorLoggedExp,
+      priorFixedOverhead
+    };
+  },
+
+  // Compute total month-to-date profit (Gross Profit - Logged Expenses) up to and including targetDateStr
+  getMonthToDateNetBeforeFixed(targetDateStr) {
+    if (!targetDateStr) return 0;
+    const parts = String(targetDateStr).split("-").map(Number);
+    if (parts.length !== 3 || parts.some(isNaN)) return 0;
+    const monthStartStr = `${parts[0]}-${String(parts[1]).padStart(2, "0")}-01`;
+
+    const orders = (this.get("orders") || []).filter(o => {
+      if (!o || o.status === "Cancelled") return false;
+      const dStr = this.getLocalDateKey(o.createdAt || o.date);
+      return dStr && dStr >= monthStartStr && dStr <= targetDateStr;
+    });
+
+    const expenses = (this.get("expenses") || []).filter(e => {
+      if (!e) return false;
+      const dStr = this.getLocalDateKey(e.createdAt || e.date);
+      return dStr && dStr >= monthStartStr && dStr <= targetDateStr;
+    });
+
+    const fin = this.calculateOrdersFinancials(orders);
+    const mtdGrossProfit = Math.max(0, fin.netSales - fin.totalCOGS);
+    const mtdLoggedExp = expenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+    return Math.round(mtdGrossProfit - mtdLoggedExp);
+  },
+
+  // Centralized Fixed Monthly Overhead & Real Daily Breakeven Engine (with Monthly Surplus/Deficit Carry-Forward)
+  getFixedOverheadMetrics({ grossSales = 0, cogs = 0, loggedExpenses = 0, daysInPeriod = 1, avgOrderValue = 0, targetDateStr = null, enableCarryForward = false } = {}) {
     const settings = this.get("settings") || {};
     const cfg = settings.fixedMonthlyOverheads || {};
     const rent = Number(cfg.rent) || 0;
@@ -1640,14 +1838,32 @@ const db = {
     const monthlyFixedTotal = rent + salaries + utilities + other;
     const days = Math.max(1, Number(daysInPeriod) || 1);
     const dailyFixedCost = monthlyFixedTotal / 30;
+    const baseDailyFixedRounded = Math.round(dailyFixedCost);
     const hourlyBurnRate = dailyFixedCost / 15; // 15-Hr continuous operation (12 PM - 3 AM)
-    const periodFixedOverhead = Math.round(dailyFixedCost * days);
+
+    let carryForwardBalance = 0;
+    let priorActiveDays = 0;
+    let firstActiveDateStr = null;
+    if (enableCarryForward && days === 1 && monthlyFixedTotal > 0) {
+      const cf = this.getMonthlyCarryForwardBalance(targetDateStr || this.getLocalDateKey(new Date()), baseDailyFixedRounded);
+      carryForwardBalance = cf.carryForwardBalance;
+      priorActiveDays = cf.priorActiveDays;
+      firstActiveDateStr = cf.firstActiveDateStr;
+    }
+
+    const basePeriodFixedOverhead = Math.round(dailyFixedCost * days);
+    // Effective fixed overhead for the day adjusts by prior month surplus (-) or shortfall (+)
+    const rawAdjustedFixed = (enableCarryForward && days === 1)
+      ? (baseDailyFixedRounded - carryForwardBalance)
+      : basePeriodFixedOverhead;
+    const periodFixedOverhead = Math.max(0, Math.round(rawAdjustedFixed));
+    const carrySurplusCreditLeft = Math.max(0, Math.round(-rawAdjustedFixed));
     const totalCombinedExpenses = (Number(loggedExpenses) || 0) + periodFixedOverhead;
 
     const grossProfit = Math.max(0, (Number(grossSales) || 0) - (Number(cogs) || 0));
     const grossMarginRate = grossSales > 0 ? Math.max(0.05, grossProfit / grossSales) : 0.68;
 
-    const dailyTotalExpense = ((Number(loggedExpenses) || 0) / days) + dailyFixedCost;
+    const dailyTotalExpense = ((Number(loggedExpenses) || 0) + periodFixedOverhead) / days;
     const dailyBreakevenRevenue = grossMarginRate > 0 ? (dailyTotalExpense / grossMarginRate) : 0;
     const periodBreakevenTarget = dailyBreakevenRevenue * days;
 
@@ -1655,23 +1871,50 @@ const db = {
     const breakevenOrdersDaily = aov > 0 ? Math.ceil(dailyBreakevenRevenue / aov) : 0;
     const remainingToBreakeven = Math.max(0, periodBreakevenTarget - grossSales);
     const ordersLeftToBreakeven = aov > 0 ? Math.ceil(remainingToBreakeven / aov) : 0;
-    const surplusAfterBreakeven = Math.max(0, grossSales - periodBreakevenTarget);
-    const progressPct = periodBreakevenTarget > 0 ? Math.min(100, Math.round((grossSales / periodBreakevenTarget) * 100)) : (grossSales > 0 ? 100 : 0);
+    const surplusAfterBreakeven = Math.max(0, (grossSales - periodBreakevenTarget) + (carrySurplusCreditLeft / Math.max(0.05, grossMarginRate)));
+    const surplusProfitAfterOverhead = (grossProfit - (Number(loggedExpenses) || 0)) - rawAdjustedFixed;
 
-    const netProfit = grossProfit - totalCombinedExpenses;
-    const projectedMonthlyNetProfit = Math.round((netProfit / days) * 30);
+    let progressPct = 0;
+    if (periodBreakevenTarget <= 0 && (enableCarryForward && days === 1 && carryForwardBalance > 0)) {
+      progressPct = 100;
+    } else if (periodBreakevenTarget > 0) {
+      progressPct = Math.min(100, Math.round((grossSales / periodBreakevenTarget) * 100));
+    } else if (grossSales > 0) {
+      progressPct = 100;
+    }
+
+    const netProfit = (enableCarryForward && days === 1)
+      ? surplusProfitAfterOverhead
+      : (grossProfit - totalCombinedExpenses);
+    const projectedMonthlyNetProfit = Math.round(((grossProfit - (Number(loggedExpenses) || 0) - basePeriodFixedOverhead) / days) * 30);
+
+    const effectiveTargetDate = targetDateStr || this.getLocalDateKey(new Date());
+    const mtdNetBeforeFixed = monthlyFixedTotal > 0 ? this.getMonthToDateNetBeforeFixed(effectiveTargetDate) : (grossProfit - (Number(loggedExpenses) || 0));
+    const monthlyProfitBalance = Math.round(mtdNetBeforeFixed - monthlyFixedTotal);
+    const todayNetBeforeFixed = grossProfit - (Number(loggedExpenses) || 0);
+    const remainingDailyFixed = Math.max(0, Math.round(periodFixedOverhead - todayNetBeforeFixed));
 
     let status = "BELOW_BE";
     if (monthlyFixedTotal === 0 && (Number(loggedExpenses) || 0) === 0) status = "NO_FIXED";
-    else if (grossSales >= periodBreakevenTarget && periodBreakevenTarget > 0) status = "SURPLUS";
+    else if ((periodBreakevenTarget <= 0 && carryForwardBalance >= baseDailyFixedRounded) || (grossSales >= periodBreakevenTarget && periodBreakevenTarget > 0)) status = "SURPLUS";
     else if (progressPct >= 60) status = "ON_TRACK";
 
     return {
       breakdown: { rent, salaries, utilities, other },
       monthlyFixedTotal,
       dailyFixedCost,
+      baseDailyFixedRounded,
+      carryForwardBalance,
+      priorActiveDays,
+      firstActiveDateStr,
+      carrySurplusCreditLeft,
       hourlyBurnRate,
+      basePeriodFixedOverhead,
       periodFixedOverhead,
+      remainingDailyFixed,
+      todayNetBeforeFixed,
+      mtdNetBeforeFixed,
+      monthlyProfitBalance,
       totalCombinedExpenses,
       grossProfit,
       grossMarginRate,
@@ -1682,6 +1925,7 @@ const db = {
       remainingToBreakeven,
       ordersLeftToBreakeven,
       surplusAfterBreakeven,
+      surplusProfitAfterOverhead,
       progressPct,
       netProfit,
       projectedMonthlyNetProfit,
