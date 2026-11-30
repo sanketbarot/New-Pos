@@ -507,10 +507,7 @@
 
     renderBackupTab(snap) {
       const settings = (window.db && window.db.get("settings")) || {};
-      const botToken = this.escapeHtml(settings.telegramBotToken || "");
-      const chatId = this.escapeHtml(settings.telegramChatId || "");
       const ntfyTopic = this.escapeHtml(settings.ntfyTopic || "crustchilly_pos_966487");
-      const isConfigured = Boolean(botToken && chatId);
 
       return `
         <div class="b360-box" style="margin-bottom: 12px; border-color: #a7f3d0; background: #f0fdf4;">
@@ -525,27 +522,6 @@
             <input type="text" id="b360-ntfy-topic" class="form-input" placeholder="ntfy Topic Name" value="${ntfyTopic}" style="flex:1; min-width:180px; height:34px; font-size:12px; padding:4px 10px; border-radius:9px;">
             <button type="button" class="btn-b360 whatsapp" style="flex:0 0 auto; padding:0 14px;" onclick="window.businessIntel.saveAndTestNtfy()">
               <i class="fa-solid fa-paper-plane"></i> Save & Test ntfy
-            </button>
-          </div>
-        </div>
-
-        <div class="b360-box" style="margin-bottom: 12px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-            <h4 style="margin:0;"><i class="fa-brands fa-telegram" style="color:#0284c7;"></i> Telegram Live Order Alerts (Optional)</h4>
-            <span class="b360-chip" style="background:${isConfigured ? '#ecfdf5' : '#fffbeb'}; color:${isConfigured ? '#059669' : '#b45309'}; border-color:${isConfigured ? '#a7f3d0' : '#fde68a'};">
-              ${isConfigured ? 'Configured' : 'Not Setup'}
-            </span>
-          </div>
-          <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-bottom:10px;">
-            <input type="text" id="b360-tg-token" class="form-input" placeholder="Bot Token (from @BotFather)" value="${botToken}" style="height:34px; font-size:12px; padding:4px 10px; border-radius:9px;">
-            <input type="text" id="b360-tg-chatid" class="form-input" placeholder="Chat ID (from @userinfobot)" value="${chatId}" style="height:34px; font-size:12px; padding:4px 10px; border-radius:9px;">
-          </div>
-          <div class="b360-actions-footer">
-            <button type="button" class="btn-b360 backup" onclick="window.businessIntel.saveAndTestTelegram()">
-              <i class="fa-solid fa-paper-plane"></i> Save & Send Test Alert
-            </button>
-            <button type="button" class="btn-b360 whatsapp" onclick="window.businessIntel.sendTelegramSummary('${snap.period}')">
-              <i class="fa-brands fa-telegram"></i> Send ${snap.label} Report to Telegram
             </button>
           </div>
         </div>
@@ -572,29 +548,6 @@
           </div>
         </div>
       `;
-    },
-
-    async sendTelegramMessage(text, tokenOverride = null, chatIdOverride = null) {
-      const settings = (window.db && window.db.get("settings")) || {};
-      const token = (tokenOverride !== null ? tokenOverride : settings.telegramBotToken || "").trim();
-      const chatId = (chatIdOverride !== null ? chatIdOverride : settings.telegramChatId || "").trim();
-      if (!token || !chatId) return false;
-
-      try {
-        const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            chat_id: chatId,
-            text,
-            parse_mode: "HTML",
-            disable_web_page_preview: true
-          })
-        });
-        return res.ok;
-      } catch (e) {
-        return false;
-      }
     },
 
     async sendNtfyNotification(title, message, topicOverride = null) {
@@ -638,7 +591,7 @@
       }
     },
 
-    sendTelegramOrderAlert(order) {
+    sendOrderPushAlert(order) {
       if (!order) return;
       const itemsPlain = (order.items || [])
         .map(it => `• ${Number(it.quantity) || 1}x ${it.name} (₹${Math.round((Number(it.price) || 0) * (Number(it.quantity) || 1))})`)
@@ -647,67 +600,6 @@
       const ntfyTitle = `New Order #${order.orderNumber || order.id} - Rs.${Math.round(Number(order.total) || 0)}`;
       const ntfyBody = `${order.type || "Dine-in"}${tablePlain} | ${order.paymentMethod || "Cash"} | ${order.customerName || "Walk-in"}\n${itemsPlain}`;
       this.sendNtfyNotification(ntfyTitle, ntfyBody);
-
-      const itemsHtml = (order.items || [])
-        .map(it => `• ${Number(it.quantity) || 1}x ${this.escapeHtml(it.name)} (₹${Math.round((Number(it.price) || 0) * (Number(it.quantity) || 1))})`)
-        .join("\n");
-      const tableStr = order.tableNumber ? ` (${this.escapeHtml(order.tableNumber)})` : "";
-      const text = [
-        `🍔 <b>NEW ORDER #${this.escapeHtml(order.orderNumber || order.id)} — ₹${Math.round(Number(order.total) || 0)}</b>`,
-        `━━━━━━━━━━━━━━━━━━`,
-        `📌 <b>Type:</b> ${this.escapeHtml(order.type || "Dine-in")}${tableStr}`,
-        `💳 <b>Payment:</b> ${this.escapeHtml(order.paymentMethod || "Cash")}`,
-        `👤 <b>Customer:</b> ${this.escapeHtml(order.customerName || "Walk-in")}${order.customerPhone ? " (" + this.escapeHtml(order.customerPhone) + ")" : ""}`,
-        itemsHtml ? `━━━━━━━━━━━━━━━━━━\n${itemsHtml}` : ""
-      ].filter(Boolean).join("\n");
-
-      this.sendTelegramMessage(text);
-    },
-
-    async saveAndTestTelegram() {
-      const tokenEl = document.getElementById("b360-tg-token");
-      const chatEl = document.getElementById("b360-tg-chatid");
-      const token = tokenEl ? tokenEl.value.trim() : "";
-      const chatId = chatEl ? chatEl.value.trim() : "";
-      if (!token || !chatId) {
-        if (window.showToast) window.showToast("Please enter both Bot Token and Chat ID.", "error");
-        return;
-      }
-      const settings = (window.db && window.db.get("settings")) || {};
-      settings.telegramBotToken = token;
-      settings.telegramChatId = chatId;
-      if (window.db) window.db.set("settings", settings);
-
-      const ok = await this.sendTelegramMessage(
-        `✅ <b>Crust & Chilly POS Connected!</b>\nLive Order Alerts are now active on your phone.`,
-        token,
-        chatId
-      );
-      if (window.showToast) {
-        window.showToast(ok ? "Telegram connected! Test alert sent to your phone." : "Saved! Could not reach Telegram (check Token/Chat ID).", ok ? "success" : "error");
-      }
-    },
-
-    async sendTelegramSummary(period = "today") {
-      const snap = this.computeSnapshot(period);
-      const topList = snap.topItems.slice(0, 3).map((i, idx) => `${idx + 1}. ${this.escapeHtml(i.name)} (${i.qty}x - ₹${Math.round(i.revenue)})`).join("\n");
-      const msg = [
-        `📊 <b>CRUST &amp; CHILLY — ${this.escapeHtml(snap.label.toUpperCase())} REPORT</b>`,
-        `━━━━━━━━━━━━━━━━━━`,
-        `💰 <b>Gross Sales:</b> ₹${snap.grossSales.toLocaleString()} (${snap.billsCount} Bills)`,
-        `🧾 <b>Avg Ticket:</b> ₹${snap.avgTicket}`,
-        `📦 <b>Food Cost:</b> ₹${snap.totalCogs.toLocaleString()}`,
-        `💸 <b>Expenses:</b> ₹${snap.totalExpenses.toLocaleString()}`,
-        `📈 <b>Net Profit:</b> ₹${snap.netProfit.toLocaleString()} (${snap.netMarginPct}%)`,
-        `━━━━━━━━━━━━━━━━━━`,
-        `💳 UPI: ₹${Math.round(snap.payments.UPI)} | Cash: ₹${Math.round(snap.payments.Cash)} | Card: ₹${Math.round(snap.payments.Card)}`,
-        topList ? `━━━━━━━━━━━━━━━━━━\n🏆 <b>Top Sellers:</b>\n${topList}` : ""
-      ].filter(Boolean).join("\n");
-
-      const ok = await this.sendTelegramMessage(msg);
-      if (window.showToast) {
-        window.showToast(ok ? "Report sent to your Telegram!" : "Please configure & save Telegram Bot Token + Chat ID first.", ok ? "success" : "error");
-      }
     },
 
     messageCustomerWhatsApp(phone, name) {
