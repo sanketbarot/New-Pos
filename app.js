@@ -151,7 +151,7 @@ window.customModal = {
 try {
   localStorage.removeItem("cc_pos_theme");
   document.body.removeAttribute("data-theme");
-} catch (e) { }
+} catch (e) {}
 
 // Initialize views object namespace safely
 window.views = window.views || {};
@@ -167,7 +167,7 @@ const app = {
     try {
       localStorage.removeItem("cc_pos_theme");
       document.body.removeAttribute("data-theme");
-    } catch (e) { }
+    } catch (e) {}
 
     // Bind Session authentication
     const loginForm = document.getElementById("login-form");
@@ -246,7 +246,7 @@ const app = {
         _pendingKeys.clear();
         this.updateSidebarSummary();
         if (window.businessIntel && typeof window.businessIntel.refreshAll === "function") {
-          try { window.businessIntel.refreshAll(); } catch (e) { }
+          try { window.businessIntel.refreshAll(); } catch (e) {}
         }
         const relevant = keys.some(k => ["orders", "products", "categories", "expenses", "purchases", "ingredients", "settings"].includes(k));
         if (!relevant) return;
@@ -263,7 +263,7 @@ const app = {
       if (detail.source === "cloud") {
         this.onCloudUpdate(detail.key, detail.val);
         if (window.businessIntel && typeof window.businessIntel.refreshAll === "function") {
-          try { window.businessIntel.refreshAll(); } catch (err) { }
+          try { window.businessIntel.refreshAll(); } catch (err) {}
         }
       } else {
         scheduleReactiveRefresh(detail.key, "local");
@@ -405,7 +405,7 @@ const app = {
             // Check for new updates whenever user returns to the mobile app
             document.addEventListener("visibilitychange", () => {
               if (document.visibilityState === "visible") {
-                reg.update().catch(() => { });
+                reg.update().catch(() => {});
               }
             });
           })
@@ -595,7 +595,7 @@ const app = {
     window.showToast(isTest ? `Test Alert મોકલ્યો! (Order #${ordNo} — ₹${total})` : `New Order #${ordNo} — ₹${total}`, "success");
 
     if (navigator.vibrate) {
-      try { navigator.vibrate([180, 80, 180]); } catch (e) { }
+      try { navigator.vibrate([180, 80, 180]); } catch (e) {}
     }
 
     if ("Notification" in window && Notification.permission === "granted") {
@@ -615,9 +615,9 @@ const app = {
             }
             new Notification(title, options);
           })
-          .catch(() => { try { new Notification(title, options); } catch (e) { } });
+          .catch(() => { try { new Notification(title, options); } catch (e) {} });
       } else {
-        try { new Notification(title, options); } catch (e) { }
+        try { new Notification(title, options); } catch (e) {}
       }
     }
   },
@@ -636,7 +636,7 @@ const app = {
 
     if (newOrders.length > 0) {
       if (window.soundAlerts && typeof window.soundAlerts.playNewOrderSound === "function") {
-        try { window.soundAlerts.playNewOrderSound(); } catch (e) { }
+        try { window.soundAlerts.playNewOrderSound(); } catch (e) {}
       }
       this.notifyNewOrder(newOrders[0], false);
     }
@@ -758,7 +758,7 @@ const app = {
         manager: ["dashboard", "reports", "counter", "pos", "orders", "menu"],
         staff: ["pos", "orders"]
       };
-
+      
       const allAppViews = ["dashboard", "reports", "counter", "pos", "orders", "menu"];
       let permsChanged = false;
       if (!permissions.admin) { permissions.admin = [...allAppViews]; permsChanged = true; }
@@ -824,7 +824,7 @@ const app = {
       manager: allAppViews,
       staff: ["pos", "orders"]
     };
-
+    
     // Admin role has unconditional 100% full access to all sections
     const allowedViews = (role === "admin") ? allAppViews : (permissions[role] || ["pos", "orders"]);
 
