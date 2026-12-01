@@ -17,6 +17,9 @@ window.views.dashboard = {
   activeTab: "overview", // 'overview' | 'operations' | 'financials' | 'menu_stock'
   activeChartMode: "trend", // 'trend' | 'hourlyRush' | 'hourlyOrders' | 'monthly'
   bestSellerSort: "qty", // 'qty' | 'rev'
+  breakevenViewMode: "overview", // 'overview' | 'waterfall' | 'simulator'
+  beSimExtraBills: 5,
+  beSimTargetProfit: 2000,
   recentBillsSearchQuery: "",
 
   // Auto-Refresh Timers
@@ -809,68 +812,124 @@ window.views.dashboard = {
         <div id="dash-smart-insights-strip" class="dash-smart-insights-strip"></div>
 
         <!-- 2C. Fixed Monthly Overhead & Real Daily Breakeven Command Card -->
-        <div id="dash-breakeven-card" class="glass-card" style="padding: 14px 20px; border-radius: 16px; background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%); border: 1px solid #e2e8f0; box-shadow: 0 4px 16px -2px rgba(22, 27, 46, 0.04); display: flex; flex-direction: column; gap: 11px;">
-          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-              <div style="width: 34px; height: 34px; border-radius: 10px; background: #eff6ff; color: #2563eb; display: flex; align-items: center; justify-content: center; font-size: 15px; border: 1px solid #bfdbfe;">
+        <div id="dash-breakeven-card" class="glass-card dash-be-card">
+          <div class="dash-be-header">
+            <div style="display: flex; align-items: center; gap: 11px; flex-wrap: wrap;">
+              <div style="width: 38px; height: 38px; border-radius: 12px; background: linear-gradient(135deg, #eff6ff, #dbeafe); color: #2563eb; display: flex; align-items: center; justify-content: center; font-size: 16px; border: 1px solid #bfdbfe; flex-shrink: 0;">
                 <i class="fa-solid fa-scale-balanced"></i>
               </div>
               <div>
-                <div style="font-size: 13px; font-weight: 850; color: var(--text-dark); display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <div class="dash-be-title-row">
                   <span>Daily Breakeven & Fixed Overhead</span>
-                  <span id="dash-be-status-badge" style="font-size: 11px; font-weight: 800; padding: 2px 9px; border-radius: 99px; background: #f1f5f9; color: #475569;">Calculating...</span>
-                  <span id="dash-profit-streak-badge" style="font-size: 11px; font-weight: 800; padding: 2px 9px; border-radius: 99px; background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa;">🔥 0-Day Streak</span>
-                  <span id="dash-best-hour-badge" style="font-size: 11px; font-weight: 800; padding: 2px 9px; border-radius: 99px; background: #f5f3ff; color: #6d28d9; border: 1px solid #ddd6fe;">⏰ Best Hour: --</span>
+                  <span id="dash-be-status-badge" style="font-size: 11px; font-weight: 800; padding: 3px 10px; border-radius: 99px; background: #f1f5f9; color: #475569;">Calculating...</span>
+                  <span id="dash-profit-streak-badge" style="font-size: 11px; font-weight: 800; padding: 3px 10px; border-radius: 99px; background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa;">🔥 0-Day Streak</span>
+                  <span id="dash-best-hour-badge" style="font-size: 11px; font-weight: 800; padding: 3px 10px; border-radius: 99px; background: #f5f3ff; color: #6d28d9; border: 1px solid #ddd6fe;">⏰ Best Hour: --</span>
                 </div>
-                <div id="dash-be-subtext" style="font-size: 11px; color: var(--text-muted); font-weight: 600; margin-top: 1px;">
+                <div id="dash-be-subtext" style="font-size: 11.5px; color: var(--text-muted); font-weight: 600; margin-top: 2px;">
                   Includes rent, staff salaries, utilities & logged expenses
                 </div>
               </div>
             </div>
-            <button type="button" onclick="views.reports && views.reports.openFixedOverheadModal()" class="btn btn-secondary" style="height: 32px; padding: 0 12px; font-size: 11.5px; font-weight: 800; border-radius: 9px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid #bae6fd; background: #f0f9ff; color: #0369a1;">
-              <i class="fa-solid fa-sliders"></i> Set Monthly Fixed Costs
-            </button>
+
+            <div class="dash-be-controls">
+              <div class="dash-be-mode-tabs" role="tablist" aria-label="Breakeven Views">
+                <button type="button" class="dash-be-mode-btn ${this.breakevenViewMode === 'overview' ? 'active' : ''}" data-be-mode="overview" onclick="views.dashboard.setBreakevenViewMode('overview')">
+                  <i class="fa-solid fa-gauge-high"></i> Simple Summary
+                </button>
+                <button type="button" class="dash-be-mode-btn ${this.breakevenViewMode === 'waterfall' ? 'active' : ''}" data-be-mode="waterfall" onclick="views.dashboard.setBreakevenViewMode('waterfall')">
+                  <i class="fa-solid fa-diagram-project"></i> Step-by-Step Math
+                </button>
+                <button type="button" class="dash-be-mode-btn ${this.breakevenViewMode === 'simulator' ? 'active' : ''}" data-be-mode="simulator" onclick="views.dashboard.setBreakevenViewMode('simulator')">
+                  <i class="fa-solid fa-sliders"></i> Profit Calculator
+                </button>
+              </div>
+              <button type="button" onclick="views.reports && views.reports.openFixedOverheadModal()" class="btn btn-secondary" style="height: 32px; padding: 0 12px; font-size: 11.5px; font-weight: 800; border-radius: 9px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid #bae6fd; background: #f0f9ff; color: #0369a1;">
+                <i class="fa-solid fa-gear"></i> Fixed Costs
+              </button>
+            </div>
           </div>
 
-          <!-- Animated SVG Breakeven Speedometer Gauge + 4 Executive Mini-Metrics -->
-          <div style="display: grid; grid-template-columns: minmax(170px, 210px) 1fr; gap: 14px; align-items: center;">
-            <div style="background: #fff; border: 1px solid #eef2f6; border-radius: 13px; padding: 8px 10px 6px 10px; display: flex; flex-direction: column; align-items: center; justify-content: center;">
-              <svg viewBox="0 0 140 80" style="width: 138px; height: 78px; overflow: visible;">
-                <defs>
-                  <linearGradient id="dashBeGaugeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" stop-color="#ef4444" />
-                    <stop offset="55%" stop-color="#f59e0b" />
-                    <stop offset="100%" stop-color="#10b981" />
-                  </linearGradient>
-                </defs>
-                <path d="M 15 70 A 55 55 0 0 1 125 70" fill="none" stroke="#e2e8f0" stroke-width="11" stroke-linecap="round" />
-                <path id="dash-be-gauge-arc" d="M 15 70 A 55 55 0 0 1 125 70" fill="none" stroke="url(#dashBeGaugeGrad)" stroke-width="11" stroke-linecap="round" stroke-dasharray="172.8" stroke-dashoffset="172.8" style="transition: stroke-dashoffset 0.65s cubic-bezier(0.22, 1, 0.36, 1);" />
-                <text id="dash-be-progress-pct" x="70" y="58" text-anchor="middle" font-size="19" font-weight="900" fill="#0f172a">0%</text>
-                <text x="70" y="72" text-anchor="middle" font-size="8.5" font-weight="700" fill="#64748b">BREAKEVEN</text>
-              </svg>
-            </div>
+          <div id="dash-be-plain-summary" class="dash-be-story-banner">
+            Calculating daily profit and overhead progress...
+          </div>
 
-            <!-- 4 Executive Mini-Metrics -->
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px;">
-              <div style="background: #fff; border: 1px solid #eef2f6; border-radius: 11px; padding: 9px 12px;">
-                <div style="font-size: 10.5px; font-weight: 700; color: #64748b; text-transform: uppercase;">Fixed Burn / Day</div>
-                <div id="dash-be-fixed-day" style="font-size: 14px; font-weight: 900; color: #0f172a; margin-top: 2px;">₹0/day</div>
-                <div id="dash-be-carry-note" style="font-size: 10px; font-weight: 700; color: #64748b; margin-top: 2px;"></div>
+          <!-- Mode 1: Overview Gauge + 4 Executive Metrics -->
+          <div class="dash-be-pane" data-be-pane="overview" ${this.breakevenViewMode !== 'overview' ? 'hidden' : ''}>
+            <div class="dash-be-grid">
+              <div class="dash-be-gauge-card">
+                <svg viewBox="0 0 140 80" style="width: 146px; height: 82px; overflow: visible;">
+                  <defs>
+                    <linearGradient id="dashBeGaugeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop offset="0%" stop-color="#ef4444" />
+                      <stop offset="55%" stop-color="#f59e0b" />
+                      <stop offset="100%" stop-color="#10b981" />
+                    </linearGradient>
+                  </defs>
+                  <path d="M 15 70 A 55 55 0 0 1 125 70" fill="none" stroke="#e2e8f0" stroke-width="11" stroke-linecap="round" />
+                  <path id="dash-be-gauge-arc" d="M 15 70 A 55 55 0 0 1 125 70" fill="none" stroke="url(#dashBeGaugeGrad)" stroke-width="11" stroke-linecap="round" stroke-dasharray="172.8" stroke-dashoffset="172.8" style="transition: stroke-dashoffset 0.65s cubic-bezier(0.22, 1, 0.36, 1);" />
+                  <text id="dash-be-progress-pct" x="70" y="56" text-anchor="middle" font-size="20" font-weight="900" fill="#0f172a">0%</text>
+                  <text x="70" y="71" text-anchor="middle" font-size="8.5" font-weight="800" fill="#64748b">COSTS PAID</text>
+                </svg>
+                <span id="dash-be-gauge-chip" class="dash-be-gauge-chip">Pacing</span>
               </div>
-              <div style="background: #fff; border: 1px solid #eef2f6; border-radius: 11px; padding: 9px 12px;">
-                <div style="font-size: 10.5px; font-weight: 700; color: #64748b; text-transform: uppercase;">Breakeven Sales Target</div>
-                <div id="dash-be-target-sales" style="font-size: 14px; font-weight: 900; color: #0284c7; margin-top: 2px;">₹0 (0 bills)</div>
-              </div>
-              <div style="background: #fff; border: 1px solid #eef2f6; border-radius: 11px; padding: 9px 12px;">
-                <div style="font-size: 10.5px; font-weight: 700; color: #64748b; text-transform: uppercase;">True Net Profit</div>
-                <div id="dash-be-true-profit" style="font-size: 14px; font-weight: 900; color: #10b981; margin-top: 2px;">₹0</div>
-              </div>
-              <div style="background: #fff; border: 1px solid #eef2f6; border-radius: 11px; padding: 9px 12px;">
-                <div style="font-size: 10.5px; font-weight: 700; color: #64748b; text-transform: uppercase;">Monthly Profit Balance</div>
-                <div id="dash-be-monthly-proj" style="font-size: 14px; font-weight: 900; color: #7c3aed; margin-top: 2px;">₹0</div>
-                <div id="dash-be-monthly-note" style="font-size: 10px; font-weight: 700; color: #64748b; margin-top: 2px;"></div>
+
+              <div class="dash-be-stats-grid">
+                <div class="dash-be-stat">
+                  <div class="dash-be-stat-head">
+                    <span>Today's Rent & Staff</span>
+                    <i class="fa-solid fa-fire-flame-curved" style="color:#f59e0b;"></i>
+                  </div>
+                  <div id="dash-be-fixed-day" class="dash-be-stat-val">₹0 Left</div>
+                  <div class="dash-be-mini-track">
+                    <div id="dash-be-fixed-bar" class="dash-be-mini-fill" style="width:0%; background:#f59e0b;"></div>
+                  </div>
+                  <div id="dash-be-carry-note" class="dash-be-stat-sub"></div>
+                </div>
+
+                <div class="dash-be-stat">
+                  <div class="dash-be-stat-head">
+                    <span>Zero-Loss Sales Goal</span>
+                    <i class="fa-solid fa-bullseye" style="color:#0284c7;"></i>
+                  </div>
+                  <div id="dash-be-target-sales" class="dash-be-stat-val" style="color: #0284c7;">₹0 (0 bills)</div>
+                  <div class="dash-be-mini-track">
+                    <div id="dash-be-sales-bar" class="dash-be-mini-fill" style="width:0%; background:#0284c7;"></div>
+                  </div>
+                  <div id="dash-be-sales-delta" class="dash-be-stat-sub"></div>
+                </div>
+
+                <div class="dash-be-stat" style="cursor:pointer;" onclick="views.dashboard.openNetProfitBreakdownModal()" title="Click to see complete Sales to Pocket Profit calculation">
+                  <div class="dash-be-stat-head">
+                    <span>Net Profit in Pocket</span>
+                    <i class="fa-solid fa-coins" style="color:#10b981;"></i>
+                  </div>
+                  <div id="dash-be-true-profit" class="dash-be-stat-val" style="color: #10b981;">₹0</div>
+                  <div id="dash-be-net-margin-sub" class="dash-be-stat-sub">Tap for full math →</div>
+                </div>
+
+                <div class="dash-be-stat">
+                  <div class="dash-be-stat-head">
+                    <span>This Month's Fixed Goal</span>
+                    <i class="fa-solid fa-calendar-check" style="color:#7c3aed;"></i>
+                  </div>
+                  <div id="dash-be-monthly-proj" class="dash-be-stat-val" style="color: #7c3aed;">₹0</div>
+                  <div class="dash-be-mini-track">
+                    <div id="dash-be-monthly-bar" class="dash-be-mini-fill" style="width:0%; background:linear-gradient(90deg, #8b5cf6, #10b981);"></div>
+                  </div>
+                  <div id="dash-be-monthly-note" class="dash-be-stat-sub"></div>
+                </div>
               </div>
             </div>
+          </div>
+
+          <!-- Mode 2: Dynamic Carry-Forward Waterfall & Monthly Pool Split -->
+          <div class="dash-be-pane" data-be-pane="waterfall" ${this.breakevenViewMode !== 'waterfall' ? 'hidden' : ''}>
+            <div id="dash-be-waterfall-body"></div>
+          </div>
+
+          <!-- Mode 3: Interactive What-If Extra Bills Simulator -->
+          <div class="dash-be-pane" data-be-pane="simulator" ${this.breakevenViewMode !== 'simulator' ? 'hidden' : ''}>
+            <div id="dash-be-simulator-body" class="dash-be-sim-panel"></div>
           </div>
         </div>
 
@@ -1338,6 +1397,195 @@ window.views.dashboard = {
     });
   },
 
+  setBreakevenViewMode(mode) {
+    this.breakevenViewMode = mode || "overview";
+    document.querySelectorAll(".dash-be-mode-btn").forEach(btn => {
+      btn.classList.toggle("active", btn.getAttribute("data-be-mode") === this.breakevenViewMode);
+    });
+    document.querySelectorAll(".dash-be-pane[data-be-pane]").forEach(pane => {
+      if (pane.getAttribute("data-be-pane") === this.breakevenViewMode) {
+        pane.removeAttribute("hidden");
+      } else {
+        pane.setAttribute("hidden", "");
+      }
+    });
+    this.renderBreakevenWaterfallAndSimulator();
+  },
+
+  renderBreakevenWaterfallAndSimulator() {
+    const b = this.lastProfitBreakdown;
+    const m = this.lastBeMetrics;
+    if (!b || !m) return;
+    const c = b.currencySymbol || "₹";
+    const fmt = (n) => `${n < 0 ? "-" : ""}${c}${Math.abs(Math.round(n)).toLocaleString("en-IN")}`;
+
+    // 1. Render Carry-Forward Waterfall & Monthly Pool Split
+    const wfEl = document.getElementById("dash-be-waterfall-body");
+    if (wfEl) {
+      const bk = m.breakdown || { rent: 0, salaries: 0, utilities: 0, other: 0 };
+      const poolTotal = Math.max(1, m.monthlyFixedTotal || 0);
+      const segments = [
+        { label: "Rent", val: Number(bk.rent) || 0, color: "#2563eb" },
+        { label: "Staff Salaries", val: Number(bk.salaries) || 0, color: "#7c3aed" },
+        { label: "Electricity & Gas", val: Number(bk.utilities) || 0, color: "#f59e0b" },
+        { label: "Other Fixed", val: Number(bk.other) || 0, color: "#64748b" }
+      ];
+      const carrySub = !b.enableCarryForward
+        ? "Only used in Today view"
+        : (b.carryForwardBalance >= 0 ? "Saved from earlier days" : "Unpaid due from earlier days");
+
+      wfEl.innerHTML = `
+        <div style="display:flex; flex-direction:column; gap:12px;">
+          <div class="dash-be-waterfall-row">
+            <div class="dash-be-wf-step">
+              <span class="dash-be-wf-lbl">Step 1 · Fixed Share (${b.dashDays}d)</span>
+              <strong class="dash-be-wf-val">${fmt(b.fixedOverhead)}</strong>
+              <small style="font-size:10.5px; color:#64748b;">${fmt(m.dailyFixedCost)} per day</small>
+            </div>
+            <span class="dash-be-op">${b.enableCarryForward && b.carryForwardBalance >= 0 ? "−" : "+"}</span>
+            <div class="dash-be-wf-step">
+              <span class="dash-be-wf-lbl">Step 2 · Earlier Days</span>
+              <strong class="dash-be-wf-val" style="color:${b.carryForwardBalance >= 0 ? "#059669" : "#dc2626"};">${b.enableCarryForward ? fmt(Math.abs(b.carryForwardBalance)) : "—"}</strong>
+              <small style="font-size:10.5px; color:#64748b;">${carrySub}</small>
+            </div>
+            <span class="dash-be-op">+</span>
+            <div class="dash-be-wf-step">
+              <span class="dash-be-wf-lbl">Step 3 · Cash Expenses</span>
+              <strong class="dash-be-wf-val" style="color:#dc2626;">${fmt(b.loggedExpenses)}</strong>
+              <small style="font-size:10.5px; color:#64748b;">Extra shop bills</small>
+            </div>
+            <span class="dash-be-op">vs</span>
+            <div class="dash-be-wf-step">
+              <span class="dash-be-wf-lbl">Step 4 · Dish Profit Earned</span>
+              <strong class="dash-be-wf-val" style="color:#059669;">${fmt(b.grossDishProfit)}</strong>
+              <small style="font-size:10.5px; color:#64748b;">Sales minus food cost (${Math.round(b.grossMarginRate * 100)}%)</small>
+            </div>
+            <span class="dash-be-op">=</span>
+            <div class="dash-be-wf-step result ${b.rawNetProfit < 0 ? "negative" : ""}">
+              <span class="dash-be-wf-lbl">${b.rawNetProfit >= 0 ? "Final · Pocket Profit" : "Final · Left to Cover"}</span>
+              <strong class="dash-be-wf-val" style="color:${b.rawNetProfit >= 0 ? "#059669" : "#dc2626"};">${b.rawNetProfit >= 0 ? `+${fmt(b.rawNetProfit)}` : fmt(b.remainingToPositive)}</strong>
+              <small style="font-size:10.5px; color:#475569;">${b.rawNetProfit >= 0 ? "All costs paid today!" : "Needed to hit ₹0 loss"}</small>
+            </div>
+          </div>
+
+          <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:12px; padding:10px 14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:7px; flex-wrap:wrap; gap:6px;">
+              <span style="font-size:11.5px; font-weight:800; color:#0f172a;">Where Your Monthly ${fmt(m.monthlyFixedTotal)} Goes (Daily Cost = ${fmt(m.dailyFixedCost)})</span>
+              <button type="button" onclick="views.reports && views.reports.openFixedOverheadModal()" style="border:none; background:#eff6ff; color:#2563eb; font-size:10.5px; font-weight:800; padding:3px 9px; border-radius:7px; cursor:pointer;">Edit Monthly Split</button>
+            </div>
+            <div class="dash-be-pool-bar">
+              ${m.monthlyFixedTotal > 0 ? segments.filter(s => s.val > 0).map(s => `
+                <div title="${s.label}: ${fmt(s.val)}/mo" style="width:${((s.val / poolTotal) * 100).toFixed(1)}%; background:${s.color};"></div>
+              `).join("") : `<div style="width:100%; background:#e2e8f0;"></div>`}
+            </div>
+            <div class="dash-be-pool-legend">
+              ${segments.map(s => `
+                <span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${s.color};margin-right:4px;"></span>${s.label}: <strong>${fmt(s.val)}/mo</strong> (${fmt(s.val / 30)}/day)</span>
+              `).join("")}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // 2. Render Live Interactive Extra-Bills Simulator & Target Profit Goal Solver
+    const simEl = document.getElementById("dash-be-simulator-body");
+    if (simEl) {
+      const extraBills = Number(this.beSimExtraBills) || 0;
+      const targetProfit = Number(this.beSimTargetProfit) || 2000;
+      const aov = Math.max(50, b.aov || 250);
+      simEl.innerHTML = `
+        <div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:8px;">
+            <span style="font-size:12px; font-weight:800; color:#0f172a;">
+              <i class="fa-solid fa-bolt" style="color:#ea580c;"></i> If You Get More Bills (${window.escapeHtml(b.periodLabel)})
+            </span>
+            <span id="dash-be-sim-bill-tag" style="font-size:11.5px; font-weight:800; color:#ea580c; background:#fff7ed; border:1px solid #fed7aa; padding:2px 9px; border-radius:99px;">
+              +${extraBills} bills (@ ${fmt(aov)} avg)
+            </span>
+          </div>
+          <input type="range" id="dash-be-sim-bills" min="0" max="40" step="1" value="${extraBills}" oninput="views.dashboard.updateBreakevenSimulator(this.value)" style="width:100%; accent-color:#ea580c; cursor:pointer; margin:4px 0;">
+          <div class="dash-be-preset-row">
+            <button type="button" class="dash-be-preset-btn" onclick="views.dashboard.applySimPreset(0)">Now (0)</button>
+            <button type="button" class="dash-be-preset-btn" onclick="views.dashboard.applySimPreset(5)">+5 Bills</button>
+            <button type="button" class="dash-be-preset-btn" onclick="views.dashboard.applySimPreset(10)">+10 Bills</button>
+            <button type="button" class="dash-be-preset-btn" onclick="views.dashboard.applySimPreset(20)">+20 Bills</button>
+          </div>
+          <div class="dash-be-goal-solver">
+            <span>Goal: Want <strong>Net Profit</strong> of ₹</span>
+            <input type="number" id="dash-be-goal-profit-input" min="0" step="100" value="${targetProfit}" oninput="views.dashboard.updateGoalProfitSolver(this.value)" style="width:86px; height:30px; padding:0 8px; font-size:12px; font-weight:800; border-radius:8px;">
+            <span id="dash-be-goal-profit-answer" style="color:#059669;">Calculating...</span>
+          </div>
+        </div>
+        <div id="dash-be-sim-results" class="dash-be-sim-cards"></div>
+      `;
+      this.updateBreakevenSimulator(extraBills);
+      this.updateGoalProfitSolver(targetProfit);
+    }
+  },
+
+  applySimPreset(extraBills) {
+    const slider = document.getElementById("dash-be-sim-bills");
+    if (slider) slider.value = extraBills;
+    this.updateBreakevenSimulator(extraBills);
+  },
+
+  updateGoalProfitSolver(targetProfitVal) {
+    const targetProfit = Math.max(0, Number(targetProfitVal) || 0);
+    this.beSimTargetProfit = targetProfit;
+    const b = this.lastProfitBreakdown;
+    const ansEl = document.getElementById("dash-be-goal-profit-answer");
+    if (!b || !ansEl) return;
+    const aov = Math.max(50, b.aov || 250);
+    const profitPerBill = Math.max(10, aov * (b.grossMarginRate || 0.62));
+    const neededProfit = Math.max(0, targetProfit - b.rawNetProfit);
+    const billsNeeded = Math.ceil(neededProfit / profitPerBill);
+    const salesNeeded = Math.round(billsNeeded * aov);
+    const c = b.currencySymbol || "₹";
+    ansEl.innerHTML = neededProfit <= 0
+      ? `✅ <strong>Already reached!</strong>`
+      : `→ Need <strong>+${billsNeeded} more bills</strong> (~${c}${salesNeeded.toLocaleString("en-IN")} sales)`;
+  },
+
+  updateBreakevenSimulator(extraBillsVal) {
+    const extraBills = Math.max(0, Number(extraBillsVal) || 0);
+    this.beSimExtraBills = extraBills;
+    const b = this.lastProfitBreakdown;
+    if (!b) return;
+    const c = b.currencySymbol || "₹";
+    const fmt = (n) => `${n < 0 ? "-" : ""}${c}${Math.abs(Math.round(n)).toLocaleString("en-IN")}`;
+
+    const aov = Math.max(50, b.aov || 250);
+    const addedSales = Math.round(extraBills * aov);
+    const addedDishProfit = Math.round(addedSales * (b.grossMarginRate || 0.62));
+    const projectedNet = b.rawNetProfit + addedDishProfit;
+    const projectedMonthlyBal = b.monthlyProfitBalance + addedDishProfit;
+
+    const tagEl = document.getElementById("dash-be-sim-bill-tag");
+    if (tagEl) tagEl.textContent = `+${extraBills} bills (@ ${fmt(aov)} avg)`;
+
+    const resEl = document.getElementById("dash-be-sim-results");
+    if (resEl) {
+      resEl.innerHTML = `
+        <div class="dash-be-sim-box">
+          <div style="font-size:10px; font-weight:800; color:#64748b; text-transform:uppercase;">Extra Sales</div>
+          <div style="font-size:15px; font-weight:900; color:#0284c7; margin-top:2px;">+${fmt(addedSales)}</div>
+          <div style="font-size:10px; color:#64748b;">+${fmt(addedDishProfit)} pocket gain</div>
+        </div>
+        <div class="dash-be-sim-box">
+          <div style="font-size:10px; font-weight:800; color:#64748b; text-transform:uppercase;">Your Net Profit</div>
+          <div style="font-size:15px; font-weight:900; color:${projectedNet >= 0 ? "#059669" : "#dc2626"}; margin-top:2px;">${projectedNet > 0 ? "+" : ""}${fmt(projectedNet)}</div>
+          <div style="font-size:10px; color:#64748b;">${projectedNet >= 0 ? "Pure profit!" : `${fmt(Math.abs(projectedNet))} still left`}</div>
+        </div>
+        <div class="dash-be-sim-box">
+          <div style="font-size:10px; font-weight:800; color:#64748b; text-transform:uppercase;">Month End Impact</div>
+          <div style="font-size:15px; font-weight:900; color:${projectedMonthlyBal >= 0 ? "#059669" : "#7c3aed"}; margin-top:2px;">${projectedMonthlyBal > 0 ? "+" : ""}${fmt(projectedMonthlyBal)}</div>
+          <div style="font-size:10px; color:#64748b;">Out of ${fmt(b.monthlyFixedTotal)} fixed</div>
+        </div>
+      `;
+    }
+  },
+
   calculateAndRenderMetrics() {
     const orders = window.db.get("orders") || [];
     const products = window.db.get("products") || [];
@@ -1575,14 +1823,15 @@ window.views.dashboard = {
     const totalCombinedExpense = beMetrics ? beMetrics.totalCombinedExpenses : totalPeriodExpense;
     const totalCombinedRounded = Math.round(totalCombinedExpense);
     const grossDishProfit = Math.max(0, Math.round(grossSales - actualCOGS));
+    const carrySurplusCredit = beMetrics ? Math.round(beMetrics.carrySurplusCreditLeft || 0) : 0;
     // Exact integer rupee P&L so Earned + Left always equals Total Exp and matches True Net Profit
-    const rawNetProfit = grossDishProfit - totalCombinedRounded;
+    const rawNetProfit = (grossDishProfit + carrySurplusCredit) - totalCombinedRounded;
     const displayNetProfit = Math.max(0, rawNetProfit);
     const profitMargin = grossSales > 0 ? Math.round((displayNetProfit / grossSales) * 100) : 0;
-    const remainingToPositive = Math.max(0, totalCombinedRounded - grossDishProfit);
+    const remainingToPositive = Math.max(0, totalCombinedRounded - (grossDishProfit + carrySurplusCredit));
     const coveragePct = totalCombinedRounded > 0
-      ? Math.min(100, Math.round((grossDishProfit / totalCombinedRounded) * 100))
-      : (grossDishProfit > 0 ? 100 : 0);
+      ? Math.min(100, Math.round(((grossDishProfit + carrySurplusCredit) / totalCombinedRounded) * 100))
+      : ((grossDishProfit + carrySurplusCredit) > 0 ? 100 : 0);
 
     this.lastProfitBreakdown = {
       periodLabel,
@@ -1593,15 +1842,20 @@ window.views.dashboard = {
       loggedExpenses: Math.round(totalPeriodExpense),
       fixedOverhead: beMetrics ? (beMetrics.basePeriodFixedOverhead || Math.round(beMetrics.dailyFixedCost * dashDays)) : 0,
       carryForwardBalance: beMetrics ? Math.round(beMetrics.carryForwardBalance || 0) : 0,
+      carrySurplusCredit,
       totalCombinedRounded,
       rawNetProfit,
       remainingToPositive,
       coveragePct,
       monthlyProfitBalance: beMetrics ? Math.round(beMetrics.monthlyProfitBalance || 0) : rawNetProfit,
       monthlyFixedTotal: beMetrics ? Math.round(beMetrics.monthlyFixedTotal || 0) : 0,
+      mtdNetBeforeFixed: beMetrics ? Math.round(beMetrics.mtdNetBeforeFixed || 0) : grossDishProfit,
+      aov: Math.round(aovRaw) || 250,
+      grossMarginRate: beMetrics ? beMetrics.grossMarginRate : (grossSales > 0 ? Math.max(0.2, grossDishProfit / grossSales) : 0.65),
       enableCarryForward,
       dashDays
     };
+    this.lastBeMetrics = beMetrics;
 
     const profitValEl = document.getElementById("dash-profit-val");
     if (profitValEl) {
@@ -1662,16 +1916,27 @@ window.views.dashboard = {
       const trueProfEl = document.getElementById("dash-be-true-profit");
       const projEl = document.getElementById("dash-be-monthly-proj");
 
+      const plainSummaryEl = document.getElementById("dash-be-plain-summary");
+      if (plainSummaryEl) {
+        if (beMetrics.status === "NO_FIXED") {
+          plainSummaryEl.className = "dash-be-story-banner";
+          plainSummaryEl.innerHTML = `<span>💡 <strong>Quick Tip:</strong> Click <strong>Fixed Costs</strong> on the right to enter monthly Rent, Staff Salaries & Electricity — we will auto-calculate your daily break-even & pocket profit.</span>`;
+        } else if (rawNetProfit >= 0) {
+          plainSummaryEl.className = "dash-be-story-banner surplus";
+          plainSummaryEl.innerHTML = `<span>✅ <strong>All ${window.escapeHtml(periodLabel)} Costs Covered!</strong> Rent, staff & food expenses are 100% paid. You have <strong>+${currencySymbol}${rawNetProfit.toLocaleString("en-IN")} pure pocket profit</strong> — every new ₹100 bill adds ~₹${Math.round(beMetrics.grossMarginRate * 100)} straight to profit.</span>`;
+        } else {
+          plainSummaryEl.className = "dash-be-story-banner working";
+          plainSummaryEl.innerHTML = `<span>🎯 <strong>Progress:</strong> Earned <strong>${currencySymbol}${grossDishProfit.toLocaleString("en-IN")}</strong> dish profit so far toward <strong>${currencySymbol}${totalCombinedRounded.toLocaleString("en-IN")}</strong> total costs. Need <strong>${currencySymbol}${remainingToPositive.toLocaleString("en-IN")}</strong> more profit (~${beMetrics.ordersLeftToBreakeven} bills) to reach ₹0 loss.</span>`;
+        }
+      }
+
       if (badgeEl) {
         if (beMetrics.status === "NO_FIXED") {
           badgeEl.textContent = "Setup Monthly Rent & Staff to Track";
           badgeEl.style.background = "#fef3c7";
           badgeEl.style.color = "#b45309";
         } else if (beMetrics.status === "SURPLUS") {
-          const surplusDisplay = beMetrics.carrySurplusCreditLeft > 0
-            ? Math.round(beMetrics.surplusProfitAfterOverhead)
-            : Math.round(beMetrics.surplusAfterBreakeven);
-          badgeEl.textContent = `Breakeven Crossed! +${currencySymbol}${Math.max(0, surplusDisplay).toLocaleString("en-IN")} Surplus`;
+          badgeEl.textContent = `Breakeven Crossed! +${currencySymbol}${Math.max(0, rawNetProfit).toLocaleString("en-IN")} Net Profit`;
           badgeEl.style.background = "#dcfce7";
           badgeEl.style.color = "#15803d";
         } else {
@@ -1683,13 +1948,13 @@ window.views.dashboard = {
       if (subEl) {
         let carryTxt = "";
         if (beMetrics.carryForwardBalance > 0) {
-          carryTxt = ` • Prev Surplus: -${currencySymbol}${Math.round(beMetrics.carryForwardBalance).toLocaleString("en-IN")}`;
+          carryTxt = ` • Saved from Earlier Days: ${currencySymbol}${Math.round(beMetrics.carryForwardBalance).toLocaleString("en-IN")}`;
         } else if (beMetrics.carryForwardBalance < 0) {
-          carryTxt = ` • Prev Due Added: +${currencySymbol}${Math.abs(Math.round(beMetrics.carryForwardBalance)).toLocaleString("en-IN")}`;
+          carryTxt = ` • Earlier Unpaid Added: +${currencySymbol}${Math.abs(Math.round(beMetrics.carryForwardBalance)).toLocaleString("en-IN")}`;
         }
         subEl.textContent = beMetrics.monthlyFixedTotal > 0
-          ? `Monthly Fixed: ${currencySymbol}${beMetrics.monthlyFixedTotal.toLocaleString("en-IN")} • Burn: ${currencySymbol}${Math.round(beMetrics.hourlyBurnRate)}/hr${carryTxt} • Gross Margin: ${Math.round(beMetrics.grossMarginRate * 100)}%`
-          : "Click 'Set Monthly Fixed Costs' to include Rent, Salaries & Utilities in real-time profit";
+          ? `Monthly Fixed: ${currencySymbol}${beMetrics.monthlyFixedTotal.toLocaleString("en-IN")} • Daily Cost: ${currencySymbol}${Math.round(beMetrics.dailyFixedCost).toLocaleString("en-IN")}${carryTxt} • Dish Margin: ${Math.round(beMetrics.grossMarginRate * 100)}%`
+          : "Click 'Fixed Costs' to include Rent, Salaries & Utilities in real-time profit";
       }
       if (gaugeArcEl) {
         const clampedPct = Math.max(0, Math.min(100, Number(beMetrics.progressPct) || 0));
@@ -1697,15 +1962,36 @@ window.views.dashboard = {
         gaugeArcEl.style.strokeDashoffset = `${offset.toFixed(1)}`;
       }
       if (pctEl) pctEl.textContent = `${beMetrics.progressPct}%`;
+      const gaugeChipEl = document.getElementById("dash-be-gauge-chip");
+      if (gaugeChipEl) {
+        if (beMetrics.status === "SURPLUS") {
+          gaugeChipEl.textContent = `+${currencySymbol}${Math.max(0, rawNetProfit).toLocaleString("en-IN")} Pure Profit`;
+          gaugeChipEl.style.background = "#ecfdf5";
+          gaugeChipEl.style.color = "#059669";
+        } else if (beMetrics.status === "ON_TRACK") {
+          gaugeChipEl.textContent = `On Track · ${currencySymbol}${Math.round(beMetrics.remainingToBreakeven).toLocaleString("en-IN")} left`;
+          gaugeChipEl.style.background = "#eff6ff";
+          gaugeChipEl.style.color = "#1d4ed8";
+        } else {
+          gaugeChipEl.textContent = `Working · ${currencySymbol}${Math.round(beMetrics.remainingToBreakeven).toLocaleString("en-IN")} left`;
+          gaugeChipEl.style.background = "#fff7ed";
+          gaugeChipEl.style.color = "#c2410c";
+        }
+      }
+      const fixedBarEl = document.getElementById("dash-be-fixed-bar");
+      if (fixedBarEl) {
+        fixedBarEl.style.width = `${coveragePct}%`;
+        fixedBarEl.style.background = (beMetrics.remainingDailyFixed === 0 || coveragePct >= 100) ? "#10b981" : "#f59e0b";
+      }
       if (fixedDayEl) {
         if (enableCarryForward) {
           const remFixed = Math.max(0, Math.round(beMetrics.remainingDailyFixed || 0));
           fixedDayEl.textContent = remFixed === 0 && beMetrics.monthlyFixedTotal > 0
-            ? `${currencySymbol}0 left`
-            : `${currencySymbol}${remFixed.toLocaleString("en-IN")} left`;
+            ? `${currencySymbol}0 Left to Pay ✓`
+            : `${currencySymbol}${remFixed.toLocaleString("en-IN")} Left`;
           fixedDayEl.style.color = (remFixed === 0 && beMetrics.monthlyFixedTotal > 0) ? "#059669" : "#0f172a";
         } else {
-          fixedDayEl.textContent = `${currencySymbol}${Math.round(beMetrics.dailyFixedCost).toLocaleString("en-IN")}/day`;
+          fixedDayEl.textContent = `${currencySymbol}${Math.round(beMetrics.dailyFixedCost).toLocaleString("en-IN")} / day`;
           fixedDayEl.style.color = "#0f172a";
         }
       }
@@ -1714,50 +2000,93 @@ window.views.dashboard = {
         const baseDaily = beMetrics.baseDailyFixedRounded || Math.round(beMetrics.dailyFixedCost);
         const earnedToday = Math.round(beMetrics.todayNetBeforeFixed || 0);
         if (enableCarryForward && beMetrics.monthlyFixedTotal > 0) {
-          const parts = [`Base ${currencySymbol}${baseDaily.toLocaleString("en-IN")}`];
+          const parts = [`Daily ${currencySymbol}${baseDaily.toLocaleString("en-IN")}`];
           if (beMetrics.carryForwardBalance > 0) {
-            parts.push(`− ${currencySymbol}${Math.round(beMetrics.carryForwardBalance).toLocaleString("en-IN")} prev surp`);
+            parts.push(`− ${currencySymbol}${Math.round(beMetrics.carryForwardBalance).toLocaleString("en-IN")} saved earlier`);
           } else if (beMetrics.carryForwardBalance < 0) {
-            parts.push(`+ ${currencySymbol}${Math.abs(Math.round(beMetrics.carryForwardBalance)).toLocaleString("en-IN")} prev due`);
+            parts.push(`+ ${currencySymbol}${Math.abs(Math.round(beMetrics.carryForwardBalance)).toLocaleString("en-IN")} earlier due`);
           }
           if (earnedToday > 0) {
-            parts.push(`− ${currencySymbol}${earnedToday.toLocaleString("en-IN")} today`);
+            parts.push(`− ${currencySymbol}${earnedToday.toLocaleString("en-IN")} earned today`);
           } else if (earnedToday < 0) {
-            parts.push(`+ ${currencySymbol}${Math.abs(earnedToday).toLocaleString("en-IN")} today exp`);
+            parts.push(`+ ${currencySymbol}${Math.abs(earnedToday).toLocaleString("en-IN")} spent today`);
           }
           carryNoteEl.textContent = parts.join(" ");
           carryNoteEl.style.color = beMetrics.remainingDailyFixed === 0 ? "#059669" : (beMetrics.carryForwardBalance < 0 ? "#dc2626" : "#64748b");
         } else if (beMetrics.monthlyFixedTotal > 0) {
-          carryNoteEl.textContent = `Base ${currencySymbol}${baseDaily.toLocaleString("en-IN")}/day`;
+          carryNoteEl.textContent = `Fixed share: ${currencySymbol}${baseDaily.toLocaleString("en-IN")}/day`;
           carryNoteEl.style.color = "#64748b";
         } else {
           carryNoteEl.textContent = "";
         }
       }
       if (targetEl) targetEl.textContent = `${currencySymbol}${Math.round(beMetrics.periodBreakevenTarget).toLocaleString("en-IN")} (~${beMetrics.breakevenOrdersDaily * dashDays} bills)`;
+      const salesBarEl = document.getElementById("dash-be-sales-bar");
+      const salesDeltaEl = document.getElementById("dash-be-sales-delta");
+      if (salesBarEl) {
+        salesBarEl.style.width = `${Math.max(0, Math.min(100, beMetrics.progressPct || 0))}%`;
+        salesBarEl.style.background = beMetrics.status === "SURPLUS" ? "#10b981" : "#0284c7";
+      }
+      if (salesDeltaEl) {
+        if (beMetrics.periodBreakevenTarget > 0) {
+          const salesDelta = Math.round(grossSales - beMetrics.periodBreakevenTarget);
+          salesDeltaEl.textContent = salesDelta >= 0
+            ? `+${currencySymbol}${salesDelta.toLocaleString("en-IN")} extra sales above goal`
+            : `${currencySymbol}${Math.abs(salesDelta).toLocaleString("en-IN")} more sales needed`;
+          salesDeltaEl.style.color = salesDelta >= 0 ? "#059669" : "#64748b";
+        } else {
+          salesDeltaEl.textContent = "Goal covered by earlier savings";
+          salesDeltaEl.style.color = "#059669";
+        }
+      }
       if (trueProfEl) {
-        const sign = rawNetProfit < 0 ? "-" : "+";
-        trueProfEl.textContent = `${rawNetProfit === 0 ? "" : sign}${currencySymbol}${Math.abs(Math.round(rawNetProfit)).toLocaleString("en-IN")}`;
+        trueProfEl.textContent = rawNetProfit >= 0
+          ? `+${currencySymbol}${Math.round(rawNetProfit).toLocaleString("en-IN")} Profit`
+          : `-${currencySymbol}${Math.abs(Math.round(rawNetProfit)).toLocaleString("en-IN")} Short`;
         trueProfEl.style.color = rawNetProfit >= 0 ? "#10b981" : "#dc2626";
+      }
+      const netMarginSubEl = document.getElementById("dash-be-net-margin-sub");
+      if (netMarginSubEl) {
+        const netMarginPctReal = grossSales > 0 ? Math.round((rawNetProfit / grossSales) * 1000) / 10 : 0;
+        netMarginSubEl.textContent = rawNetProfit >= 0
+          ? `${netMarginPctReal}% Net Margin • Tap for math →`
+          : `Need ${currencySymbol}${remainingToPositive.toLocaleString("en-IN")} • Tap for math →`;
+        netMarginSubEl.style.color = rawNetProfit >= 0 ? "#059669" : "#64748b";
       }
       if (projEl) {
         const mBal = Math.round(beMetrics.monthlyProfitBalance || 0);
-        const mSign = mBal < 0 ? "-" : (mBal > 0 ? "+" : "");
-        projEl.textContent = `${mSign}${currencySymbol}${Math.abs(mBal).toLocaleString("en-IN")}`;
-        projEl.style.color = mBal >= 0 ? "#10b981" : "#dc2626";
+        projEl.textContent = mBal >= 0
+          ? `+${currencySymbol}${mBal.toLocaleString("en-IN")} Extra`
+          : `${currencySymbol}${Math.abs(mBal).toLocaleString("en-IN")} Left`;
+        projEl.style.color = mBal >= 0 ? "#10b981" : "#7c3aed";
+      }
+      const monthlyBarEl = document.getElementById("dash-be-monthly-bar");
+      let moPaidPct = 0;
+      if (monthlyBarEl && beMetrics.monthlyFixedTotal > 0) {
+        const earnedMo = Math.max(0, Math.round(beMetrics.mtdNetBeforeFixed || 0));
+        moPaidPct = Math.min(100, Math.round((earnedMo / beMetrics.monthlyFixedTotal) * 100));
+        monthlyBarEl.style.width = `${moPaidPct}%`;
       }
       const monthlyNoteEl = document.getElementById("dash-be-monthly-note");
       if (monthlyNoteEl) {
         if (beMetrics.monthlyFixedTotal > 0) {
           const earnedMo = Math.round(beMetrics.mtdNetBeforeFixed || 0);
+          const refDate = this.getReferenceNow();
+          const daysInMonth = new Date(refDate.getFullYear(), refDate.getMonth() + 1, 0).getDate();
+          const daysLeftMo = Math.max(1, daysInMonth - refDate.getDate());
+          const remMo = Math.max(0, beMetrics.monthlyFixedTotal - earnedMo);
+          const paceDay = Math.round(remMo / daysLeftMo);
           monthlyNoteEl.textContent = beMetrics.monthlyProfitBalance >= 0
-            ? `${currencySymbol}${beMetrics.monthlyFixedTotal.toLocaleString("en-IN")} mo covered!`
-            : `Earned ${currencySymbol}${earnedMo.toLocaleString("en-IN")} / ${currencySymbol}${beMetrics.monthlyFixedTotal.toLocaleString("en-IN")} mo`;
+            ? `100% Paid (${currencySymbol}${beMetrics.monthlyFixedTotal.toLocaleString("en-IN")}) ✓`
+            : `${moPaidPct}% Paid (${currencySymbol}${earnedMo.toLocaleString("en-IN")} / ${currencySymbol}${beMetrics.monthlyFixedTotal.toLocaleString("en-IN")}) · ~${currencySymbol}${paceDay.toLocaleString("en-IN")}/day needed`;
           monthlyNoteEl.style.color = beMetrics.monthlyProfitBalance >= 0 ? "#059669" : "#64748b";
         } else {
           monthlyNoteEl.textContent = "";
         }
       }
+
+      // Update Dynamic Waterfall & What-If Simulator panes
+      this.renderBreakevenWaterfallAndSimulator();
 
       // Daily Profit Streak & Best Hour Badge
       const streakBadgeEl = document.getElementById("dash-profit-streak-badge");
