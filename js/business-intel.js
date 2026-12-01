@@ -384,14 +384,22 @@
     },
 
     // Build Dynamic Insight Cards for Executive Dashboard
-    getSmartInsightCards() {
-      const snap = this.computeSnapshot("today");
-      const weekSnap = this.computeSnapshot("week");
-      const activeSnap = snap.billsCount > 0 ? snap : weekSnap;
-      const scopeTag = snap.billsCount > 0 ? "Today" : "7-Day";
+    getSmartInsightCards(preferredPeriod = "today") {
+      const normalized = (preferredPeriod === "week" || preferredPeriod === "month" || preferredPeriod === "all") ? preferredPeriod : "today";
+      const primarySnap = this.computeSnapshot(normalized);
+      const fallbackSnap = normalized === "today" ? this.computeSnapshot("week") : primarySnap;
+      const activeSnap = primarySnap.billsCount > 0 ? primarySnap : fallbackSnap;
+      const scopeTag = activeSnap.period === "today" ? "Today" : activeSnap.period === "week" ? "7-Day" : activeSnap.period === "month" ? "Month" : "All-Time";
 
       const topProfit = activeSnap.topProfitItems[0];
       const expenseRatio = activeSnap.grossSales > 0 ? Math.round((activeSnap.totalExpenses / activeSnap.grossSales) * 100) : 0;
+      const leftToCover = Math.max(0, activeSnap.totalExpenses - activeSnap.dishProfit);
+      const marginValue = activeSnap.netProfit >= 0
+        ? `${activeSnap.netMarginPct}% Net Margin`
+        : (activeSnap.dishProfit > 0 ? `Left ${this.formatINR(leftToCover)} to B/E` : `Burn ${this.formatINR(activeSnap.totalExpenses)}`);
+      const marginSub = activeSnap.netProfit >= 0
+        ? `${activeSnap.customers.length} VIPs (${activeSnap.repeatRatePct}% repeat) • Exp ${expenseRatio}%`
+        : `Earned ${this.formatINR(activeSnap.dishProfit)} • ${activeSnap.customers.length} VIPs (${activeSnap.repeatRatePct}% repeat)`;
 
       return [
         {
@@ -422,13 +430,13 @@
           sub: `UPI ${this.formatINR(activeSnap.payments.UPI)} • Cash ${this.formatINR(activeSnap.payments.Cash)}`
         },
         {
-          icon: "fa-users",
-          color: "#7c3aed",
-          bg: "#f5f3ff",
-          tab: "customers",
-          title: `Customers & Margin (${scopeTag})`,
-          value: `${activeSnap.netMarginPct}% Net Margin`,
-          sub: `${activeSnap.customers.length} VIPs (${activeSnap.repeatRatePct}% repeat) • Exp ${expenseRatio}%`
+          icon: activeSnap.netProfit >= 0 ? "fa-users" : "fa-hourglass-half",
+          color: activeSnap.netProfit >= 0 ? "#7c3aed" : "#c2410c",
+          bg: activeSnap.netProfit >= 0 ? "#f5f3ff" : "#fff7ed",
+          tab: activeSnap.netProfit >= 0 ? "customers" : "expenses",
+          title: activeSnap.netProfit >= 0 ? `Customers & Margin (${scopeTag})` : `Profit Pacing (${scopeTag})`,
+          value: marginValue,
+          sub: marginSub
         }
       ];
     },

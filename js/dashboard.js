@@ -36,7 +36,15 @@ window.views.dashboard = {
     10: 0
   },
 
-  getLocalDateStr(d = new Date()) {
+  getReferenceNow() {
+    if (window.testClock && typeof window.testClock.getNow === "function") {
+      const now = window.testClock.getNow();
+      if (now instanceof Date && !isNaN(now.getTime())) return now;
+    }
+    return new Date();
+  },
+
+  getLocalDateStr(d = this.getReferenceNow()) {
     const dateObj = d instanceof Date ? d : new Date(d);
     if (isNaN(dateObj.getTime())) return "";
     const offset = dateObj.getTimezoneOffset() * 60000;
@@ -195,7 +203,7 @@ window.views.dashboard = {
 
   renderKpiSparklines(orders, expenses, dailyFixedCost = 0) {
     const days = [];
-    const now = new Date();
+    const now = this.getReferenceNow();
     for (let i = 6; i >= 0; i--) {
       const d = new Date(now);
       d.setDate(now.getDate() - i);
@@ -232,6 +240,7 @@ window.views.dashboard = {
       const tips = [];
 
       // Tip A: Breakeven / Profit Pacing
+      const scopePhrase = this.selectedTimeframe === "today" ? "today" : "in this period";
       if (beMetrics && beMetrics.status === "SURPLUS") {
         tips.push({
           icon: "fa-circle-check",
@@ -248,7 +257,7 @@ window.views.dashboard = {
           bg: "#eff6ff",
           border: "#bfdbfe",
           title: `${beMetrics.ordersLeftToBreakeven} More Bills to Breakeven`,
-          desc: `Need ${currencySymbol}${Math.round(beMetrics.remainingToBreakeven).toLocaleString("en-IN")} more sales today. Suggest Combo/Cold Drinks at checkout.`
+          desc: `Need ${currencySymbol}${Math.round(beMetrics.remainingToBreakeven).toLocaleString("en-IN")} more sales ${scopePhrase}. Suggest Combo/Cold Drinks at checkout.`
         });
       }
 
@@ -343,6 +352,7 @@ window.views.dashboard = {
       });
 
       const fmtShort = (h) => `${h % 12 === 0 ? 12 : h % 12}${h < 12 ? "A" : "P"}`;
+      const fmtFullHr = (h) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? "AM" : "PM"}`;
       if (peakPillEl) {
         peakPillEl.textContent = peakH >= 0 && maxRev > 0
           ? `🔥 Peak: ${fmtShort(peakH)} (${currencySymbol}${Math.round(maxRev).toLocaleString("en-IN")})`
@@ -352,13 +362,14 @@ window.views.dashboard = {
       heatEl.innerHTML = opHours.map(h => {
         const d = bucket.get(h);
         const ratio = maxRev > 0 ? (d.rev / maxRev) : 0;
+        const aovHr = d.count > 0 ? Math.round(d.rev / d.count) : 0;
         let bg = "#f8fafc", border = "#e2e8f0", textCol = "#64748b";
         if (ratio >= 0.75) { bg = "#ff7a45"; border = "#ea580c"; textCol = "#ffffff"; }
         else if (ratio >= 0.45) { bg = "#3b82f6"; border = "#2563eb"; textCol = "#ffffff"; }
         else if (ratio > 0) { bg = "#dbeafe"; border = "#93c5fd"; textCol = "#1e40af"; }
 
         return `
-          <div title="${fmtShort(h)}: ${currencySymbol}${Math.round(d.rev).toLocaleString("en-IN")} (${d.count} bills)" style="background:${bg}; border:1px solid ${border}; color:${textCol}; border-radius:9px; padding:6px 4px; text-align:center; cursor:default; transition:transform 0.15s;">
+          <div onclick="window.showToast && window.showToast('${fmtFullHr(h)} Rush: ${d.count} bills • ${currencySymbol}${Math.round(d.rev).toLocaleString("en-IN")} (Avg ${currencySymbol}${aovHr})', 'info')" title="${fmtFullHr(h)}: ${currencySymbol}${Math.round(d.rev).toLocaleString("en-IN")} (${d.count} bills · Avg ${currencySymbol}${aovHr}) — Click for details" style="background:${bg}; border:1px solid ${border}; color:${textCol}; border-radius:9px; padding:6px 4px; text-align:center; cursor:pointer; transition:transform 0.15s;">
             <div style="font-size:10px; font-weight:800;">${fmtShort(h)}</div>
             <div style="font-size:10.5px; font-weight:900; margin-top:1px;">${d.rev > 0 ? `${currencySymbol}${Math.round(d.rev)}` : "–"}</div>
           </div>
@@ -433,7 +444,7 @@ window.views.dashboard = {
 
     const formatLocal = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
     let streakDays = 0;
-    const cursor = new Date();
+    const cursor = this.getReferenceNow();
     const todayProfitable = isDayProfitable(formatLocal(cursor));
     if (!todayProfitable) {
       cursor.setDate(cursor.getDate() - 1);
@@ -544,7 +555,7 @@ window.views.dashboard = {
   },
 
   getTimeframeDates() {
-    const today = new Date();
+    const today = this.getReferenceNow();
     const todayStr = this.getLocalDateStr(today);
 
     const yesterday = new Date(today);
@@ -718,7 +729,7 @@ window.views.dashboard = {
           </div>
 
           <!-- Card 2: Estimated Net Profit (Emerald Mint Ring) -->
-          <div class="rep-kpi-card dash-kpi-card" id="dash-card-profit">
+          <div class="rep-kpi-card dash-kpi-card" id="dash-card-profit" style="cursor: pointer;" onclick="views.dashboard.openNetProfitBreakdownModal()" title="Click for complete P&L & Overhead Carry-Forward breakdown">
             <div class="dash-kpi-icon-wrap rep-ring-green">
               <i class="fa-solid fa-arrow-trend-up"></i>
             </div>
@@ -729,7 +740,16 @@ window.views.dashboard = {
                 <span class="dash-sub-pill pill-cash" id="dash-gross-profit-pill"><i class="fa-solid fa-coins"></i> Earned: ₹0</span>
                 <span class="dash-sub-pill pill-neutral" id="dash-margin-pill"><i class="fa-solid fa-hourglass-half"></i> Left: ₹0</span>
               </div>
-              <div id="dash-expense-pill" onclick="views.dashboard.openQuickExpenseModal()" title="Click to add, view or clear Today's Expenses" style="width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 9px; padding: 6px 10px; margin-top: 6px; font-size: 11px; font-weight: 700; color: #475569; box-sizing: border-box; cursor: pointer;">
+              <div id="dash-profit-coverage-wrap" style="width: 100%; margin-top: 6px;">
+                <div style="display: flex; justify-content: space-between; font-size: 9.5px; font-weight: 800; color: #64748b; margin-bottom: 3px;">
+                  <span>Expense Coverage</span>
+                  <span id="dash-profit-coverage-pct" style="color: #059669;">0%</span>
+                </div>
+                <div style="height: 5px; width: 100%; background: #e2e8f0; border-radius: 99px; overflow: hidden;">
+                  <div id="dash-profit-coverage-bar" style="height: 100%; width: 0%; background: linear-gradient(90deg, #f59e0b, #10b981); border-radius: 99px; transition: width 0.35s ease;"></div>
+                </div>
+              </div>
+              <div id="dash-expense-pill" onclick="event.stopPropagation(); views.dashboard.openQuickExpenseModal()" title="Click to add, view or clear Today's Expenses" style="width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 9px; padding: 6px 10px; margin-top: 6px; font-size: 11px; font-weight: 700; color: #475569; box-sizing: border-box; cursor: pointer;">
                 <span>Fixed: <strong style="color: #0f172a;">₹0</strong></span>
                 <span>Total Exp: <strong style="color: #dc2626;">₹0</strong></span>
               </div>
@@ -1044,10 +1064,11 @@ window.views.dashboard = {
               <h3 style="font-size: 14px; font-weight: 850; color: var(--text-dark); margin: 0; display: flex; align-items: center; gap: 8px;">
                 <i class="fa-solid fa-crown" style="color: #f59e0b;"></i> Best Selling Menu Items
               </h3>
-              <div style="display: flex; align-items: center; gap: 6px;">
+              <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                 <button class="dash-chart-toggle-btn active dash-leader-sort-btn" data-sort="qty" onclick="views.dashboard.setBestSellerSort('qty')">By Qty</button>
                 <button class="dash-chart-toggle-btn dash-leader-sort-btn" data-sort="rev" onclick="views.dashboard.setBestSellerSort('rev')">By Revenue</button>
                 <button class="dash-chart-toggle-btn dash-leader-sort-btn" data-sort="profit" onclick="views.dashboard.setBestSellerSort('profit')">By Profit</button>
+                <button class="dash-chart-toggle-btn dash-leader-sort-btn" data-sort="lowmargin" onclick="views.dashboard.setBestSellerSort('lowmargin')">Low Margin</button>
               </div>
             </div>
             <div id="dash-best-sellers-list" style="display: flex; flex-direction: column; gap: 8px;">
@@ -1260,6 +1281,63 @@ window.views.dashboard = {
     }
   },
 
+  openNetProfitBreakdownModal() {
+    const b = this.lastProfitBreakdown;
+    if (!b) return;
+    const c = b.currencySymbol || "₹";
+    const fmt = (n) => `${n < 0 ? "-" : ""}${c}${Math.abs(Math.round(n)).toLocaleString("en-IN")}`;
+    const isSurplus = b.rawNetProfit >= 0;
+
+    const bodyHtml = `
+      <div style="display:flex; flex-direction:column; gap:12px;">
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:12px; padding:12px;">
+            <div style="font-size:11px; font-weight:700; color:#15803d; text-transform:uppercase;">Dish Profit Earned</div>
+            <div style="font-size:20px; font-weight:900; color:#059669; margin-top:2px;">${fmt(b.grossDishProfit)}</div>
+            <div style="font-size:11px; color:#475569; margin-top:2px;">Sales ${fmt(b.grossSales)} − COGS ${fmt(b.actualCOGS)}</div>
+          </div>
+          <div style="background:${isSurplus ? "#ecfdf5" : "#fff7ed"}; border:1px solid ${isSurplus ? "#a7f3d0" : "#fed7aa"}; border-radius:12px; padding:12px;">
+            <div style="font-size:11px; font-weight:700; color:${isSurplus ? "#059669" : "#c2410c"}; text-transform:uppercase;">${isSurplus ? "Pure Net Profit" : "Left to Breakeven"}</div>
+            <div style="font-size:20px; font-weight:900; color:${isSurplus ? "#059669" : "#ea580c"}; margin-top:2px;">${isSurplus ? fmt(b.rawNetProfit) : fmt(b.remainingToPositive)}</div>
+            <div style="font-size:11px; color:#475569; margin-top:2px;">${b.coveragePct}% of Total Exp covered</div>
+          </div>
+        </div>
+
+        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:12px 14px; display:flex; flex-direction:column; gap:7px; font-size:12.5px;">
+          <div style="display:flex; justify-content:space-between;"><span>1. Gross Sales (${window.escapeHtml(b.periodLabel)})</span><strong>${fmt(b.grossSales)}</strong></div>
+          <div style="display:flex; justify-content:space-between;"><span>2. Less Food Cost (COGS)</span><strong style="color:#b45309;">−${fmt(b.actualCOGS)}</strong></div>
+          <div style="display:flex; justify-content:space-between; border-top:1px dashed #cbd5e1; padding-top:6px;"><strong>= Dish Profit (Earned)</strong><strong style="color:#059669;">${fmt(b.grossDishProfit)}</strong></div>
+          <div style="display:flex; justify-content:space-between;"><span>3. Fixed Overhead (${b.dashDays}d)</span><strong>${fmt(b.fixedOverhead)}</strong></div>
+          <div style="display:flex; justify-content:space-between;"><span>4. Logged Expenses</span><strong>${fmt(b.loggedExpenses)}</strong></div>
+          ${b.enableCarryForward ? `<div style="display:flex; justify-content:space-between;"><span>5. Month Prev Days Carry-Forward</span><strong style="color:${b.carryForwardBalance >= 0 ? "#059669" : "#dc2626"};">${b.carryForwardBalance >= 0 ? `−${fmt(b.carryForwardBalance)} Surplus` : `+${fmt(Math.abs(b.carryForwardBalance))} Due`}</strong></div>` : ""}
+          <div style="display:flex; justify-content:space-between; border-top:1px dashed #cbd5e1; padding-top:6px;"><strong>= Total Expenses to Cover</strong><strong style="color:#dc2626;">${fmt(b.totalCombinedRounded)}</strong></div>
+          <div style="display:flex; justify-content:space-between; border-top:1.5px solid #cbd5e1; padding-top:7px; font-size:13.5px;">
+            <strong>True Net Profit</strong>
+            <strong style="color:${isSurplus ? "#059669" : "#dc2626"};">${fmt(b.rawNetProfit)}</strong>
+          </div>
+          <div style="display:flex; justify-content:space-between; font-size:12px; color:#475569;">
+            <span>Monthly Profit Balance (vs ${fmt(b.monthlyFixedTotal)}/mo)</span>
+            <strong style="color:${b.monthlyProfitBalance >= 0 ? "#059669" : "#7c3aed"};">${fmt(b.monthlyProfitBalance)}</strong>
+          </div>
+        </div>
+      </div>
+    `;
+
+    window.customModal.show({
+      title: `Net Profit & Expense Breakdown (${b.periodLabel})`,
+      bodyHtml,
+      confirmText: "Open Business 360°",
+      cancelText: "Close",
+      onConfirm: () => {
+        if (window.businessIntel) {
+          const p = (this.selectedTimeframe === "week" || this.selectedTimeframe === "month") ? this.selectedTimeframe : "today";
+          window.businessIntel.openBusiness360Modal(p, "expenses");
+        }
+        return false;
+      }
+    });
+  },
+
   calculateAndRenderMetrics() {
     const orders = window.db.get("orders") || [];
     const products = window.db.get("products") || [];
@@ -1274,12 +1352,13 @@ window.views.dashboard = {
     const validOrders = filteredOrders.filter(o => o.status !== "Cancelled");
     const cancelledOrders = filteredOrders.filter(o => o.status === "Cancelled");
 
-    // Populate Dynamic Smart Insights Strip
+    // Populate Dynamic Smart Insights Strip synced with selected timeframe
     const insightsStrip = document.getElementById("dash-smart-insights-strip");
     if (insightsStrip && window.businessIntel && typeof window.businessIntel.getSmartInsightCards === "function") {
-      const cards = window.businessIntel.getSmartInsightCards();
+      const intelPeriod = (this.selectedTimeframe === "week" || this.selectedTimeframe === "month") ? this.selectedTimeframe : "today";
+      const cards = window.businessIntel.getSmartInsightCards(intelPeriod);
       insightsStrip.innerHTML = cards.map(c => `
-        <div class="dash-intel-card" onclick="window.businessIntel.openBusiness360Modal('today', '${c.tab || 'overview'}')" title="Click to open ${c.title} in Business 360°">
+        <div class="dash-intel-card" onclick="window.businessIntel.openBusiness360Modal('${intelPeriod}', '${c.tab || 'overview'}')" title="Click to open ${c.title} in Business 360°">
           <div class="dash-intel-icon" style="color: ${c.color}; background: ${c.bg};">
             <i class="fa-solid ${c.icon}"></i>
           </div>
@@ -1345,7 +1424,7 @@ window.views.dashboard = {
 
       if (this.selectedTimeframe === "today") {
         // True Same-Hour Pace: compare today's sales vs yesterday's sales up to the exact same time of day
-        const now = new Date();
+        const now = this.getReferenceNow();
         const nowMins = now.getHours() * 60 + now.getMinutes();
         prevPeriodSales = orders
           .filter(o => {
@@ -1357,7 +1436,7 @@ window.views.dashboard = {
           .reduce((sum, o) => sum + (Number(o.total) || 0), 0);
         compLabel = "same-time yday";
       } else if (this.selectedTimeframe === "yesterday") {
-        const dayBefore = new Date();
+        const dayBefore = this.getReferenceNow();
         dayBefore.setDate(dayBefore.getDate() - 2);
         const dStr = this.getLocalDateStr(dayBefore);
         prevPeriodSales = orders
@@ -1418,7 +1497,7 @@ window.views.dashboard = {
 
     if (targetBadgeEl) targetBadgeEl.textContent = `${targetPct}% Met`;
     if (cardGoalPill) cardGoalPill.innerHTML = `<i class="fa-solid fa-bullseye"></i> ${targetPct}% Goal`;
-    if (targetAmountsEl) targetAmountsEl.textContent = `Today's Revenue Goal: ${currencySymbol}${Math.round(targetGoal).toLocaleString("en-IN")}`;
+    if (targetAmountsEl) targetAmountsEl.textContent = `${periodLabel} Revenue Goal: ${currencySymbol}${Math.round(targetGoal).toLocaleString("en-IN")}`;
     if (targetBarEl) {
       targetBarEl.style.width = `${targetPct}%`;
       targetBarEl.style.background = targetPct >= 100 ? "linear-gradient(90deg, #10b981, #059669)" : "linear-gradient(90deg, #ff8a5c, #10b981)";
@@ -1426,16 +1505,20 @@ window.views.dashboard = {
 
     // Run-rate & Projected Closing
     if (this.selectedTimeframe === "today") {
-      const now = new Date();
+      const now = this.getReferenceNow();
       const curHour = now.getHours() + (now.getMinutes() / 60);
       const normalizedCurHour = curHour < 12 ? curHour + 24 : curHour;
       const operatingHoursElapsed = Math.max(0.5, Math.min(15, Math.max(0, normalizedCurHour - 12)));
       const hourlyVelocity = Math.round(grossSales / operatingHoursElapsed);
       const remainingHours = Math.max(0, 27 - Math.max(12, normalizedCurHour));
       const projectedClosingRevenue = Math.round(grossSales + (hourlyVelocity * remainingHours));
+      const gapToGoal = Math.max(0, targetGoal - grossSales);
+      const reqPerHour = (gapToGoal > 0 && remainingHours >= 0.5) ? Math.round(gapToGoal / remainingHours) : 0;
 
       if (projectedCloseEl) {
-        projectedCloseEl.textContent = `Projected 3 AM: ${currencySymbol}${projectedClosingRevenue.toLocaleString("en-IN")}`;
+        projectedCloseEl.textContent = reqPerHour > 0
+          ? `Projected 3 AM: ${currencySymbol}${projectedClosingRevenue.toLocaleString("en-IN")} · Need ${currencySymbol}${reqPerHour.toLocaleString("en-IN")}/hr`
+          : `Projected 3 AM: ${currencySymbol}${projectedClosingRevenue.toLocaleString("en-IN")}`;
       }
     } else {
       if (projectedCloseEl) {
@@ -1467,7 +1550,7 @@ window.views.dashboard = {
     // Days in selected dashboard timeframe for prorated fixed monthly overhead
     let dashDays = 1;
     if (this.selectedTimeframe === "week") dashDays = 7;
-    else if (this.selectedTimeframe === "month") dashDays = Math.max(1, new Date().getDate());
+    else if (this.selectedTimeframe === "month") dashDays = Math.max(1, this.getReferenceNow().getDate());
     else if (this.selectedTimeframe === "custom" && this.customStartDate && this.customEndDate) {
       const d1 = new Date(this.customStartDate);
       const d2 = new Date(this.customEndDate);
@@ -1490,11 +1573,35 @@ window.views.dashboard = {
       : null;
 
     const totalCombinedExpense = beMetrics ? beMetrics.totalCombinedExpenses : totalPeriodExpense;
-    const rawNetProfit = beMetrics ? beMetrics.netProfit : (grossSales - actualCOGS - totalPeriodExpense);
-    const displayNetProfit = Math.max(0, Math.round(rawNetProfit));
+    const totalCombinedRounded = Math.round(totalCombinedExpense);
     const grossDishProfit = Math.max(0, Math.round(grossSales - actualCOGS));
+    // Exact integer rupee P&L so Earned + Left always equals Total Exp and matches True Net Profit
+    const rawNetProfit = grossDishProfit - totalCombinedRounded;
+    const displayNetProfit = Math.max(0, rawNetProfit);
     const profitMargin = grossSales > 0 ? Math.round((displayNetProfit / grossSales) * 100) : 0;
-    const remainingToPositive = Math.max(0, Math.round(-rawNetProfit));
+    const remainingToPositive = Math.max(0, totalCombinedRounded - grossDishProfit);
+    const coveragePct = totalCombinedRounded > 0
+      ? Math.min(100, Math.round((grossDishProfit / totalCombinedRounded) * 100))
+      : (grossDishProfit > 0 ? 100 : 0);
+
+    this.lastProfitBreakdown = {
+      periodLabel,
+      currencySymbol,
+      grossSales: Math.round(grossSales),
+      actualCOGS: Math.round(actualCOGS),
+      grossDishProfit,
+      loggedExpenses: Math.round(totalPeriodExpense),
+      fixedOverhead: beMetrics ? (beMetrics.basePeriodFixedOverhead || Math.round(beMetrics.dailyFixedCost * dashDays)) : 0,
+      carryForwardBalance: beMetrics ? Math.round(beMetrics.carryForwardBalance || 0) : 0,
+      totalCombinedRounded,
+      rawNetProfit,
+      remainingToPositive,
+      coveragePct,
+      monthlyProfitBalance: beMetrics ? Math.round(beMetrics.monthlyProfitBalance || 0) : rawNetProfit,
+      monthlyFixedTotal: beMetrics ? Math.round(beMetrics.monthlyFixedTotal || 0) : 0,
+      enableCarryForward,
+      dashDays
+    };
 
     const profitValEl = document.getElementById("dash-profit-val");
     if (profitValEl) {
@@ -1520,6 +1627,19 @@ window.views.dashboard = {
       }
     }
 
+    const covPctEl = document.getElementById("dash-profit-coverage-pct");
+    const covBarEl = document.getElementById("dash-profit-coverage-bar");
+    if (covPctEl) {
+      covPctEl.textContent = rawNetProfit >= 0 ? "100% Covered" : `${coveragePct}% Covered`;
+      covPctEl.style.color = rawNetProfit >= 0 ? "#059669" : "#d97706";
+    }
+    if (covBarEl) {
+      covBarEl.style.width = `${coveragePct}%`;
+      covBarEl.style.background = rawNetProfit >= 0
+        ? "linear-gradient(90deg, #10b981, #059669)"
+        : "linear-gradient(90deg, #f59e0b, #fb923c)";
+    }
+
     const expensePillEl = document.getElementById("dash-expense-pill");
     if (expensePillEl) {
       const todayFixedVal = beMetrics
@@ -1527,7 +1647,7 @@ window.views.dashboard = {
         : 0;
       expensePillEl.innerHTML = `
         <span>Fixed: <strong style="color: #0f172a;">${currencySymbol}${todayFixedVal.toLocaleString("en-IN")}</strong></span>
-        <span>Total Exp: <strong style="color: #dc2626;">${currencySymbol}${Math.round(totalCombinedExpense).toLocaleString("en-IN")}</strong></span>
+        <span>Total Exp: <strong style="color: #dc2626;">${currencySymbol}${totalCombinedRounded.toLocaleString("en-IN")}</strong></span>
       `;
     }
 
@@ -2159,6 +2279,7 @@ window.views.dashboard = {
       .sort((a, b) => {
         if (this.bestSellerSort === "rev") return b.revenue - a.revenue;
         if (this.bestSellerSort === "profit") return b.profit - a.profit;
+        if (this.bestSellerSort === "lowmargin") return a.marginPct - b.marginPct || b.revenue - a.revenue;
         return b.quantity - a.quantity;
       })
       .slice(0, 5);
@@ -2173,13 +2294,20 @@ window.views.dashboard = {
 
     const maxVal = this.bestSellerSort === "rev"
       ? (bestSellersList[0].revenue || 1)
-      : (this.bestSellerSort === "profit" ? (bestSellersList[0].profit || 1) : (bestSellersList[0].quantity || 1));
+      : (this.bestSellerSort === "profit"
+        ? (bestSellersList[0].profit || 1)
+        : (this.bestSellerSort === "lowmargin" ? 100 : (bestSellersList[0].quantity || 1)));
     const rankBadges = ["rank-1", "rank-2", "rank-3", "rank-other", "rank-other"];
     const rankIcons = ["🥇", "🥈", "🥉", "4", "5"];
 
     container.innerHTML = bestSellersList.map((item, idx) => {
-      const curVal = this.bestSellerSort === "rev" ? item.revenue : (this.bestSellerSort === "profit" ? item.profit : item.quantity);
+      const curVal = this.bestSellerSort === "rev"
+        ? item.revenue
+        : (this.bestSellerSort === "profit"
+          ? item.profit
+          : (this.bestSellerSort === "lowmargin" ? item.marginPct : item.quantity));
       const pct = Math.max(5, Math.min(100, Math.round((curVal / (maxVal || 1)) * 100)));
+      const isLowMargin = item.marginPct < 45;
 
       return `
         <div style="padding: 10px 14px; background: #ffffff; border: 1px solid #f0f3f9; border-radius: 12px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 2px 6px rgba(22, 27, 46, 0.02);">
@@ -2191,9 +2319,9 @@ window.views.dashboard = {
                   ${item.name}
                 </div>
                 <div style="font-size: 10.5px; color: var(--text-muted); font-weight: 600; display: flex; align-items: center; gap: 5px; margin-top: 1px;">
-                  <span style="color: #2563eb; font-weight: 750;">${item.category}</span>
+                  <span style="color: #2563eb; font-weight: 750;">${window.escapeHtml(item.category)}</span>
                   <span style="color: #cbd5e1;">•</span>
-                  <span style="color: #059669; font-weight: 750; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 1px 6px; border-radius: 6px;">${item.marginPct}% Margin</span>
+                  <span style="color: ${isLowMargin ? '#b91c1c' : '#059669'}; font-weight: 750; background: ${isLowMargin ? '#fff1f2' : '#ecfdf5'}; border: 1px solid ${isLowMargin ? '#fecdd3' : '#a7f3d0'}; padding: 1px 6px; border-radius: 6px;">${item.marginPct}% Margin${isLowMargin ? ' (Watch)' : ''}</span>
                 </div>
               </div>
             </div>
