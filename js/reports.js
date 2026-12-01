@@ -20,35 +20,62 @@ window.views.reports = {
   
   // Menu Engineering filters
   menuCategoryFilter: "all",
-  menuRoleFilter: "all", // 'all' | 'star' | 'horse' | 'puzzle' | 'slow'
+  menuRoleFilter: "all", // 'all' | 'star' | 'horse' | 'puzzle' | 'slow' | 'lowmargin'
   itemSearchQuery: "",
-  itemSortKey: "profit", // 'profit' | 'gross' | 'qty' | 'margin'
+  itemSortKey: "profit", // 'profit' | 'gross' | 'qty' | 'margin' | 'lowmargin'
   
   // What-If Simulator state
   simSalesDelta: 0, // % change (-30 to +50)
   simCogsRate: 32, // % food cost (20 to 45)
-  simExpenseDelta: 0, // % overhead change (-20 to +30)
+  simExpenseDelta: 0, // % overhead change (-25 to +35)
   
   // Chart instances
   mainTrendChart: null,
   donutBreakdownChart: null,
   hourlyRushChart: null,
+  _boundDbUpdate: null,
 
-  getLocalDateStr(d = new Date()) {
+  getReferenceNow() {
+    if (window.testClock && typeof window.testClock.getNow === "function") {
+      return window.testClock.getNow();
+    }
+    return new Date();
+  },
+
+  pad2(val) {
+    const s = String(val);
+    return s.length < 2 ? ("0" + s) : s;
+  },
+
+  getLocalDateStr(d) {
+    if (!d || isNaN(d.getTime())) d = this.getReferenceNow();
+    if (window.db && typeof window.db.getLocalDateKey === "function") {
+      return window.db.getLocalDateKey(d);
+    }
     const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
+    const month = this.pad2(d.getMonth() + 1);
+    const day = this.pad2(d.getDate());
     return `${year}-${month}-${day}`;
   },
 
   init(container) {
-    const today = new Date();
-    const lastWeek = new Date();
-    lastWeek.setDate(today.getDate() - 7);
+    const today = this.getReferenceNow();
+    const lastWeek = new Date(today.getTime());
+    lastWeek.setDate(today.getDate() - 6);
 
     this.startDate = this.getLocalDateStr(lastWeek);
     this.endDate = this.getLocalDateStr(today);
     this.simCogsRate = this.cogsPercent;
+
+    if (!this._boundDbUpdate) {
+      this._boundDbUpdate = () => {
+        if (!document.getElementById("rep-gross-sales")) return;
+        const activeEl = document.activeElement;
+        if (activeEl && activeEl.id === "rep-item-search-input") return;
+        this.processDataAndRender();
+      };
+      window.addEventListener("db-update", this._boundDbUpdate);
+    }
 
     container.innerHTML = `
       <div class="view-animate" style="display: flex; flex-direction: column; gap: 14px; max-width: 100%; width: 100%; overflow-x: hidden;">
@@ -150,21 +177,23 @@ window.views.reports = {
               <div class="rep-kpi-label">Operating Overheads</div>
               <div class="rep-kpi-badges">
                 <span class="dash-sub-pill pill-neutral" id="rep-expense-entries-badge"><i class="fa-solid fa-list-check"></i> 0 Expenses</span>
+                <span class="dash-sub-pill pill-neutral" id="rep-fixed-overhead-pill">Fixed: ₹0</span>
               </div>
             </div>
           </div>
 
-          <!-- Card 5: Net Operating Profit -->
+          <!-- Card 5: Net Operating Profit (Integer-Aligned with Dashboard) -->
           <div class="rep-kpi-card accent-green" id="rep-profit-card">
             <div class="dash-kpi-icon-wrap rep-ring-green" id="rep-profit-icon">
               <i class="fa-solid fa-sack-dollar"></i>
             </div>
             <div class="rep-kpi-info">
               <div class="rep-kpi-val" id="rep-net-profit-val" style="color: #059669; font-size: 26px;">₹0</div>
-              <div class="rep-kpi-label" style="font-weight: 800; color: #059669;">NET OPERATING PROFIT</div>
+              <div class="rep-kpi-label" style="font-weight: 800; color: #059669;">ESTIMATED NET PROFIT</div>
               <div class="rep-kpi-badges">
+                <span class="dash-sub-pill pill-cash" id="rep-profit-earned-pill">Earned: ₹0</span>
+                <span class="dash-sub-pill pill-neutral" id="rep-profit-left-pill">Left: ₹0</span>
                 <span class="growth-tag growth-up" id="rep-profit-margin-badge"><i class="fa-solid fa-arrow-trend-up"></i> 0% Net Margin</span>
-                <span class="dash-sub-pill pill-cash" id="rep-health-status-badge">Healthy Profit</span>
               </div>
             </div>
           </div>
@@ -176,10 +205,10 @@ window.views.reports = {
           <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
             <div style="display: flex; align-items: center; gap: 6px;">
               <span style="font-size: 12px; font-weight: 800; color: #1e293b; display: flex; align-items: center; gap: 6px;">
-                <i class="fa-solid fa-shield-heart" style="color: #059669;"></i> Store Health Score:
+                <i class="fa-solid fa-shield-heart" style="color: #059669;"></i> Store Health:
               </span>
               <span id="rep-store-health-pill" style="font-size: 11.5px; font-weight: 900; background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; padding: 2px 10px; border-radius: 8px;">
-                92/100 · Strong
+                --
               </span>
             </div>
 
@@ -187,9 +216,10 @@ window.views.reports = {
 
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
               <span style="font-size: 12px; font-weight: 700; color: #64748b;">
-                <i class="fa-solid fa-scale-balanced" style="color: #0284c7;"></i> Daily Breakeven Target:
+                <i class="fa-solid fa-scale-balanced" style="color: #0284c7;"></i> Daily Breakeven:
               </span>
-              <strong id="rep-breakeven-pill" style="font-size: 12px; color: #0284c7;">₹0 / day (0 orders)</strong>
+              <strong id="rep-breakeven-pill" style="font-size: 12px; color: #0284c7;">₹0 / day (~0 orders)</strong>
+              <span id="rep-breakeven-progress-pill" class="dash-sub-pill pill-neutral" style="font-weight: 800;">0% B/E</span>
               <button type="button" id="btn-set-fixed-overheads" onclick="views.reports.openFixedOverheadModal()" style="padding: 3px 9px; border-radius: 8px; border: 1px solid #bae6fd; background: #f0f9ff; color: #0369a1; font-size: 11px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;" title="Configure monthly rent, salaries, electricity & fixed costs">
                 <i class="fa-solid fa-sliders"></i> Set Monthly Fixed Costs
               </button>
@@ -197,6 +227,7 @@ window.views.reports = {
           </div>
 
           <div style="display: flex; align-items: center; gap: 8px;">
+            <span class="dash-sub-pill pill-cash" id="rep-health-status-badge" style="font-weight: 800;">Healthy Profit</span>
             <span style="font-size: 11.5px; font-weight: 700; color: #64748b;" id="rep-period-comparison-label">
               Comparing vs previous equivalent period
             </span>
@@ -273,25 +304,25 @@ window.views.reports = {
     presetButtons.forEach(btn => {
       btn.addEventListener("click", () => {
         const range = btn.getAttribute("data-range");
-        const today = new Date();
+        const today = this.getReferenceNow();
         const todayStr = this.getLocalDateStr(today);
 
         if (range === "today") {
           this.startDate = todayStr;
           this.endDate = todayStr;
         } else if (range === "yesterday") {
-          const y = new Date();
+          const y = new Date(today.getTime());
           y.setDate(today.getDate() - 1);
           const yStr = this.getLocalDateStr(y);
           this.startDate = yStr;
           this.endDate = yStr;
         } else if (range === "last7") {
-          const l7 = new Date();
+          const l7 = new Date(today.getTime());
           l7.setDate(today.getDate() - 6);
           this.startDate = this.getLocalDateStr(l7);
           this.endDate = todayStr;
         } else if (range === "last30") {
-          const l30 = new Date();
+          const l30 = new Date(today.getTime());
           l30.setDate(today.getDate() - 29);
           this.startDate = this.getLocalDateStr(l30);
           this.endDate = todayStr;
@@ -347,6 +378,25 @@ window.views.reports = {
 
     if (btnPrint) {
       btnPrint.onclick = () => this.showPrintSummaryModal();
+    }
+
+    const cogsCard = document.getElementById("rep-card-cogs");
+    const profitCardEl = document.getElementById("rep-profit-card");
+    const grossCard = document.getElementById("rep-card-gross");
+    if (cogsCard) {
+      cogsCard.style.cursor = "pointer";
+      cogsCard.title = "Open Menu Item Margins & Recipes";
+      cogsCard.onclick = () => switchSubTab("menu");
+    }
+    if (profitCardEl) {
+      profitCardEl.style.cursor = "pointer";
+      profitCardEl.title = "Simulate Profit & Breakeven Targets";
+      profitCardEl.onclick = () => switchSubTab("simulator");
+    }
+    if (grossCard) {
+      grossCard.style.cursor = "pointer";
+      grossCard.title = "View Financial P&L Trajectory";
+      grossCard.onclick = () => switchSubTab("financial");
     }
   },
 
@@ -442,17 +492,6 @@ window.views.reports = {
     const netSales = netSalesRealized;
     const periodLoggedExpenses = periodExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
 
-    // Monthly Fixed Overheads (Rent, Salaries, Electricity/Gas, Other) prorated to this period
-    const fixedCfg = settings.fixedMonthlyOverheads || {};
-    const monthlyFixedTotal = (Number(fixedCfg.rent) || 0)
-      + (Number(fixedCfg.salaries) || 0)
-      + (Number(fixedCfg.utilities) || 0)
-      + (Number(fixedCfg.other) || 0);
-    const dailyFixedCost = monthlyFixedTotal / 30;
-    const daysInPeriod = Math.max(1, diffDays);
-    const periodFixedOverhead = Math.round(dailyFixedCost * daysInPeriod);
-    const totalOperatingExpenses = periodLoggedExpenses + periodFixedOverhead;
-    
     // Dynamic item-level COGS based on exact dish cost prices & recipes from Menu Management
     const financials = (window.db && typeof window.db.calculateOrdersFinancials === "function")
       ? window.db.calculateOrdersFinancials(validOrders)
@@ -462,21 +501,73 @@ window.views.reports = {
     const grossProfit = Math.max(0, netSalesRealized - estimatedCOGS);
     const grossMarginPct = netSalesRealized > 0 ? Math.round((grossProfit / netSalesRealized) * 100) : (100 - this.cogsPercent);
     const foodCostPct = netSalesRealized > 0 ? Math.round((estimatedCOGS / netSalesRealized) * 100) : this.cogsPercent;
-    
-    const netProfit = grossProfit - totalOperatingExpenses;
-    const netMarginPct = netSalesRealized > 0 ? ((netProfit / netSalesRealized) * 100).toFixed(1) : "0.0";
     const aov = validOrders.length > 0 ? (netSalesRealized / validOrders.length) : 0;
     const itemsPerOrder = validOrders.length > 0 ? (totalItemsCount / validOrders.length).toFixed(1) : "0";
+    const daysInPeriod = Math.max(1, diffDays);
+    const isSingleDay = startStr === endStr;
+
+    // Dashboard-Aligned Fixed Monthly Overheads, Carry-Forward & Breakeven Metrics
+    let dailyFixedCost = 0;
+    let periodFixedOverhead = 0;
+    let totalOperatingExpenses = periodLoggedExpenses;
+    let netProfit = grossProfit - totalOperatingExpenses;
+    let dailyBreakevenRevenue = 0;
+    let breakevenOrdersCount = 0;
+    let breakevenProgressPct = 100;
+    let earnedRounded = Math.round(grossProfit);
+    let leftToBreakeven = 0;
+    let isBreakevenMet = true;
+    let remainingToBreakevenSales = 0;
+    let fixedMetrics = null;
+
+    if (window.db && typeof window.db.getFixedOverheadMetrics === "function") {
+      fixedMetrics = window.db.getFixedOverheadMetrics({
+        grossSales: netSalesRealized,
+        cogs: estimatedCOGS,
+        loggedExpenses: periodLoggedExpenses,
+        daysInPeriod,
+        avgOrderValue: aov,
+        targetDateStr: endStr,
+        enableCarryForward: isSingleDay
+      });
+      const carrySurplusCredit = Math.round(fixedMetrics.carrySurplusCreditLeft || 0);
+      dailyFixedCost = Number(fixedMetrics.dailyFixedCost) || 0;
+      periodFixedOverhead = Math.round(fixedMetrics.periodFixedOverhead || 0);
+      totalOperatingExpenses = Math.round(fixedMetrics.totalCombinedExpenses || (periodLoggedExpenses + periodFixedOverhead));
+      earnedRounded = Math.max(0, Math.round(grossProfit));
+      leftToBreakeven = Math.max(0, totalOperatingExpenses - (earnedRounded + carrySurplusCredit));
+      netProfit = (earnedRounded + carrySurplusCredit) - totalOperatingExpenses;
+      dailyBreakevenRevenue = Number(fixedMetrics.dailyBreakevenRevenue) || 0;
+      breakevenOrdersCount = Number(fixedMetrics.breakevenOrdersDaily) || 0;
+      breakevenProgressPct = Number(fixedMetrics.progressPct !== undefined ? fixedMetrics.progressPct : 100);
+      isBreakevenMet = netProfit >= 0;
+      remainingToBreakevenSales = Math.max(0, Number(fixedMetrics.remainingToBreakeven) || 0);
+    } else {
+      const fixedCfg = settings.fixedMonthlyOverheads || {};
+      const monthlyFixedTotal = (Number(fixedCfg.rent) || 0)
+        + (Number(fixedCfg.salaries) || 0)
+        + (Number(fixedCfg.utilities) || 0)
+        + (Number(fixedCfg.other) || 0);
+      dailyFixedCost = monthlyFixedTotal / 30;
+      periodFixedOverhead = Math.round(dailyFixedCost * daysInPeriod);
+      totalOperatingExpenses = Math.round(periodLoggedExpenses + periodFixedOverhead);
+      earnedRounded = Math.round(grossProfit);
+      leftToBreakeven = Math.max(0, totalOperatingExpenses - earnedRounded);
+      netProfit = earnedRounded - totalOperatingExpenses;
+      const dailyExp = (periodLoggedExpenses / daysInPeriod) + dailyFixedCost;
+      const gmRate = (grossMarginPct / 100) || 0.68;
+      dailyBreakevenRevenue = gmRate > 0 ? (dailyExp / gmRate) : 0;
+      breakevenOrdersCount = aov > 0 ? Math.ceil(dailyBreakevenRevenue / aov) : 0;
+      breakevenProgressPct = totalOperatingExpenses > 0 ? Math.min(100, Math.round((earnedRounded / totalOperatingExpenses) * 100)) : 100;
+      isBreakevenMet = netProfit >= 0;
+      remainingToBreakevenSales = isBreakevenMet ? 0 : Math.ceil(leftToBreakeven / gmRate);
+    }
+
+    const netMarginPct = netSalesRealized > 0 ? ((netProfit / netSalesRealized) * 100).toFixed(1) : "0.0";
 
     // Growth deltas vs previous period
     const grossGrowthPct = prevGrossSales > 0 ? (((netSalesRealized - prevGrossSales) / prevGrossSales) * 100).toFixed(1) : null;
     const aovGrowthPct = prevAov > 0 ? (((aov - prevAov) / prevAov) * 100).toFixed(1) : null;
-
-    // Daily breakeven target calculation (includes both logged daily expenses + prorated fixed monthly overhead)
-    const dailyExpenses = (periodLoggedExpenses / daysInPeriod) + dailyFixedCost;
-    const grossMarginRate = (grossMarginPct / 100) || 0.68;
-    const dailyBreakevenRevenue = grossMarginRate > 0 ? (dailyExpenses / grossMarginRate) : 0;
-    const breakevenOrdersCount = aov > 0 ? Math.ceil(dailyBreakevenRevenue / aov) : 0;
 
     // Store Health Score (0 to 100)
     let healthScore = 75;
@@ -491,6 +582,7 @@ window.views.reports = {
     // Cache calculations on instance
     this.currentData = {
       validOrders,
+      cancelledOrders,
       periodExpenses,
       categories,
       products,
@@ -503,9 +595,18 @@ window.views.reports = {
       grossProfit,
       grossMarginPct,
       foodCostPct,
+      dailyFixedCost,
+      periodFixedOverhead,
+      periodLoggedExpenses,
       totalOperatingExpenses,
       netProfit,
       netMarginPct,
+      earnedRounded,
+      leftToBreakeven,
+      isBreakevenMet,
+      remainingToBreakevenSales,
+      breakevenProgressPct,
+      fixedMetrics,
       aov,
       itemsPerOrder,
       cashTotal,
@@ -536,14 +637,18 @@ window.views.reports = {
 
     const expenseValEl = document.getElementById("rep-expense-val");
     const expenseEntriesBadge = document.getElementById("rep-expense-entries-badge");
+    const fixedOverheadPill = document.getElementById("rep-fixed-overhead-pill");
 
     const netProfitValEl = document.getElementById("rep-net-profit-val");
+    const profitEarnedPill = document.getElementById("rep-profit-earned-pill");
+    const profitLeftPill = document.getElementById("rep-profit-left-pill");
     const profitMarginBadge = document.getElementById("rep-profit-margin-badge");
     const healthStatusBadge = document.getElementById("rep-health-status-badge");
     const profitCard = document.getElementById("rep-profit-card");
 
     const storeHealthPill = document.getElementById("rep-store-health-pill");
     const breakevenPill = document.getElementById("rep-breakeven-pill");
+    const breakevenProgressPill = document.getElementById("rep-breakeven-progress-pill");
     const compLabel = document.getElementById("rep-period-comparison-label");
 
     if (grossSalesEl) grossSalesEl.textContent = `${currency}${Math.round(grossBilling).toLocaleString("en-IN")}`;
@@ -570,7 +675,25 @@ window.views.reports = {
     if (grossMarginBadge) grossMarginBadge.innerHTML = `<i class="fa-solid fa-percent"></i> ${grossMarginPct}% Margin`;
 
     if (expenseValEl) expenseValEl.textContent = `${currency}${Math.round(totalOperatingExpenses).toLocaleString("en-IN")}`;
-    if (expenseEntriesBadge) expenseEntriesBadge.innerHTML = `<i class="fa-solid fa-receipt"></i> ${periodExpenses.length} Expense Entries`;
+    if (expenseEntriesBadge) expenseEntriesBadge.innerHTML = `<i class="fa-solid fa-receipt"></i> Logged: ${currency}${Math.round(periodLoggedExpenses).toLocaleString("en-IN")}`;
+    if (fixedOverheadPill) fixedOverheadPill.textContent = `Fixed: ${currency}${Math.round(periodFixedOverhead).toLocaleString("en-IN")}`;
+
+    if (profitEarnedPill) {
+      profitEarnedPill.innerHTML = `Earned: ${currency}${earnedRounded.toLocaleString("en-IN")}`;
+    }
+    if (profitLeftPill) {
+      if (leftToBreakeven > 0) {
+        profitLeftPill.style.display = "inline-flex";
+        profitLeftPill.style.color = "#b45309";
+        profitLeftPill.style.background = "#fffbeb";
+        profitLeftPill.innerHTML = `⏳ Left: ${currency}${leftToBreakeven.toLocaleString("en-IN")}`;
+      } else {
+        profitLeftPill.style.display = "inline-flex";
+        profitLeftPill.style.color = "#059669";
+        profitLeftPill.style.background = "#ecfdf5";
+        profitLeftPill.innerHTML = `✅ B/E Crossed`;
+      }
+    }
 
     if (netProfitValEl) {
       const isProfitable = netProfit >= 0;
@@ -583,7 +706,7 @@ window.views.reports = {
 
       if (profitMarginBadge) {
         profitMarginBadge.className = `growth-tag ${isProfitable ? 'growth-up' : 'growth-down'}`;
-        profitMarginBadge.innerHTML = `<i class="fa-solid ${isProfitable ? 'fa-arrow-trend-up' : 'fa-arrow-trend-down'}"></i> ${netMarginPct}% Net Margin`;
+        profitMarginBadge.innerHTML = `<i class="fa-solid ${isProfitable ? 'fa-arrow-trend-up' : 'fa-arrow-trend-down'}"></i> ${netMarginPct}% Net`;
       }
 
       if (healthStatusBadge) {
@@ -596,7 +719,7 @@ window.views.reports = {
         } else {
           healthStatusBadge.className = "dash-sub-pill pill-neutral";
           healthStatusBadge.style.color = "#dc2626";
-          healthStatusBadge.textContent = "Operating at Deficit";
+          healthStatusBadge.textContent = `${leftToBreakeven.toLocaleString("en-IN")} to B/E`;
         }
       }
     }
@@ -609,11 +732,23 @@ window.views.reports = {
 
     if (breakevenPill) {
       const fixedHint = dailyFixedCost > 0 ? ` · Fixed: ${currency}${Math.round(dailyFixedCost).toLocaleString("en-IN")}/day` : "";
-      breakevenPill.textContent = `${currency}${Math.round(dailyBreakevenRevenue).toLocaleString("en-IN")} / day (~${breakevenOrdersCount} orders)${fixedHint}`;
+      breakevenPill.textContent = `${currency}${Math.round(dailyBreakevenRevenue).toLocaleString("en-IN")} (~${breakevenOrdersCount} orders)${fixedHint}`;
+    }
+
+    if (breakevenProgressPill) {
+      if (isBreakevenMet) {
+        breakevenProgressPill.textContent = `100% B/E · +${currency}${Math.round(netProfit).toLocaleString("en-IN")} Surplus`;
+        breakevenProgressPill.style.background = "#ecfdf5";
+        breakevenProgressPill.style.color = "#059669";
+      } else {
+        breakevenProgressPill.textContent = `${breakevenProgressPct}% B/E (${currency}${Math.round(remainingToBreakevenSales).toLocaleString("en-IN")} sales left)`;
+        breakevenProgressPill.style.background = "#fffbeb";
+        breakevenProgressPill.style.color = "#b45309";
+      }
     }
 
     if (compLabel) {
-      compLabel.textContent = `Comparing vs previous ${daysInPeriod} days (${prevStartStr} to ${prevEndStr})`;
+      compLabel.textContent = `vs prev ${daysInPeriod}d (${prevStartStr} to ${prevEndStr})`;
     }
 
     // 5. Render Active Sub-Tab
@@ -660,9 +795,37 @@ window.views.reports = {
   // SUB-TAB 1: FINANCIAL P&L & CHARTS
   // =========================================================================
   renderFinancialTab(mount) {
+    const d = this.currentData || {};
+    const currency = d.currency || "₹";
+    const billsCount = (d.validOrders || []).length;
+    const netSales = Math.round(d.netSales || 0);
+    const earned = Math.round(d.earnedRounded || d.grossProfit || 0);
+    const totalExp = Math.round(d.totalOperatingExpenses || 0);
+    const netProf = Math.round(d.netProfit || 0);
+    const leftBE = Math.round(d.leftToBreakeven || 0);
+    const gmPct = d.grossMarginPct || 68;
+    const isProfit = netProf >= 0;
+
+    const storyHeadline = billsCount === 0
+      ? `No bills recorded from ${this.startDate} to ${this.endDate}.`
+      : isProfit
+        ? `Realized ${currency}${netSales.toLocaleString("en-IN")} across ${billsCount} bills · Dish profit ${currency}${earned.toLocaleString("en-IN")} (${gmPct}% margin) covered all ${currency}${totalExp.toLocaleString("en-IN")} expenses (+${currency}${netProf.toLocaleString("en-IN")} net profit).`
+        : `Realized ${currency}${netSales.toLocaleString("en-IN")} across ${billsCount} bills · Dish profit ${currency}${earned.toLocaleString("en-IN")} earned (${gmPct}% margin); ${currency}${leftBE.toLocaleString("en-IN")} left to clear ${currency}${totalExp.toLocaleString("en-IN")} expenses (~${currency}${Math.round(d.remainingToBreakevenSales || 0).toLocaleString("en-IN")} more sales).`;
+
     mount.innerHTML = `
       <div class="view-animate" style="display: flex; flex-direction: column; gap: 14px;">
         
+        <!-- Plain-English Period Story Banner (Dashboard Style) -->
+        <div class="rep-v2-story-banner ${isProfit ? 'story-good' : 'story-warn'}">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <span class="rep-v2-story-icon"><i class="fa-solid ${isProfit ? 'fa-circle-check' : 'fa-bullseye'}"></i></span>
+            <span id="rep-pnl-story-text" style="font-size: 12.5px; font-weight: 700; color: var(--text-dark); line-height: 1.4;">${storyHeadline}</span>
+          </div>
+          <span class="dash-sub-pill ${isProfit ? 'pill-cash' : 'pill-neutral'}" style="white-space: nowrap; font-weight: 800;">
+            ${d.breakevenProgressPct !== undefined ? d.breakevenProgressPct : 0}% Breakeven
+          </span>
+        </div>
+
         <!-- Executive Profit & Loss (P&L) Waterfall Ledger Banner -->
         <div class="rep-pnl-waterfall-card">
           <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
@@ -691,7 +854,7 @@ window.views.reports = {
         <div class="rep-charts-row">
           
           <!-- Chart 1: Interactive Multi-Stream Trend Chart -->
-          <div class="dash-chart-card" style="min-height: 350px;">
+          <div class="dash-chart-card" style="min-height: 370px;">
             <div class="chart-header">
               <div>
                 <div class="chart-title">
@@ -710,13 +873,34 @@ window.views.reports = {
                 <button type="button" class="dash-chart-toggle-btn ${this.activeChartMode === 'cumulative' ? 'active' : ''}" data-mode="cumulative">Cumulative</button>
               </div>
             </div>
-            <div class="dash-chart-wrap" style="height: 260px;">
+
+            <!-- Dashboard-Style 4-Chip Trend Summary Strip -->
+            <div class="rep-v2-summary-strip" id="rep-trend-summary-strip">
+              <div class="rep-v2-stat-chip">
+                <span class="rep-v2-stat-lbl">PERIOD SALES</span>
+                <strong class="rep-v2-stat-val" id="rep-chart-sum-total" style="color: #2563eb;">₹0</strong>
+              </div>
+              <div class="rep-v2-stat-chip">
+                <span class="rep-v2-stat-lbl">AVG / ACTIVE DAY</span>
+                <strong class="rep-v2-stat-val" id="rep-chart-sum-avg">₹0</strong>
+              </div>
+              <div class="rep-v2-stat-chip">
+                <span class="rep-v2-stat-lbl">BEST DAY</span>
+                <strong class="rep-v2-stat-val" id="rep-chart-sum-peak" style="color: #ff7a45;">--</strong>
+              </div>
+              <div class="rep-v2-stat-chip">
+                <span class="rep-v2-stat-lbl">DISH PROFIT</span>
+                <strong class="rep-v2-stat-val" id="rep-chart-sum-profit" style="color: #059669;">+₹0</strong>
+              </div>
+            </div>
+
+            <div class="dash-chart-wrap" style="height: 245px;">
               <canvas id="repMainTrendCanvas"></canvas>
             </div>
           </div>
 
           <!-- Chart 2: Distribution Share Doughnut (Categories, Expenses, Payments) -->
-          <div class="dash-chart-card" style="min-height: 350px;">
+          <div class="dash-chart-card" style="min-height: 370px;">
             <div class="chart-header">
               <div>
                 <div class="chart-title">
@@ -734,9 +918,14 @@ window.views.reports = {
                 <button type="button" class="dash-chart-toggle-btn ${this.activeDonutMode === 'payments' ? 'active' : ''}" data-mode="payments">Payments</button>
               </div>
             </div>
-            <div class="dash-chart-wrap" style="height: 260px;">
+            <div class="dash-chart-wrap" style="height: 220px; position: relative;">
               <canvas id="repDonutCanvas"></canvas>
+              <div class="rep-v2-donut-center" id="rep-donut-center">
+                <span class="rep-v2-donut-center-lbl" id="rep-donut-center-lbl">TOTAL</span>
+                <strong class="rep-v2-donut-center-val" id="rep-donut-center-val">₹0</strong>
+              </div>
             </div>
+            <div class="rep-v2-donut-breakdown" id="rep-donut-breakdown"></div>
           </div>
 
         </div>
@@ -857,21 +1046,22 @@ window.views.reports = {
                 <i class="fa-solid fa-magnifying-glass" style="position: absolute; left: 10px; top: 11px; font-size: 11px; color: #94a3b8;"></i>
                 <input type="text" id="rep-item-search-input" class="form-input" placeholder="Search dish / category..." value="${this.itemSearchQuery}" style="height: 35px; font-size: 12px; padding-left: 28px; border-radius: 10px; width: 100%;">
               </div>
-              <select id="rep-item-sort-select" class="form-input" style="height: 35px; font-size: 11.5px; border-radius: 10px; padding: 2px 8px; font-weight: 700; width: 180px;">
+              <select id="rep-item-sort-select" class="form-input" style="height: 35px; font-size: 11.5px; border-radius: 10px; padding: 2px 8px; font-weight: 700; width: 190px;">
                 <option value="profit" ${this.itemSortKey === 'profit' ? 'selected' : ''}>Sort: Highest Profit First</option>
                 <option value="margin" ${this.itemSortKey === 'margin' ? 'selected' : ''}>Sort: Highest Margin %</option>
+                <option value="lowmargin" ${this.itemSortKey === 'lowmargin' ? 'selected' : ''}>Sort: Lowest Margin (Watch)</option>
                 <option value="gross" ${this.itemSortKey === 'gross' ? 'selected' : ''}>Sort: Highest Revenue</option>
                 <option value="qty" ${this.itemSortKey === 'qty' ? 'selected' : ''}>Sort: Most Units Sold</option>
               </select>
             </div>
           </div>
 
-          <!-- 1-Tap Category Filter Pills Strip -->
+          <!-- 1-Tap Category & Role Filter Pills Strip -->
           <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap; background: #f8fafc; padding: 6px 10px; border-radius: 10px; border: 1px solid #e2e8f0;">
             <span style="font-size: 11px; font-weight: 800; color: #64748b; text-transform: uppercase;">Category:</span>
             <button type="button" class="rep-quick-chip ${this.menuCategoryFilter === 'all' ? 'active' : ''}" data-cat="all">All</button>
             ${categories.map(c => `
-              <button type="button" class="rep-quick-chip ${this.menuCategoryFilter === c.id ? 'active' : ''}" data-cat="${c.id}">${c.name}</button>
+              <button type="button" class="rep-quick-chip ${this.menuCategoryFilter === c.id ? 'active' : ''}" data-cat="${c.id}">${window.escapeHtml ? window.escapeHtml(c.name) : c.name}</button>
             `).join("")}
 
             <div style="height: 18px; width: 1px; background: #e2e8f0; margin: 0 4px;"></div>
@@ -881,6 +1071,7 @@ window.views.reports = {
             <button type="button" class="rep-quick-chip ${this.menuRoleFilter === 'star' ? 'active' : ''}" data-role="star">🌟 Stars</button>
             <button type="button" class="rep-quick-chip ${this.menuRoleFilter === 'horse' ? 'active' : ''}" data-role="horse">🐎 Volume</button>
             <button type="button" class="rep-quick-chip ${this.menuRoleFilter === 'puzzle' ? 'active' : ''}" data-role="puzzle">💡 High Margin</button>
+            <button type="button" class="rep-quick-chip ${this.menuRoleFilter === 'lowmargin' ? 'active' : ''}" data-role="lowmargin" style="border-color: #fde68a;">🔍 Margin &lt;50%</button>
             <button type="button" class="rep-quick-chip ${this.menuRoleFilter === 'slow' ? 'active' : ''}" data-role="slow">⚠️ Low Velocity</button>
           </div>
 
@@ -1129,8 +1320,8 @@ window.views.reports = {
     mount.innerHTML = `
       <div class="view-animate" style="display: flex; flex-direction: column; gap: 14px;">
         
-        <!-- Header Info -->
-        <div class="glass-card" style="padding: 18px 20px; border-radius: 14px;">
+        <!-- Header Info + 1-Tap Business Presets -->
+        <div class="glass-card" style="padding: 18px 20px; border-radius: 14px; display: flex; flex-direction: column; gap: 12px;">
           <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
             <div>
               <h3 style="margin: 0; font-size: 16px; font-weight: 900; color: var(--text-dark); display: flex; align-items: center; gap: 8px;">
@@ -1143,6 +1334,13 @@ window.views.reports = {
             <button type="button" class="btn btn-secondary" id="btn-reset-simulator" style="height: 34px; font-size: 11.5px; font-weight: 800; border-radius: 8px;">
               <i class="fa-solid fa-arrow-rotate-left"></i> Reset Defaults
             </button>
+          </div>
+          <div style="display: flex; gap: 7px; flex-wrap: wrap; align-items: center; padding-top: 8px; border-top: 1px dashed #e2e8f0;">
+            <span style="font-size: 11px; font-weight: 800; color: #64748b; text-transform: uppercase;">Quick Scenarios:</span>
+            <button type="button" class="rep-quick-chip sim-preset-btn" data-sales="25" data-cogs="32" data-exp="0">🚀 Weekend Rush (+25% Sales)</button>
+            <button type="button" class="rep-quick-chip sim-preset-btn" data-sales="0" data-cogs="28" data-exp="0">🥬 Lean Kitchen (-4% COGS)</button>
+            <button type="button" class="rep-quick-chip sim-preset-btn" data-sales="20" data-cogs="30" data-exp="0">🍱 Combo Push (+20% Sales, 30% Cost)</button>
+            <button type="button" class="rep-quick-chip sim-preset-btn" data-sales="10" data-cogs="31" data-exp="-15">✂️ Tight Ops (+10% Sales, -15% Exp)</button>
           </div>
         </div>
 
@@ -1289,14 +1487,35 @@ window.views.reports = {
         this.renderSimulatorTab(mount);
       };
     }
+
+    mount.querySelectorAll(".sim-preset-btn").forEach(btn => {
+      btn.onclick = () => {
+        this.simSalesDelta = Number(btn.getAttribute("data-sales")) || 0;
+        this.simCogsRate = Number(btn.getAttribute("data-cogs")) || this.cogsPercent;
+        this.simExpenseDelta = Number(btn.getAttribute("data-exp")) || 0;
+        if (sSales) sSales.value = this.simSalesDelta;
+        if (sCogs) sCogs.value = this.simCogsRate;
+        if (sExpenses) sExpenses.value = this.simExpenseDelta;
+        const vSales = mount.querySelector("#sim-val-sales");
+        const vCogs = mount.querySelector("#sim-val-cogs");
+        const vExp = mount.querySelector("#sim-val-expenses");
+        if (vSales) vSales.textContent = `${this.simSalesDelta >= 0 ? '+' : ''}${this.simSalesDelta}%`;
+        if (vCogs) vCogs.textContent = `${this.simCogsRate}%`;
+        if (vExp) vExp.textContent = `${this.simExpenseDelta >= 0 ? '+' : ''}${this.simExpenseDelta}%`;
+        mount.querySelectorAll(".sim-preset-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        this.recalculateSimulation();
+      };
+    });
   },
 
   recalculateSimulation() {
     if (!this.currentData) return;
 
-    const { grossSales, totalOperatingExpenses, netProfit, currency } = this.currentData;
+    const { netSales, grossSales, totalOperatingExpenses, netProfit, currency, aov, daysInPeriod } = this.currentData;
+    const baseSales = netSales || grossSales || 0;
 
-    const projSales = Math.max(0, grossSales * (1 + (this.simSalesDelta / 100)));
+    const projSales = Math.max(0, baseSales * (1 + (this.simSalesDelta / 100)));
     const projCogs = projSales * (this.simCogsRate / 100);
     const projExpenses = Math.max(0, totalOperatingExpenses * (1 + (this.simExpenseDelta / 100)));
     const projGrossProfit = Math.max(0, projSales - projCogs);
@@ -1312,9 +1531,10 @@ window.views.reports = {
     const outProfit = document.getElementById("sim-out-profit");
     const outProfitDiff = document.getElementById("sim-out-profit-diff");
     const profitCard = document.getElementById("sim-out-profit-card");
+    const simTipText = document.getElementById("sim-tip-text");
 
     if (outSales) outSales.textContent = `${currency}${Math.round(projSales).toLocaleString("en-IN")}`;
-    if (outSalesDelta) outSalesDelta.textContent = `Baseline: ${currency}${Math.round(grossSales).toLocaleString("en-IN")}`;
+    if (outSalesDelta) outSalesDelta.textContent = `Baseline: ${currency}${Math.round(baseSales).toLocaleString("en-IN")}`;
     if (outCogs) outCogs.textContent = `${currency}${Math.round(projCogs).toLocaleString("en-IN")}`;
     if (outCogsPct) outCogsPct.textContent = `${this.simCogsRate}% target food cost`;
     if (outExpenses) outExpenses.textContent = `${currency}${Math.round(projExpenses).toLocaleString("en-IN")}`;
@@ -1335,6 +1555,17 @@ window.views.reports = {
       const isPositive = profitDiff >= 0;
       outProfitDiff.style.color = isPositive ? "#059669" : "#dc2626";
       outProfitDiff.textContent = `${isPositive ? '+' : ''}${currency}${Math.round(profitDiff).toLocaleString("en-IN")} vs actual current`;
+    }
+
+    if (simTipText) {
+      const effMarginRate = Math.max(0.1, (100 - this.simCogsRate) / 100);
+      const safeAov = aov > 0 ? Math.round(aov) : 150;
+      const projBreakevenSales = Math.round(projExpenses / effMarginRate);
+      const projBreakevenBillsDay = Math.max(1, Math.ceil((projBreakevenSales / Math.max(1, daysInPeriod || 1)) / safeAov));
+      const extraBillsNeeded = projNetProfit < 0 ? Math.ceil(Math.abs(projNetProfit) / (safeAov * effMarginRate)) : 0;
+      simTipText.textContent = projNetProfit >= 0
+        ? `Breakeven Target: ${currency}${projBreakevenSales.toLocaleString("en-IN")} (~${projBreakevenBillsDay} bills/day at ${currency}${safeAov} AOV) · Net Margin ${(projSales > 0 ? ((projNetProfit / projSales) * 100).toFixed(1) : 0)}%`
+        : `Need ${currency}${Math.round(Math.abs(projNetProfit) / effMarginRate).toLocaleString("en-IN")} more sales (~${extraBillsNeeded} extra bills at ${currency}${safeAov} AOV) to break even.`;
     }
   },
 
@@ -1450,7 +1681,8 @@ window.views.reports = {
 
     const costMap = (window.db && typeof window.db.getProductCostMap === "function") ? window.db.getProductCostMap() : {};
 
-    let itemList = Object.values(itemMap).map(i => {
+    let itemList = Object.keys(itemMap).map(k => {
+      const i = itemMap[k];
       const prod = products.find(p => p.id === i.productId || p.name === i.name);
       const cleanKey = String(i.name).trim().toLowerCase();
       const costInfo = (i.productId && costMap[i.productId]) || costMap[cleanKey];
@@ -1466,8 +1698,7 @@ window.views.reports = {
       const isFromRecipe = costInfo ? costInfo.isFromRecipe : false;
       const isCustom = costInfo ? costInfo.isCustom : false;
 
-      return {
-        ...i,
+      return Object.assign({}, i, {
         unitCost,
         unitMargin,
         estimatedCost,
@@ -1475,7 +1706,7 @@ window.views.reports = {
         marginPct,
         isFromRecipe,
         isCustom
-      };
+      });
     });
 
     // Update Top Summary KPI Banner in Menu Margins tab
@@ -1514,8 +1745,8 @@ window.views.reports = {
     }
 
     // Determine thresholds for Menu Engineering Role
-    const maxQty = Math.max(...itemList.map(i => i.unitsSold), 1);
-    const maxProfit = Math.max(...itemList.map(i => i.profitContributed), 1);
+    const maxQty = Math.max.apply(null, itemList.map(i => i.unitsSold).concat([1]));
+    const maxProfit = Math.max.apply(null, itemList.map(i => i.profitContributed).concat([1]));
 
     // 3. Filter by Role Chip
     if (this.menuRoleFilter !== "all") {
@@ -1524,10 +1755,12 @@ window.views.reports = {
         const isHorse = !isStar && i.unitsSold >= maxQty * 0.35;
         const isPuzzle = i.marginPct >= 65;
         const isSlow = i.unitsSold <= 2;
+        const isLowMargin = i.marginPct < 50;
 
         if (this.menuRoleFilter === "star") return isStar;
         if (this.menuRoleFilter === "horse") return isHorse;
         if (this.menuRoleFilter === "puzzle") return isPuzzle;
+        if (this.menuRoleFilter === "lowmargin") return isLowMargin;
         if (this.menuRoleFilter === "slow") return isSlow;
         return true;
       });
@@ -1540,8 +1773,9 @@ window.views.reports = {
       itemList.sort((a, b) => b.unitsSold - a.unitsSold);
     } else if (this.itemSortKey === "margin") {
       itemList.sort((a, b) => b.marginPct - a.marginPct);
+    } else if (this.itemSortKey === "lowmargin") {
+      itemList.sort((a, b) => a.marginPct - b.marginPct);
     } else {
-      // Default: profit
       itemList.sort((a, b) => b.profitContributed - a.profitContributed);
     }
 
@@ -1550,10 +1784,13 @@ window.views.reports = {
       return;
     }
 
+    const esc = window.escapeHtml || ((s) => String(s || "").replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])));
     tbody.innerHTML = itemList.map((item, idx) => {
       let roleHtml = `<span class="badge-menu-horse">🐎 Volume Driver</span>`;
       if (item.unitsSold >= maxQty * 0.4 && item.profitContributed >= maxProfit * 0.4) {
         roleHtml = `<span class="badge-menu-star">🌟 Star Item</span>`;
+      } else if (item.marginPct < 50) {
+        roleHtml = `<span class="badge-menu-slow">🔍 Watch (${item.marginPct}%)</span>`;
       } else if (item.marginPct >= 65) {
         roleHtml = `<span class="badge-menu-puzzle">💡 High Margin</span>`;
       } else if (item.unitsSold <= 2) {
@@ -1572,12 +1809,12 @@ window.views.reports = {
           <td>
             <div style="font-weight: 800; color: #1e293b; display: flex; align-items: center; gap: 7px;">
               <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: ${item.veg !== false ? '#10b981' : '#ef4444'}; flex-shrink: 0;" title="${item.veg !== false ? 'Veg' : 'Non-Veg'}"></span>
-              ${item.name}
+              ${esc(item.name)}
             </div>
           </td>
           <td>
             <span style="font-size: 11px; font-weight: 700; background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; padding: 2px 8px; border-radius: 6px;">
-              ${item.categoryName}
+              ${esc(item.categoryName)}
             </span>
           </td>
           <td style="text-align: right; font-weight: 700; color: #1e293b;">${currency}${item.price.toFixed(0)}</td>
@@ -1612,16 +1849,9 @@ window.views.reports = {
   },
 
   renderTrendChartOnly() {
-    const canvas = document.getElementById("repMainTrendCanvas");
-    if (!canvas || !this.currentData || typeof Chart === "undefined") return;
+    if (!this.currentData) return;
 
-    try {
-      const ctx = canvas.getContext("2d");
-      if (this.mainTrendChart) {
-        this.mainTrendChart.destroy();
-      }
-
-    const { validOrders, periodExpenses } = this.currentData;
+    const { validOrders, periodExpenses, currency, dailyBreakevenRevenue, netSales, grossProfit } = this.currentData;
     const cogsRate = this.cogsPercent / 100;
     const textMuted = '#64748b';
     const borderColor = 'rgba(202, 213, 226, 0.6)';
@@ -1639,10 +1869,14 @@ window.views.reports = {
     const end = new Date(eY, eM - 1, eD);
 
     let cumulativeSum = 0;
+    let activeDaysCount = 0;
+    let bestDayLabel = "--";
+    let bestDayVal = -1;
 
     for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
       const dateStr = this.getLocalDateStr(d);
-      labels.push(d.toLocaleDateString("en-US", { month: "short", day: "numeric" }));
+      const shortLabel = d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+      labels.push(shortLabel);
 
       const dayOrders = validOrders.filter(o => {
         const orderDate = new Date(o.createdAt);
@@ -1664,6 +1898,12 @@ window.views.reports = {
       const dayTotalCost = dayCOGS + dayExpenseTotal;
       const dayNetProfit = dayRevenue - dayTotalCost;
 
+      if (dayRevenue > 0) activeDaysCount++;
+      if (dayRevenue > bestDayVal) {
+        bestDayVal = dayRevenue;
+        bestDayLabel = shortLabel;
+      }
+
       cumulativeSum += dayNetProfit;
 
       revenuePoints.push(Math.round(dayRevenue));
@@ -1671,6 +1911,25 @@ window.views.reports = {
       profitPoints.push(Math.round(dayNetProfit));
       cumulativeProfitPoints.push(Math.round(cumulativeSum));
     }
+
+    // Update 4-Chip Summary Strip
+    const sumTotalEl = document.getElementById("rep-chart-sum-total");
+    const sumAvgEl = document.getElementById("rep-chart-sum-avg");
+    const sumPeakEl = document.getElementById("rep-chart-sum-peak");
+    const sumProfitEl = document.getElementById("rep-chart-sum-profit");
+    if (sumTotalEl) sumTotalEl.textContent = `${currency}${Math.round(netSales || 0).toLocaleString("en-IN")}`;
+    if (sumAvgEl) sumAvgEl.textContent = `${currency}${activeDaysCount > 0 ? Math.round((netSales || 0) / activeDaysCount).toLocaleString("en-IN") : 0}`;
+    if (sumPeakEl) sumPeakEl.textContent = bestDayVal > 0 ? `${bestDayLabel} (${currency}${Math.round(bestDayVal).toLocaleString("en-IN")})` : "--";
+    if (sumProfitEl) sumProfitEl.textContent = `+${currency}${Math.round(grossProfit || 0).toLocaleString("en-IN")}`;
+
+    const canvas = document.getElementById("repMainTrendCanvas");
+    if (!canvas || typeof Chart === "undefined") return;
+
+    try {
+      const ctx = canvas.getContext("2d");
+      if (this.mainTrendChart) {
+        this.mainTrendChart.destroy();
+      }
 
     // Gradient Fills
     const blueGradient = ctx.createLinearGradient(0, 0, 0, 240);
@@ -1764,6 +2023,18 @@ window.views.reports = {
       ];
     }
 
+    if ((this.activeChartMode === "revenue" || this.activeChartMode === "both") && dailyBreakevenRevenue > 0) {
+      datasets.push({
+        label: `Daily Breakeven (${currency}${Math.round(dailyBreakevenRevenue).toLocaleString("en-IN")})`,
+        data: labels.map(() => Math.round(dailyBreakevenRevenue)),
+        borderColor: "#dc2626",
+        borderWidth: 1.5,
+        borderDash: [6, 4],
+        pointRadius: 0,
+        fill: false
+      });
+    }
+
     this.mainTrendChart = new Chart(ctx, {
       type: "line",
       data: { labels, datasets },
@@ -1805,24 +2076,20 @@ window.views.reports = {
   },
 
   renderDonutChartOnly() {
-    const canvas = document.getElementById("repDonutCanvas");
-    if (!canvas || !this.currentData || typeof Chart === "undefined") return;
+    if (!this.currentData) return;
 
-    try {
-      const ctx = canvas.getContext("2d");
-      if (this.donutBreakdownChart) {
-        this.donutBreakdownChart.destroy();
-      }
-
-    const { validOrders, periodExpenses, categories, products, cashTotal, upiTotal, cardTotal } = this.currentData;
+    const { validOrders, periodExpenses, categories, products, cashTotal, upiTotal, cardTotal, currency } = this.currentData;
     const textMuted = '#64748b';
     const borderColor = 'rgba(202, 213, 226, 0.6)';
+    const esc = window.escapeHtml || ((s) => String(s || "").replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])));
 
     let labels = [];
     let data = [];
     let backgroundColors = [];
+    let centerTitle = "SALES";
 
     if (this.activeDonutMode === "expenses") {
+      centerTitle = "EXPENSES";
       const expCatMap = {};
       periodExpenses.forEach(e => {
         const cat = e.category || "Other expenses";
@@ -1839,11 +2106,12 @@ window.views.reports = {
         backgroundColors = [borderColor];
       }
     } else if (this.activeDonutMode === "payments") {
+      centerTitle = "COLLECTIONS";
       labels = ["Cash in Till", "UPI QR Online", "Card Swiped"];
       data = [Math.round(cashTotal), Math.round(upiTotal), Math.round(cardTotal)];
       backgroundColors = ["#10b981", "#8b5cf6", "#3b82f6"];
     } else {
-      // Default: Categories
+      centerTitle = "MENU SALES";
       const catSalesMap = {};
       categories.forEach(c => { catSalesMap[c.name] = 0; });
 
@@ -1871,6 +2139,45 @@ window.views.reports = {
         backgroundColors = [borderColor];
       }
     }
+
+    const isPlaceholder = (labels.length === 1 && (labels[0] === "No Sales" || labels[0] === "No Operating Expenses"));
+    const totalSum = isPlaceholder ? 0 : data.reduce((s, v) => s + (Number(v) || 0), 0);
+
+    const centerLblEl = document.getElementById("rep-donut-center-lbl");
+    const centerValEl = document.getElementById("rep-donut-center-val");
+    const breakdownEl = document.getElementById("rep-donut-breakdown");
+    if (centerLblEl) centerLblEl.textContent = centerTitle;
+    if (centerValEl) centerValEl.textContent = `${currency}${totalSum.toLocaleString("en-IN")}`;
+    if (breakdownEl) {
+      if (isPlaceholder || totalSum === 0) {
+        breakdownEl.innerHTML = `<span style="font-size: 11px; color: var(--text-muted); font-weight: 600;">No entries recorded in selected period.</span>`;
+      } else {
+        const items = labels.map((lbl, idx) => ({
+          lbl,
+          val: data[idx] || 0,
+          color: backgroundColors[idx % backgroundColors.length],
+          pct: Math.round(((data[idx] || 0) / totalSum) * 100)
+        })).sort((a, b) => b.val - a.val).slice(0, 4);
+        breakdownEl.innerHTML = items.map(it => `
+          <div class="rep-v2-donut-pill">
+            <span style="display: inline-flex; align-items: center; gap: 5px; font-weight: 700; color: var(--text-dark);">
+              <span style="width: 8px; height: 8px; border-radius: 50%; background: ${it.color};"></span>
+              ${esc(it.lbl)}
+            </span>
+            <strong style="color: #1e293b;">${currency}${it.val.toLocaleString("en-IN")} (${it.pct}%)</strong>
+          </div>
+        `).join("");
+      }
+    }
+
+    const canvas = document.getElementById("repDonutCanvas");
+    if (!canvas || typeof Chart === "undefined") return;
+
+    try {
+      const ctx = canvas.getContext("2d");
+      if (this.donutBreakdownChart) {
+        this.donutBreakdownChart.destroy();
+      }
 
     this.donutBreakdownChart = new Chart(ctx, {
       type: "doughnut",
@@ -1913,7 +2220,7 @@ window.views.reports = {
 
   renderHourlyRushChartOnly() {
     const canvas = document.getElementById("repHourlyRushCanvas");
-    if (!canvas || !this.currentData) return;
+    if (!canvas || !this.currentData || typeof Chart === "undefined") return;
 
     const ctx = canvas.getContext("2d");
     if (this.hourlyRushChart) {
@@ -2040,13 +2347,17 @@ window.views.reports = {
     container.innerHTML = dayStats.map(ds => {
       const isTop = ds.dayIdx === bestDayIdx && maxDaySales > 0;
       const avgBill = ds.orders > 0 ? Math.round(ds.sales / ds.orders) : 0;
+      const pctOfBest = maxDaySales > 0 ? Math.round((ds.sales / maxDaySales) * 100) : 0;
       return `
-        <div style="background: ${isTop ? '#fffbeb' : '#f8fafc'}; border: ${isTop ? '1.5px solid #fde68a' : '1px solid var(--border-color)'}; border-radius: 10px; padding: 10px 8px; text-align: center; display: flex; flex-direction: column; justify-content: space-between; gap: 4px;">
+        <div style="background: ${isTop ? '#fffbeb' : '#f8fafc'}; border: ${isTop ? '1.5px solid #fde68a' : '1px solid var(--border-color)'}; border-radius: 12px; padding: 10px 9px; text-align: center; display: flex; flex-direction: column; justify-content: space-between; gap: 5px;">
           <div style="font-size: 11.5px; font-weight: 800; color: ${isTop ? '#b45309' : 'var(--text-dark)'};">
             ${ds.name} ${isTop ? '👑' : ''}
           </div>
           <div style="font-size: 13.5px; font-weight: 900; color: ${isTop ? '#b45309' : '#2563eb'};">
             ${currencySymbol}${Math.round(ds.sales).toLocaleString("en-IN")}
+          </div>
+          <div style="width: 100%; height: 4px; background: #e2e8f0; border-radius: 999px; overflow: hidden;">
+            <div style="width: ${pctOfBest}%; height: 100%; background: ${isTop ? '#f59e0b' : '#2563eb'}; border-radius: 999px;"></div>
           </div>
           <div style="font-size: 10px; color: var(--text-muted); font-weight: 600;">
             ${ds.orders} bills • Avg ${currencySymbol}${avgBill}
@@ -2507,10 +2818,14 @@ window.views.reports = {
       confirmText: "Save & Recalculate",
       cancelText: "Cancel",
       onConfirm: () => {
-        const rent = Math.max(0, Number(document.getElementById("fx-rent")?.value) || 0);
-        const salaries = Math.max(0, Number(document.getElementById("fx-salaries")?.value) || 0);
-        const utilities = Math.max(0, Number(document.getElementById("fx-utilities")?.value) || 0);
-        const other = Math.max(0, Number(document.getElementById("fx-other")?.value) || 0);
+        const readFx = (id) => {
+          const el = document.getElementById(id);
+          return Math.max(0, Number(el ? el.value : 0) || 0);
+        };
+        const rent = readFx("fx-rent");
+        const salaries = readFx("fx-salaries");
+        const utilities = readFx("fx-utilities");
+        const other = readFx("fx-other");
 
         const latest = (window.db && window.db.get("settings")) || {};
         latest.fixedMonthlyOverheads = { rent, salaries, utilities, other };
@@ -2535,10 +2850,11 @@ window.views.reports = {
   updateFixedPreview() {
     const settings = (window.db && window.db.get("settings")) || {};
     const currency = settings.currencySymbol || "₹";
-    const total = (Number(document.getElementById("fx-rent")?.value) || 0)
-      + (Number(document.getElementById("fx-salaries")?.value) || 0)
-      + (Number(document.getElementById("fx-utilities")?.value) || 0)
-      + (Number(document.getElementById("fx-other")?.value) || 0);
+    const valOf = (id) => {
+      const el = document.getElementById(id);
+      return Number(el ? el.value : 0) || 0;
+    };
+    const total = valOf("fx-rent") + valOf("fx-salaries") + valOf("fx-utilities") + valOf("fx-other");
     const daily = total / 30;
     const hourly = Math.round(daily / 15);
     const marginRate = (this.currentData && this.currentData.grossMarginPct)

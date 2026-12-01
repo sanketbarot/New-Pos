@@ -73,8 +73,8 @@
 
   <!-- MAIN SYSTEM LAYOUT CONTAINER -->
   <div id="app-container" style="display: none;">
-    <!-- LEFT SIDEBAR -->
-    <aside class="sidebar">
+    <!-- LEFT SIDEBAR (Executive v2.0) -->
+    <aside class="sidebar" id="app-sidebar">
       <div class="brand-section">
         <div class="brand-logo-container">
           <div class="brand-logo">
@@ -84,38 +84,60 @@
         </div>
         <div class="brand-text-block">
           <div class="brand-title-row">
-            <span class="brand-title">CRUST & CHILLY</span>
+            <span class="brand-title">CRUST &amp; CHILLY</span>
             <span class="brand-pos-tag">POS v2.0</span>
           </div>
           <span class="brand-terminal-subtitle">Executive Cloud Terminal</span>
         </div>
+        <button type="button" class="sidebar-collapse-btn" id="btn-sidebar-collapse" title="Collapse / Expand Sidebar">
+          <i class="fa-solid fa-angles-left" id="icon-sidebar-collapse"></i>
+        </button>
       </div>
 
-      <nav style="flex-grow: 1; display: flex; flex-direction: column;">
+      <nav class="sidebar-nav-scroll" style="flex-grow: 1; display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden;">
         <ul class="nav-menu">
-          <li class="nav-item active" data-view="dashboard">
-            <a href="#dashboard"><i class="fa-solid fa-chart-pie"></i><span>Executive Dashboard</span></a>
+          <li class="nav-item active" data-view="dashboard" title="Executive Dashboard (Alt+1)">
+            <a href="#dashboard">
+              <i class="fa-solid fa-chart-pie"></i>
+              <span class="nav-label-text">Executive Dashboard</span>
+            </a>
           </li>
-          <li class="nav-item" data-view="pos">
-            <a href="#pos"><i class="fa-solid fa-receipt"></i><span>POS Billing Terminal</span></a>
+          <li class="nav-item" data-view="pos" title="POS Billing Terminal (Alt+2)">
+            <a href="#pos">
+              <i class="fa-solid fa-receipt"></i>
+              <span class="nav-label-text">POS Billing Terminal</span>
+            </a>
           </li>
-          <li class="nav-item" data-view="orders">
-            <a href="#orders"><i class="fa-solid fa-kitchen-set"></i><span>Kitchen Display (KDS)</span></a>
+          <li class="nav-item" data-view="orders" title="Kitchen Display KDS (Alt+3)">
+            <a href="#orders">
+              <i class="fa-solid fa-kitchen-set"></i>
+              <span class="nav-label-text">Kitchen Display (KDS)</span>
+              <span class="nav-live-badge badge-kds" id="nav-badge-kds" style="display: none;">0</span>
+            </a>
           </li>
-          <li class="nav-item" data-view="menu">
-            <a href="#menu"><i class="fa-solid fa-burger"></i><span>Menu Management</span></a>
+          <li class="nav-item" data-view="menu" title="Menu Management (Alt+4)">
+            <a href="#menu">
+              <i class="fa-solid fa-burger"></i>
+              <span class="nav-label-text">Menu Management</span>
+            </a>
           </li>
-          <li class="nav-item" data-view="counter">
-            <a href="#counter"><i class="fa-solid fa-cash-register"></i><span>Daily Counter & Bills</span></a>
+          <li class="nav-item" data-view="counter" title="Daily Counter &amp; Bills (Alt+5)">
+            <a href="#counter">
+              <i class="fa-solid fa-cash-register"></i>
+              <span class="nav-label-text">Daily Counter &amp; Bills</span>
+            </a>
           </li>
-          <li class="nav-item" data-view="reports">
-            <a href="#reports"><i class="fa-solid fa-chart-line"></i><span>Sales & Profit Analytics</span></a>
+          <li class="nav-item" data-view="reports" title="Sales &amp; Profit Analytics (Alt+6)">
+            <a href="#reports">
+              <i class="fa-solid fa-chart-line"></i>
+              <span class="nav-label-text">Sales &amp; Profit Analytics</span>
+            </a>
           </li>
         </ul>
       </nav>
 
       <!-- Today's Live Pulse Summary Card in Sidebar (Executive Micro-Dashboard) -->
-      <div class="sidebar-summary-card" onclick="views.counter && app.switchView('counter')" title="Click to view Cash Drawer & Bills History">
+      <div class="sidebar-summary-card" id="sidebar-summary-card" onclick="views.counter && app.switchView('counter')" title="Click card to open Daily Counter &amp; Bills">
         <div class="sidebar-summary-header">
           <div class="summary-header-title">
             <span class="summary-bolt-icon"><i class="fa-solid fa-bolt"></i></span>
@@ -128,20 +150,41 @@
           </div>
         </div>
 
-        <!-- Hero Metric: Today's Gross Sales -->
+        <!-- 3-Mode Interactive Pulse Switcher (Sales | Cash | Profit) -->
+        <div class="sidebar-pulse-tabs" id="sidebar-pulse-tabs" onclick="event.stopPropagation();">
+          <button type="button" class="sidebar-pulse-tab active" data-pmode="sales">Sales</button>
+          <button type="button" class="sidebar-pulse-tab" data-pmode="cash">Cash</button>
+          <button type="button" class="sidebar-pulse-tab" data-pmode="profit">Profit</button>
+        </div>
+
+        <!-- Hero Metric -->
         <div class="summary-hero-metric">
-          <div class="summary-hero-label">Today's Gross Sales</div>
+          <div class="sidebar-pulse-hero-top">
+            <span class="summary-hero-label" id="sidebar-pulse-hero-lbl">TODAY'S SALES</span>
+            <span class="sidebar-pulse-net-tag" id="sidebar-pulse-profit-tag">Net +₹0</span>
+          </div>
           <div class="summary-hero-val" id="sidebar-summary-sales">₹0</div>
+        </div>
+
+        <!-- Breakeven & Payment Split Mini-Bars -->
+        <div class="sidebar-pulse-progress-wrap">
+          <div class="sidebar-pulse-prog-row">
+            <span id="sidebar-pulse-be-label">0% B/E</span>
+            <strong id="sidebar-pulse-mix-label">0% Digital</strong>
+          </div>
+          <div class="sidebar-pulse-bar-track">
+            <div class="sidebar-pulse-bar-fill" id="sidebar-pulse-be-fill" style="width: 0%;"></div>
+          </div>
         </div>
 
         <!-- Micro-Metrics 2-Column Grid -->
         <div class="summary-stats-grid">
           <div class="summary-stat-box">
-            <div class="stat-box-label"><i class="fa-solid fa-receipt"></i> Bills</div>
+            <div class="stat-box-label" id="sidebar-stat-1-lbl"><i class="fa-solid fa-receipt"></i> Bills</div>
             <div class="stat-box-val" id="sidebar-summary-orders">0</div>
           </div>
           <div class="summary-stat-box">
-            <div class="stat-box-label"><i class="fa-solid fa-chart-pie"></i> Avg Ticket</div>
+            <div class="stat-box-label" id="sidebar-stat-2-lbl"><i class="fa-solid fa-chart-pie"></i> Avg Ticket</div>
             <div class="stat-box-val" id="sidebar-summary-avg">₹0</div>
           </div>
         </div>

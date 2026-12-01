@@ -75,7 +75,7 @@ window.views.orders = {
   historyStatusFilter: "all", // 'all' | 'active' | 'completed' | 'cancelled'
   dishFilter: null, // null | dishName
   rushOnlyFilter: false,
-  layoutMode: "3-lane", // '3-lane' clean focus default | '4-lane' (+Closed)
+  layoutMode: "4-lane", // '4-lane' shows all 4 columns by default | '3-lane' hides closed
   prioritySort: "fifo", // 'fifo' | 'overdue' | 'newest'
   searchQuery: "",
   checkedItems: {},
@@ -752,7 +752,7 @@ window.views.orders = {
         </div>
 
         ${dishAggregatorList.length > 0 ? `
-          <div class="kds-inline-batch-wrap" style="width:100%; border-top:1px dashed #e2e8f0; padding-top:8px; margin-top:2px;">
+          <div class="kds-inline-batch-wrap">
             <div class="kds-agg-title"><i class="fa-solid fa-fire-burner"></i> Cooking Now:</div>
             <div class="kds-agg-items">
               ${dishAggregatorList.slice(0, 8).map(([dishName, count]) => {

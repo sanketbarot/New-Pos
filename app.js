@@ -160,7 +160,7 @@ window.customModal = {
 try {
   localStorage.removeItem("cc_pos_theme");
   document.body.removeAttribute("data-theme");
-} catch (e) {}
+} catch (e) { }
 
 // Initialize views object namespace safely
 window.views = window.views || {};
@@ -176,7 +176,7 @@ const app = {
     try {
       localStorage.removeItem("cc_pos_theme");
       document.body.removeAttribute("data-theme");
-    } catch (e) {}
+    } catch (e) { }
 
     // Bind Session authentication
     const loginForm = document.getElementById("login-form");
@@ -255,7 +255,7 @@ const app = {
         _pendingKeys.clear();
         this.updateSidebarSummary();
         if (window.businessIntel && typeof window.businessIntel.refreshAll === "function") {
-          try { window.businessIntel.refreshAll(); } catch (e) {}
+          try { window.businessIntel.refreshAll(); } catch (e) { }
         }
         const relevant = keys.some(k => ["orders", "products", "categories", "expenses", "purchases", "ingredients", "settings"].includes(k));
         if (!relevant) return;
@@ -272,7 +272,7 @@ const app = {
       if (detail.source === "cloud") {
         this.onCloudUpdate(detail.key, detail.val);
         if (window.businessIntel && typeof window.businessIntel.refreshAll === "function") {
-          try { window.businessIntel.refreshAll(); } catch (err) {}
+          try { window.businessIntel.refreshAll(); } catch (err) { }
         }
       } else {
         scheduleReactiveRefresh(detail.key, "local");
@@ -292,11 +292,89 @@ const app = {
     // Bind route listener
     window.onhashchange = () => this.route();
 
+    // Setup Sidebar v2.0 interactive collapse, keyboard shortcuts & quick dock
+    this.setupSidebarEnhancements();
+
     // Setup PWA Service Worker and Install Prompts
     this.setupPWA();
 
     // Start header timer
     this.startHeaderTimer();
+  },
+
+  setupSidebarEnhancements() {
+    if (this._sidebarEnhReady) return;
+    this._sidebarEnhReady = true;
+
+    const sidebar = document.getElementById("app-sidebar") || document.querySelector(".sidebar");
+    const btnCollapse = document.getElementById("btn-sidebar-collapse");
+    const iconCollapse = document.getElementById("icon-sidebar-collapse");
+
+    const applyCollapseState = (collapsed) => {
+      if (!sidebar) return;
+      if (collapsed) {
+        sidebar.classList.add("sidebar-collapsed");
+        if (iconCollapse) iconCollapse.className = "fa-solid fa-angles-right";
+      } else {
+        sidebar.classList.remove("sidebar-collapsed");
+        if (iconCollapse) iconCollapse.className = "fa-solid fa-angles-left";
+      }
+    };
+
+    try {
+      applyCollapseState(localStorage.getItem("crust_sidebar_collapsed") === "true");
+    } catch (e) { }
+
+    if (btnCollapse) {
+      btnCollapse.onclick = () => {
+        const next = !(sidebar && sidebar.classList.contains("sidebar-collapsed"));
+        applyCollapseState(next);
+        try { localStorage.setItem("crust_sidebar_collapsed", next ? "true" : "false"); } catch (e) { }
+      };
+    }
+
+    // Sidebar Register Pulse Mode Switcher (Sales | Cash | Profit)
+    let savedMode = "sales";
+    try {
+      const m = localStorage.getItem("crust_sidebar_pulse_mode");
+      if (m === "sales" || m === "cash" || m === "profit") savedMode = m;
+    } catch (e) { }
+    this._sidebarPulseMode = savedMode;
+    const pulseTabsWrap = document.getElementById("sidebar-pulse-tabs");
+    if (pulseTabsWrap && typeof pulseTabsWrap.querySelectorAll === "function") {
+      const tabs = pulseTabsWrap.querySelectorAll(".sidebar-pulse-tab");
+      const syncTabBtns = (activeMode) => {
+        Array.prototype.forEach.call(tabs, (b) => {
+          if (!b || !b.classList) return;
+          if (b.dataset && b.dataset.pmode === activeMode) b.classList.add("active");
+          else b.classList.remove("active");
+        });
+      };
+      syncTabBtns(this._sidebarPulseMode);
+      Array.prototype.forEach.call(tabs, (btn) => {
+        btn.onclick = (e) => {
+          if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+          const nextMode = (btn.dataset && btn.dataset.pmode) || "sales";
+          this._sidebarPulseMode = nextMode;
+          syncTabBtns(nextMode);
+          try { localStorage.setItem("crust_sidebar_pulse_mode", nextMode); } catch (err) { }
+          this.updateSidebarSummary();
+        };
+      });
+    }
+
+    // Global Alt+1..6 Quick Navigation Shortcuts
+    const shortcutRoutes = ["dashboard", "pos", "orders", "menu", "counter", "reports"];
+    document.addEventListener("keydown", (e) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey) return;
+      const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
+      if (tag === "input" || tag === "textarea" || tag === "select") return;
+      const idx = parseInt(e.key, 10) - 1;
+      if (idx >= 0 && idx < shortcutRoutes.length && this.currentUser) {
+        e.preventDefault();
+        this.switchView(shortcutRoutes[idx]);
+      }
+    });
   },
 
   setupCloudSyncUI() {
@@ -414,7 +492,7 @@ const app = {
             // Check for new updates whenever user returns to the mobile app
             document.addEventListener("visibilitychange", () => {
               if (document.visibilityState === "visible") {
-                reg.update().catch(() => {});
+                reg.update().catch(() => { });
               }
             });
           })
@@ -604,7 +682,7 @@ const app = {
     window.showToast(isTest ? `Test Alert મોકલ્યો! (Order #${ordNo} — ₹${total})` : `New Order #${ordNo} — ₹${total}`, "success");
 
     if (navigator.vibrate) {
-      try { navigator.vibrate([180, 80, 180]); } catch (e) {}
+      try { navigator.vibrate([180, 80, 180]); } catch (e) { }
     }
 
     if ("Notification" in window && Notification.permission === "granted") {
@@ -624,9 +702,9 @@ const app = {
             }
             new Notification(title, options);
           })
-          .catch(() => { try { new Notification(title, options); } catch (e) {} });
+          .catch(() => { try { new Notification(title, options); } catch (e) { } });
       } else {
-        try { new Notification(title, options); } catch (e) {}
+        try { new Notification(title, options); } catch (e) { }
       }
     }
   },
@@ -645,7 +723,7 @@ const app = {
 
     if (newOrders.length > 0) {
       if (window.soundAlerts && typeof window.soundAlerts.playNewOrderSound === "function") {
-        try { window.soundAlerts.playNewOrderSound(); } catch (e) {}
+        try { window.soundAlerts.playNewOrderSound(); } catch (e) { }
       }
       this.notifyNewOrder(newOrders[0], false);
     }
@@ -767,7 +845,7 @@ const app = {
         manager: ["dashboard", "reports", "counter", "pos", "orders", "menu"],
         staff: ["pos", "orders"]
       };
-      
+
       const allAppViews = ["dashboard", "reports", "counter", "pos", "orders", "menu"];
       let permsChanged = false;
       if (!permissions.admin) { permissions.admin = [...allAppViews]; permsChanged = true; }
@@ -833,7 +911,7 @@ const app = {
       manager: allAppViews,
       staff: ["pos", "orders"]
     };
-    
+
     // Admin role has unconditional 100% full access to all sections
     const allowedViews = (role === "admin") ? allAppViews : (permissions[role] || ["pos", "orders"]);
 
@@ -1029,30 +1107,97 @@ const app = {
   },
 
   updateSidebarSummary() {
-    const orders = window.db.get("orders") || [];
-    const today = new Date().toDateString();
+    const orders = (window.db && window.db.get("orders")) || [];
+    const expenses = (window.db && window.db.get("expenses")) || [];
+    const products = (window.db && window.db.get("products")) || [];
+    const now = (window.testClock && typeof window.testClock.getNow === "function")
+      ? window.testClock.getNow()
+      : new Date();
 
-    const yesterdayDate = new Date();
+    const toDateKey = (dt) => {
+      if (!dt) return "";
+      if (window.db && typeof window.db.getLocalDateKey === "function") {
+        return window.db.getLocalDateKey(dt);
+      }
+      const d = (dt instanceof Date) ? dt : new Date(dt);
+      if (isNaN(d.getTime())) return String(dt).substring(0, 10);
+      const p2 = n => (String(n).length < 2 ? "0" + n : String(n));
+      return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+    };
+
+    const todayKey = toDateKey(now);
+    const yesterdayDate = new Date(now.getTime());
     yesterdayDate.setDate(yesterdayDate.getDate() - 1);
-    const yesterdayStr = yesterdayDate.toDateString();
+    const yesterdayKey = toDateKey(yesterdayDate);
 
     // Filter non-cancelled orders from today
-    const todayOrders = orders.filter(o => {
-      if (!o || !o.createdAt || o.status === "Cancelled") return false;
-      const d = new Date(o.createdAt);
-      return !isNaN(d.getTime()) && d.toDateString() === today;
-    });
+    const todayOrders = orders.filter(o => o && o.createdAt && o.status !== "Cancelled" && toDateKey(o.createdAt) === todayKey);
     const totalOrdersCount = todayOrders.length;
     const totalSalesAmount = todayOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
     const avgOrderValue = totalOrdersCount > 0 ? (totalSalesAmount / totalOrdersCount) : 0;
 
-    // Filter non-cancelled orders from yesterday
-    const yesterdayOrders = orders.filter(o => {
-      if (!o || !o.createdAt || o.status === "Cancelled") return false;
-      const d = new Date(o.createdAt);
-      return !isNaN(d.getTime()) && d.toDateString() === yesterdayStr;
+    // Cash, Digital & Expense Breakdown
+    let cashSales = 0;
+    let digitalSales = 0;
+    let cashBillsCount = 0;
+    todayOrders.forEach(o => {
+      const pm = (o.paymentMethod || "Cash").toLowerCase();
+      const tot = Number(o.total) || 0;
+      if (pm === "cash") {
+        cashSales += tot;
+        cashBillsCount++;
+      } else if (pm === "upi" || pm === "card") {
+        digitalSales += tot;
+      } else if (pm === "split" && o.splitDetails) {
+        const c = Number(o.splitDetails.cash) || 0;
+        cashSales += c;
+        if (c > 0) cashBillsCount++;
+        digitalSales += (Number(o.splitDetails.upi) || 0) + (Number(o.splitDetails.card) || 0);
+      } else {
+        cashSales += tot;
+        cashBillsCount++;
+      }
     });
+    const cashlessPct = totalSalesAmount > 0 ? Math.min(100, Math.round((digitalSales / totalSalesAmount) * 100)) : 0;
+
+    // Filter non-cancelled orders from yesterday
+    const yesterdayOrders = orders.filter(o => o && o.createdAt && o.status !== "Cancelled" && toDateKey(o.createdAt) === yesterdayKey);
     const yesterdaySalesAmount = yesterdayOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+
+    // Fixed Overhead & Breakeven alignment + Till Cash
+    const settings = (window.db && window.db.get("settings")) || {};
+    const parsedFloat = Number(settings.openingFloat);
+    const openingFloat = (settings.openingFloat !== undefined && settings.openingFloat !== "" && !isNaN(parsedFloat)) ? parsedFloat : 1000;
+    const todayExpenseList = expenses.filter(e => e && (e.date || toDateKey(e.createdAt)) === todayKey);
+    const todayExpenses = todayExpenseList.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+    const todayCashExpenses = todayExpenseList
+      .filter(e => (e.paymentMode || e.paymentMethod || "Cash").toLowerCase() === "cash")
+      .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+    const expectedTillCash = Math.round(openingFloat + cashSales - todayCashExpenses);
+
+    const fin = (window.db && typeof window.db.calculateOrdersFinancials === "function")
+      ? window.db.calculateOrdersFinancials(todayOrders)
+      : { totalCOGS: totalSalesAmount * 0.32, grossProfit: totalSalesAmount * 0.68 };
+    const beMetrics = (window.db && typeof window.db.getFixedOverheadMetrics === "function")
+      ? window.db.getFixedOverheadMetrics({
+        grossSales: totalSalesAmount,
+        cogs: fin.totalCOGS,
+        loggedExpenses: todayExpenses,
+        daysInPeriod: 1,
+        avgOrderValue,
+        targetDateStr: todayKey,
+        enableCarryForward: true
+      })
+      : null;
+
+    const totalCombinedRounded = beMetrics ? Math.round(beMetrics.totalCombinedExpenses || 0) : Math.round(todayExpenses);
+    const grossDishProfit = Math.max(0, Math.round(fin.grossProfit || 0));
+    const carryCredit = beMetrics ? Math.round(beMetrics.carrySurplusCreditLeft || 0) : 0;
+    const rawNetProfit = (grossDishProfit + carryCredit) - totalCombinedRounded;
+    const dishMarginPct = totalSalesAmount > 0 ? Math.round((grossDishProfit / totalSalesAmount) * 100) : 68;
+    const bePct = totalCombinedRounded > 0
+      ? Math.min(100, Math.round(((grossDishProfit + carryCredit) / totalCombinedRounded) * 100))
+      : (totalSalesAmount > 0 ? 100 : 0);
 
     let growthPercent = 0;
     let isPositive = true;
@@ -1063,19 +1208,81 @@ const app = {
     } else if (totalSalesAmount > 0) {
       growthPercent = 100;
       isPositive = true;
-    } else {
-      growthPercent = 0;
-      isPositive = true;
     }
 
+    const mode = this._sidebarPulseMode || "sales";
+    const heroLblEl = document.getElementById("sidebar-pulse-hero-lbl");
     const ordersEl = document.getElementById("sidebar-summary-orders");
     const salesEl = document.getElementById("sidebar-summary-sales");
     const avgEl = document.getElementById("sidebar-summary-avg");
+    const stat1LblEl = document.getElementById("sidebar-stat-1-lbl");
+    const stat2LblEl = document.getElementById("sidebar-stat-2-lbl");
     const growthEl = document.getElementById("sidebar-summary-growth");
+    const profitTagEl = document.getElementById("sidebar-pulse-profit-tag");
+    const beLabelEl = document.getElementById("sidebar-pulse-be-label");
+    const beFillEl = document.getElementById("sidebar-pulse-be-fill");
+    const mixLabelEl = document.getElementById("sidebar-pulse-mix-label");
 
-    if (ordersEl) ordersEl.textContent = totalOrdersCount;
-    if (salesEl) salesEl.textContent = `₹${Math.round(totalSalesAmount).toLocaleString()}`;
-    if (avgEl) avgEl.textContent = `₹${Math.round(avgOrderValue)}`;
+    if (mode === "cash") {
+      if (heroLblEl) heroLblEl.textContent = "EXPECTED IN TILL";
+      if (salesEl) salesEl.textContent = `₹${expectedTillCash.toLocaleString("en-IN")}`;
+      if (profitTagEl) {
+        profitTagEl.textContent = `Cash ₹${Math.round(cashSales).toLocaleString("en-IN")}`;
+        profitTagEl.style.color = "#059669";
+        profitTagEl.style.background = "#ecfdf5";
+      }
+      if (stat1LblEl) stat1LblEl.innerHTML = `<i class="fa-solid fa-money-bill-wave"></i> Cash Sales`;
+      if (ordersEl) ordersEl.textContent = `₹${Math.round(cashSales).toLocaleString("en-IN")}`;
+      if (stat2LblEl) stat2LblEl.innerHTML = `<i class="fa-solid fa-arrow-up-right-from-square"></i> Cash Out`;
+      if (avgEl) avgEl.textContent = `₹${Math.round(todayCashExpenses).toLocaleString("en-IN")}`;
+      if (beLabelEl) beLabelEl.textContent = `${100 - cashlessPct}% Cash (${cashBillsCount})`;
+      if (mixLabelEl) mixLabelEl.textContent = `Float ₹${openingFloat}`;
+      if (beFillEl) {
+        beFillEl.style.width = `${100 - cashlessPct}%`;
+        beFillEl.style.background = "#10b981";
+      }
+    } else if (mode === "profit") {
+      if (heroLblEl) heroLblEl.textContent = "DISH PROFIT EARNED";
+      if (salesEl) salesEl.textContent = `₹${grossDishProfit.toLocaleString("en-IN")}`;
+      if (profitTagEl) {
+        profitTagEl.textContent = `${dishMarginPct}% Margin`;
+        profitTagEl.style.color = "#2563eb";
+        profitTagEl.style.background = "#eff6ff";
+      }
+      if (stat1LblEl) stat1LblEl.innerHTML = `<i class="fa-solid fa-receipt"></i> Total Exp`;
+      if (ordersEl) ordersEl.textContent = `₹${totalCombinedRounded.toLocaleString("en-IN")}`;
+      if (stat2LblEl) stat2LblEl.innerHTML = `<i class="fa-solid fa-sack-dollar"></i> Net P&L`;
+      if (avgEl) {
+        const nSign = rawNetProfit >= 0 ? "+" : "-";
+        avgEl.textContent = `${nSign}₹${Math.abs(rawNetProfit).toLocaleString("en-IN")}`;
+      }
+      if (beLabelEl) beLabelEl.textContent = `${bePct}% B/E`;
+      if (mixLabelEl) mixLabelEl.textContent = rawNetProfit >= 0 ? "Surplus" : `Left ₹${Math.max(0, totalCombinedRounded - (grossDishProfit + carryCredit))}`;
+      if (beFillEl) {
+        beFillEl.style.width = `${bePct}%`;
+        beFillEl.style.background = bePct >= 100 ? "#10b981" : "#f59e0b";
+      }
+    } else {
+      if (heroLblEl) heroLblEl.textContent = "TODAY'S SALES";
+      if (stat1LblEl) stat1LblEl.innerHTML = `<i class="fa-solid fa-receipt"></i> Bills`;
+      if (stat2LblEl) stat2LblEl.innerHTML = `<i class="fa-solid fa-chart-pie"></i> Avg Ticket`;
+      if (ordersEl) ordersEl.textContent = totalOrdersCount;
+      if (salesEl) salesEl.textContent = `₹${Math.round(totalSalesAmount).toLocaleString("en-IN")}`;
+      if (avgEl) avgEl.textContent = `₹${Math.round(avgOrderValue).toLocaleString("en-IN")}`;
+      if (profitTagEl) {
+        const sign = rawNetProfit >= 0 ? "+" : "-";
+        profitTagEl.textContent = `Net ${sign}₹${Math.abs(rawNetProfit).toLocaleString("en-IN")}`;
+        profitTagEl.style.color = rawNetProfit >= 0 ? "#059669" : "#dc2626";
+        profitTagEl.style.background = rawNetProfit >= 0 ? "#ecfdf5" : "#fef2f2";
+      }
+      if (beLabelEl) beLabelEl.textContent = `${bePct}% B/E`;
+      if (beFillEl) {
+        beFillEl.style.width = `${bePct}%`;
+        beFillEl.style.background = bePct >= 100 ? "#10b981" : bePct >= 50 ? "#ff7a45" : "#2563eb";
+      }
+      if (mixLabelEl) mixLabelEl.textContent = `${cashlessPct}% Digital`;
+    }
+
     if (growthEl) {
       const formattedPercent = Math.abs(growthPercent).toFixed(1);
       const icon = isPositive ? "fa-arrow-trend-up" : "fa-arrow-trend-down";
@@ -1083,10 +1290,27 @@ const app = {
       const bg = isPositive ? "#ecfdf5" : "#fef2f2";
       const border = isPositive ? "#a7f3d0" : "#fecaca";
       const sign = isPositive ? "+" : "-";
+      const yestHint = yesterdaySalesAmount > 0 ? `vs ₹${Math.round(yesterdaySalesAmount).toLocaleString("en-IN")} yest` : "vs yesterday";
       growthEl.style.color = color;
       growthEl.style.background = bg;
       growthEl.style.borderColor = border;
-      growthEl.innerHTML = `<span class="growth-pill-badge" style="color: ${color};"><i class="fa-solid ${icon}"></i> ${sign}${formattedPercent}%</span> <span class="growth-pill-sub">vs yesterday</span>`;
+      growthEl.innerHTML = `<span class="growth-pill-badge" style="color: ${color};"><i class="fa-solid ${icon}"></i> ${sign}${formattedPercent}%</span> <span class="growth-pill-sub">${yestHint}</span>`;
+    }
+
+    this.updateSidebarNavBadges(orders, todayKey, products);
+  },
+
+  updateSidebarNavBadges(orders) {
+    // Show remaining pending/preparing orders count on KDS only
+    const kdsBadge = document.getElementById("nav-badge-kds");
+    if (kdsBadge) {
+      const remainingKds = (orders || []).filter(o => o && (o.status === "Pending" || o.status === "Preparing")).length;
+      if (remainingKds > 0) {
+        kdsBadge.style.display = "inline-flex";
+        kdsBadge.textContent = remainingKds;
+      } else {
+        kdsBadge.style.display = "none";
+      }
     }
   }
 };

@@ -11,11 +11,71 @@ window.views.menu = {
   selectedCategory: "all",
   statusFilter: "all", // 'all' | 'in-stock' | 'out-of-stock' | 'veg' | 'non-veg' | 'high-margin' | 'low-margin' | 'recipe-set' | 'recipe-missing'
   marginTierFilter: null, // null | 'high' | 'med' | 'warn' | 'crit'
-  sortBy: "recipe-desc", // 'name-asc' | 'name-desc' | 'price-asc' | 'price-desc' | 'margin-desc' | 'recipe-desc'
+  sortBy: "recipe-desc", // 'name-asc' | 'name-desc' | 'price-asc' | 'price-desc' | 'margin-desc' | 'margin-asc' | 'profit7d-desc' | 'recipe-desc'
   viewMode: "table", // 'table' | 'grid'
   benchmarkCogsPercent: 32, // Default 32% Food Cost / COGS benchmark matching Reports suite
   selectedProductIds: new Set(), // Set of selected IDs for multi-select bulk operations
   showQuickAddBar: false, // Inline fast quick-add bar toggle
+  showCategoryChart: false, // Collapsible category margin chart
+  categoryChart: null,
+  _boundDbUpdate: null,
+
+  esc(s) {
+    if (window.escapeHtml) return window.escapeHtml(s);
+    return String(s || "").replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  },
+
+  getReferenceNow() {
+    if (window.testClock && typeof window.testClock.getNow === "function") {
+      return window.testClock.getNow();
+    }
+    return new Date();
+  },
+
+  getSalesDemandMap(products) {
+    const orders = (window.db && window.db.get("orders")) || [];
+    const now = this.getReferenceNow();
+    const startDt = new Date(now.getTime());
+    startDt.setDate(startDt.getDate() - 6);
+    const pad2 = n => (String(n).length < 2 ? "0" + n : String(n));
+    const toKey = d => (window.db && typeof window.db.getLocalDateKey === "function")
+      ? window.db.getLocalDateKey(d)
+      : `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+    const startKey = toKey(startDt);
+    const endKey = toKey(now);
+
+    const map = {};
+    const costById = {};
+    const costByName = {};
+    (products || []).forEach(p => {
+      const ci = this.calculateProductCost(p);
+      costById[p.id] = ci;
+      costByName[String(p.name || "").trim().toLowerCase()] = ci;
+    });
+
+    orders.forEach(o => {
+      if (!o || o.status === "Cancelled" || !o.createdAt) return;
+      const d = new Date(o.createdAt);
+      const dk = !isNaN(d.getTime()) ? toKey(d) : String(o.createdAt).substring(0, 10);
+      if (dk < startKey || dk > endKey) return;
+      (o.items || []).forEach(it => {
+        const q = Number(it.quantity) || 1;
+        const rev = Number(it.lineTotal) || ((Number(it.price) || 0) * q);
+        const key = it.productId || String(it.name || "").trim().toLowerCase();
+        const ci = (it.productId && costById[it.productId]) || costByName[String(it.name || "").trim().toLowerCase()];
+        const cogs = ci ? (ci.foodCost * q) : (rev * 0.32);
+        if (!map[key]) map[key] = { qty: 0, rev: 0, profit: 0 };
+        map[key].qty += q;
+        map[key].rev += rev;
+        map[key].profit += Math.max(0, rev - cogs);
+      });
+    });
+    return map;
+  },
+
+  getDishDemand(p, demandMap) {
+    return demandMap[p.id] || demandMap[String(p.name || "").trim().toLowerCase()] || { qty: 0, rev: 0, profit: 0 };
+  },
 
   // Standard raw ingredient reference unit costs (INR) for warehouse stock valuation & portion costing
   ingredientCostMap: {
@@ -97,6 +157,16 @@ window.views.menu = {
     const categories = (window.db && window.db.get("categories")) || [];
     const currentUser = (window.db && window.db.getCurrentUser()) || {};
     const isAdmin = currentUser.role === "admin";
+
+    if (!this._boundDbUpdate) {
+      this._boundDbUpdate = () => {
+        if (!document.getElementById("menu-content-mount")) return;
+        const activeEl = document.activeElement;
+        if (activeEl && (activeEl.id === "menu-search-input" || activeEl.id === "qa-dish-name" || activeEl.id === "qa-dish-price")) return;
+        this.render();
+      };
+      window.addEventListener("db-update", this._boundDbUpdate);
+    }
 
     container.innerHTML = `
       <div class="view-animate" style="display: flex; flex-direction: column; gap: 14px; max-width: 100%; width: 100%;">
@@ -261,67 +331,13 @@ window.views.menu = {
   // =========================================================================
   // 1. PRODUCTS MANAGEMENT & CATALOG ENGINEERING
   // =========================================================================
-  renderProducts(mount) {
-    const products = (window.db && window.db.get("products")) || [];
-    const categories = (window.db && window.db.get("categories")) || [];
-    const settings = (window.db && window.db.get("settings")) || {};
-    const currency = settings.currencySymbol || "₹";
+  getFilteredMenuProducts(products, categories, demandMap) {
+    let filtered = products.slice();
 
-    // Compute Executive Scorecard Metrics
-    const totalCount = products.length;
-    const availableCount = products.filter(p => p.available !== false).length;
-    const outOfStockCount = totalCount - availableCount;
-    const vegCount = products.filter(p => p.veg !== false).length;
-    const nonVegCount = totalCount - vegCount;
-
-    // Pricing & Margin Stats
-    let totalPriceSum = 0;
-    let minPrice = Infinity;
-    let maxPrice = 0;
-    let totalMarginSum = 0;
-    let totalFoodCostSum = 0;
-    let customCostCount = 0;
-    let recipesMappedCount = 0;
-
-    // Margin Tier Buckets
-    let highMarginCount = 0; // >= 65%
-    let medMarginCount = 0;  // 50-64%
-    let warnMarginCount = 0; // 35-49%
-    let critMarginCount = 0; // < 35%
-
-    products.forEach(p => {
-      const price = Number(p.price) || 0;
-      totalPriceSum += price;
-      if (price < minPrice) minPrice = price;
-      if (price > maxPrice) maxPrice = price;
-
-      const costInfo = this.calculateProductCost(p);
-      totalMarginSum += costInfo.marginPct;
-      totalFoodCostSum += costInfo.foodCost;
-      if (costInfo.isCustom || costInfo.isFromRecipe) customCostCount++;
-      if (costInfo.hasRecipe) recipesMappedCount++;
-
-      if (costInfo.marginTier === "high") highMarginCount++;
-      else if (costInfo.marginTier === "med") medMarginCount++;
-      else if (costInfo.marginTier === "warn") warnMarginCount++;
-      else critMarginCount++;
-    });
-
-    const avgPrice = totalCount > 0 ? (totalPriceSum / totalCount).toFixed(0) : "0";
-    const avgMargin = totalCount > 0 ? Math.round(totalMarginSum / totalCount) : (100 - this.benchmarkCogsPercent);
-    const avgCost = totalCount > 0 ? (totalFoodCostSum / totalCount).toFixed(0) : "0";
-    const inStockPct = totalCount > 0 ? Math.round((availableCount / totalCount) * 100) : 0;
-    const unmappedCount = totalCount - recipesMappedCount;
-
-    // Filter Products
-    let filtered = [...products];
-
-    // Category filter
     if (this.selectedCategory !== "all") {
       filtered = filtered.filter(p => p.category === this.selectedCategory);
     }
 
-    // Status / Dietary Chip Filter
     if (this.statusFilter === "in-stock") {
       filtered = filtered.filter(p => p.available !== false);
     } else if (this.statusFilter === "out-of-stock") {
@@ -343,12 +359,10 @@ window.views.menu = {
       filtered = filtered.filter(p => !p.recipe || Object.keys(p.recipe).length === 0);
     }
 
-    // Specific Margin Tier Filter from Visual Gauge
     if (this.marginTierFilter) {
       filtered = filtered.filter(p => this.calculateProductCost(p).marginTier === this.marginTierFilter);
     }
 
-    // Search query filter
     if (this.searchQuery) {
       const q = this.searchQuery.toLowerCase();
       filtered = filtered.filter(p => {
@@ -357,11 +371,10 @@ window.views.menu = {
         const idMatch = (p.id || "").toLowerCase().includes(q);
         const nameMatch = (p.name || "").toLowerCase().includes(q);
         const subMatch = (p.subCategory || "").toLowerCase().includes(q);
-        return idMatch || nameMatch || catName.includes(q) || subMatch.includes(q);
+        return idMatch || nameMatch || catName.includes(q) || subMatch;
       });
     }
 
-    // Sorting
     filtered.sort((a, b) => {
       const costA = this.calculateProductCost(a);
       const costB = this.calculateProductCost(b);
@@ -378,6 +391,10 @@ window.views.menu = {
           return costB.marginPct - costA.marginPct;
         case "margin-asc":
           return costA.marginPct - costB.marginPct;
+        case "profit7d-desc": {
+          const dm = demandMap || {};
+          return this.getDishDemand(b, dm).profit - this.getDishDemand(a, dm).profit;
+        }
         case "recipe-desc": {
           const diff = costB.recipeCount - costA.recipeCount;
           if (diff !== 0) return diff;
@@ -387,6 +404,329 @@ window.views.menu = {
           return (parseInt((a.id || "").replace(/\D/g, ""), 10) || 0) - (parseInt((b.id || "").replace(/\D/g, ""), 10) || 0);
       }
     });
+    return filtered;
+  },
+
+  buildMenuCatalogRowsHtml(filtered, categories, currency, demandMap) {
+    if (filtered.length === 0) {
+      return `
+        <tr>
+          <td colspan="7" style="text-align: center; color: var(--text-muted); padding: 45px; font-weight: 600;">
+            <i class="fa-solid fa-utensils" style="font-size: 34px; opacity: 0.3; display: block; margin-bottom: 10px;"></i>
+            No menu items found matching the selected search keyword or filter chip.
+          </td>
+        </tr>
+      `;
+    }
+    return filtered.map(p => {
+      const cat = categories.find(c => c.id === p.category);
+      const costInfo = this.calculateProductCost(p);
+      const demand = this.getDishDemand(p, demandMap);
+      const isAvail = p.available !== false;
+      const isVeg = p.veg !== false;
+      const isSelected = this.selectedProductIds.has(p.id);
+      const isLowMargin = costInfo.marginPct < 50;
+
+      return `
+        <tr class="${!isAvail ? 'table-row-dimmed' : ''}">
+          <td style="width: 38px; text-align: center;">
+            <input type="checkbox" class="menu-item-select-chk" data-id="${this.esc(p.id)}" ${isSelected ? 'checked' : ''} style="cursor: pointer; width: 15px; height: 15px; accent-color: #2563eb;">
+          </td>
+          <td>
+            <div style="display: flex; align-items: center; gap: 10px;">
+              <div class="menu-diet-box ${isVeg ? 'veg' : 'non-veg'}" title="${isVeg ? 'Pure Vegetarian' : 'Non-Vegetarian'}" style="flex-shrink: 0;">
+                <div class="menu-diet-dot"></div>
+              </div>
+              <div>
+                <div style="font-weight: 800; color: var(--text-dark); font-size: 13.5px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                  <span>${this.esc(p.name)}</span>
+                  ${p.jain ? `<span class="menu-tag-pill menu-tag-jain">Jain 🌿</span>` : ''}
+                  ${p.spicyLevel && p.spicyLevel !== 'none' ? `<span class="menu-tag-pill menu-tag-spicy">${this.esc(p.spicyLevel)} 🌶️</span>` : ''}
+                  ${p.special ? `<span class="menu-tag-pill menu-tag-special">Special ⭐</span>` : ''}
+                  ${p.bogo ? `<span class="menu-tag-pill menu-tag-bogo">BOGO 🎁</span>` : ''}
+                </div>
+                <div style="font-size: 11px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; margin-top: 3px; flex-wrap: wrap;">
+                  <code style="background: #f1f5f9; padding: 1px 6px; border-radius: 4px; font-size: 10.5px; font-weight: 700; color: #475569;">${this.esc(p.id)}</code>
+                  <span style="color: #cbd5e1;">•</span>
+                  <span style="color: #2563eb; font-weight: 750;">${cat ? this.esc(cat.name) : 'Unassigned'}</span>
+                  ${p.subCategory ? `<span style="color: #cbd5e1;">•</span><span style="color: #64748b; font-weight: 600;">${this.esc(p.subCategory)}</span>` : ''}
+                  ${demand.qty > 0 ? `<span style="color: #059669; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 1px 6px; border-radius: 6px; font-size: 10px; font-weight: 800;">7D: ${demand.qty} sold (+${currency}${Math.round(demand.profit).toLocaleString("en-IN")})</span>` : ''}
+                </div>
+              </div>
+            </div>
+          </td>
+          <td>
+            <div style="display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
+              <span style="font-weight: 900; color: var(--text-dark); font-size: 14.5px;">
+                ${currency}${Number(p.price || 0).toFixed(0)}
+              </span>
+              <button class="btn btn-secondary btn-quick-price" data-id="${this.esc(p.id)}" data-price="${p.price}" title="Quick Edit Selling Price (₹)" style="padding: 2px 6px; font-size: 10px; border-radius: 6px; border: 1px solid #e2e8f0; background: #ffffff; color: #64748b; cursor: pointer;">
+                <i class="fa-solid fa-pen"></i>
+              </button>
+              ${isLowMargin ? `<button type="button" class="btn-nudge-price" data-id="${this.esc(p.id)}" title="Quick +₹5 Price Boost for Low Margin" style="padding: 2px 6px; font-size: 10px; font-weight: 800; border-radius: 6px; border: 1px solid #fde68a; background: #fffbeb; color: #b45309; cursor: pointer;">+₹5</button>` : ''}
+            </div>
+          </td>
+          <td>
+            <div style="display: flex; flex-direction: column; gap: 3px;">
+              <div style="display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
+                <span class="menu-margin-badge ${costInfo.marginTier}">
+                  <i class="fa-solid fa-chart-line" style="font-size: 9px;"></i> ${costInfo.marginPct}% Margin
+                </span>
+                ${costInfo.isCustom ? `<span style="font-size: 9px; font-weight: 800; background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe; padding: 1px 5px; border-radius: 5px;">Custom</span>` : ''}
+                ${costInfo.isFromRecipe ? `<span style="font-size: 9px; font-weight: 800; background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; padding: 1px 5px; border-radius: 5px;">Recipe</span>` : ''}
+              </div>
+              <div style="font-size: 11px; color: var(--text-muted); font-weight: 600; display: flex; align-items: center; gap: 5px;">
+                <span>Cost: <strong style="color: var(--text-dark);">${currency}${costInfo.foodCost.toFixed(0)}</strong></span>
+                <button class="btn-quick-cost" data-id="${this.esc(p.id)}" title="Quick Edit Cost Price (₹)" style="border: none; background: transparent; cursor: pointer; color: #64748b; padding: 0 2px; font-size: 10px;">
+                  <i class="fa-solid fa-pen-to-square"></i>
+                </button>
+                <span style="color: #cbd5e1;">|</span>
+                <span>Profit: <strong style="color: #059669;">${currency}${costInfo.grossProfit.toFixed(0)}</strong></span>
+              </div>
+            </div>
+          </td>
+          <td style="text-align: center;">
+            <button class="btn ${costInfo.hasRecipe ? 'btn-secondary' : 'btn-outline'} btn-recipe-setup" data-id="${this.esc(p.id)}" title="Configure Raw Ingredients Deduction" style="padding: 4px 10px; font-size: 11px; border-radius: 8px; font-weight: 750; display: inline-flex; align-items: center; gap: 6px;">
+              <i class="fa-solid fa-mortar-pestle" style="color: ${costInfo.hasRecipe ? '#2563eb' : '#d97706'};"></i> 
+              ${costInfo.hasRecipe ? `${costInfo.recipeCount} Items` : '<span style="color: #d97706;">+ Map Stock</span>'}
+            </button>
+          </td>
+          <td>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <label class="menu-toggle-switch" title="Toggle dish live availability in POS">
+                <input type="checkbox" class="toggle-availability-chk" data-id="${this.esc(p.id)}" ${isAvail ? 'checked' : ''}>
+                <span class="menu-toggle-slider slider-green"></span>
+              </label>
+              <span style="font-size: 11.5px; font-weight: 800; color: ${isAvail ? '#059669' : '#dc2626'}; white-space: nowrap;">
+                ${isAvail ? '<i class="fa-solid fa-circle-check" style="font-size: 10px;"></i> Live' : '<i class="fa-solid fa-circle-xmark" style="font-size: 10px;"></i> 86\'d'}
+              </span>
+            </div>
+          </td>
+          <td>
+            <div style="display: flex; gap: 5px; align-items: center; justify-content: flex-end;">
+              <button class="btn btn-secondary btn-edit-product" data-id="${this.esc(p.id)}" title="Edit Dish & Pricing" style="padding: 5px 8px; font-size: 11.5px; border-radius: 8px; background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe;">
+                <i class="fa-solid fa-pen-to-square"></i>
+              </button>
+              <button class="btn btn-secondary btn-duplicate-product" data-id="${this.esc(p.id)}" title="Duplicate Dish (Clone)" style="padding: 5px 8px; font-size: 11.5px; border-radius: 8px; background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0;">
+                <i class="fa-solid fa-copy"></i>
+              </button>
+              <button class="btn btn-danger btn-delete-product" data-id="${this.esc(p.id)}" title="Delete Dish" style="padding: 5px 8px; font-size: 11.5px; border-radius: 8px; background: #fff1f2; color: #e11d48; border: 1px solid #fecdd3;">
+                <i class="fa-solid fa-trash-can"></i>
+              </button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join("");
+  },
+
+  buildMenuCatalogCardsHtml(filtered, categories, currency, demandMap) {
+    if (filtered.length === 0) {
+      return `
+        <div style="grid-column: 1 / -1; text-align: center; color: var(--text-muted); padding: 50px; font-weight: 600;">
+          <i class="fa-solid fa-utensils" style="font-size: 36px; opacity: 0.3; display: block; margin-bottom: 10px;"></i>
+          No dishes match your selected filter.
+        </div>
+      `;
+    }
+    return filtered.map(p => {
+      const cat = categories.find(c => c.id === p.category);
+      const costInfo = this.calculateProductCost(p);
+      const demand = this.getDishDemand(p, demandMap);
+      const isAvail = p.available !== false;
+      const isVeg = p.veg !== false;
+      const isSelected = this.selectedProductIds.has(p.id);
+
+      return `
+        <div class="menu-item-card ${!isAvail ? 'out-of-stock' : ''}" style="${isSelected ? 'border-color: #2563eb; background: #eff6ff;' : ''} border-radius: 16px; background: #ffffff; border: 1px solid #f0f3f9;">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
+            <div style="display: flex; align-items: flex-start; gap: 8px;">
+              <input type="checkbox" class="menu-item-select-chk" data-id="${this.esc(p.id)}" ${isSelected ? 'checked' : ''} style="margin-top: 4px; cursor: pointer; width: 15px; height: 15px; accent-color: #2563eb;">
+              <div class="menu-diet-box ${isVeg ? 'veg' : 'non-veg'}" style="margin-top: 3px;" title="${isVeg ? 'Pure Veg' : 'Non-Veg'}">
+                <div class="menu-diet-dot"></div>
+              </div>
+              <div>
+                <h4 style="margin: 0; font-size: 14.5px; font-weight: 800; color: var(--text-dark);">${this.esc(p.name)}</h4>
+                <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">
+                  <code>${this.esc(p.id)}</code> • <strong style="color: #2563eb;">${cat ? this.esc(cat.name) : 'Unassigned'}</strong>
+                  ${p.subCategory ? ` • <span>${this.esc(p.subCategory)}</span>` : ''}
+                </div>
+                <div style="display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px;">
+                  ${p.jain ? `<span class="menu-tag-pill menu-tag-jain">Jain 🌿</span>` : ''}
+                  ${p.spicyLevel && p.spicyLevel !== 'none' ? `<span class="menu-tag-pill menu-tag-spicy">${this.esc(p.spicyLevel)} 🌶️</span>` : ''}
+                  ${p.special ? `<span class="menu-tag-pill menu-tag-special">Special ⭐</span>` : ''}
+                  ${p.bogo ? `<span class="menu-tag-pill menu-tag-bogo">BOGO 🎁</span>` : ''}
+                  ${demand.qty > 0 ? `<span class="menu-tag-pill" style="background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0;">7D: ${demand.qty} sold (+${currency}${Math.round(demand.profit)})</span>` : ''}
+                </div>
+              </div>
+            </div>
+            <div style="font-size: 17px; font-weight: 900; color: var(--text-dark); white-space: nowrap;">
+              ${currency}${Number(p.price || 0).toFixed(0)}
+            </div>
+          </div>
+
+          <div style="background: #f8fafc; border: 1px solid var(--border-color); border-radius: 10px; padding: 8px 10px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11px;">
+              <span class="menu-margin-badge ${costInfo.marginTier}">${costInfo.marginPct}% Margin</span>
+              <span style="color: var(--text-muted); font-weight: 700;">Cost: ${currency}${costInfo.foodCost.toFixed(0)} (${costInfo.isCustom ? 'Custom' : costInfo.isFromRecipe ? 'Recipe' : 'Std'})</span>
+            </div>
+            <div style="width: 100%; height: 6px; background: #e2e8f0; border-radius: 4px; overflow: hidden; margin-top: 6px;">
+              <div style="width: ${costInfo.marginPct}%; height: 100%; background: ${costInfo.marginTier === 'high' ? '#059669' : costInfo.marginTier === 'med' ? '#2563eb' : costInfo.marginTier === 'warn' ? '#d97706' : '#dc2626'}; border-radius: 4px;"></div>
+            </div>
+            <div style="display: flex; justify-content: space-between; font-size: 10px; color: var(--text-muted); margin-top: 4px; font-weight: 600;">
+              <span>Profit: <strong style="color: #059669;">${currency}${costInfo.grossProfit.toFixed(0)}</strong></span>
+              <span>Selling: <strong>${currency}${Number(p.price || 0).toFixed(0)}</strong></span>
+            </div>
+          </div>
+
+          <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border-color); padding-top: 9px;">
+            <span style="font-size: 11px; font-weight: 700; color: var(--text-muted);">POS Billing Status:</span>
+            <div style="display: flex; align-items: center; gap: 6px;">
+              <label class="menu-toggle-switch" title="Toggle In-Stock">
+                <input type="checkbox" class="toggle-availability-chk" data-id="${this.esc(p.id)}" ${isAvail ? 'checked' : ''}>
+                <span class="menu-toggle-slider slider-green"></span>
+              </label>
+              <span style="font-size: 11px; font-weight: 800; color: ${isAvail ? '#059669' : '#dc2626'};">${isAvail ? 'Live' : '86\'d'}</span>
+            </div>
+          </div>
+
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; border-top: 1px dashed var(--border-color); padding-top: 8px;">
+            <button class="btn btn-secondary btn-recipe-setup" data-id="${this.esc(p.id)}" style="padding: 4px 8px; font-size: 11px; font-weight: 750; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px;">
+              <i class="fa-solid fa-mortar-pestle" style="color: #2563eb;"></i> Recipe (${costInfo.recipeCount})
+            </button>
+            <div style="display: flex; gap: 4px;">
+              <button class="btn btn-secondary btn-edit-product" data-id="${this.esc(p.id)}" title="Edit Dish" style="padding: 4px 7px; font-size: 11px; border-radius: 8px;">
+                <i class="fa-solid fa-pen" style="color: #2563eb;"></i>
+              </button>
+              <button class="btn btn-secondary btn-duplicate-product" data-id="${this.esc(p.id)}" title="Duplicate" style="padding: 4px 7px; font-size: 11px; border-radius: 8px;">
+                <i class="fa-solid fa-copy" style="color: #059669;"></i>
+              </button>
+              <button class="btn btn-danger btn-delete-product" data-id="${this.esc(p.id)}" title="Delete" style="padding: 4px 7px; font-size: 11px; border-radius: 8px;">
+                <i class="fa-solid fa-trash-can"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join("");
+  },
+
+  renderCategoryMarginChart(products, categories, demandMap) {
+    const canvas = document.getElementById("menuCategoryChartCanvas");
+    if (!canvas || typeof Chart === "undefined") return;
+    try {
+      if (this.categoryChart) {
+        this.categoryChart.destroy();
+      }
+      const ctx = canvas.getContext("2d");
+      const labels = [];
+      const avgMargins = [];
+      const profits7d = [];
+      categories.forEach(c => {
+        const list = products.filter(p => p.category === c.id);
+        if (list.length === 0) return;
+        const mAvg = Math.round(list.reduce((s, p) => s + this.calculateProductCost(p).marginPct, 0) / list.length);
+        const pSum = Math.round(list.reduce((s, p) => s + this.getDishDemand(p, demandMap).profit, 0));
+        labels.push(c.name);
+        avgMargins.push(mAvg);
+        profits7d.push(pSum);
+      });
+      this.categoryChart = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [
+            { label: "Avg Margin %", data: avgMargins, backgroundColor: "rgba(37, 99, 235, 0.8)", borderRadius: 6, yAxisID: "y" },
+            { label: "7D Dish Profit (₹)", data: profits7d, backgroundColor: "rgba(16, 185, 129, 0.82)", borderRadius: 6, yAxisID: "y1" }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: { legend: { position: "top", align: "end", labels: { boxWidth: 10, font: { size: 11, weight: "bold" } } } },
+          scales: {
+            x: { grid: { display: false }, ticks: { color: "#64748b", font: { size: 11, weight: "bold" } } },
+            y: { beginAtZero: true, max: 100, grid: { color: "rgba(202, 213, 226, 0.45)" }, ticks: { color: "#2563eb", callback: v => v + "%" } },
+            y1: { beginAtZero: true, position: "right", grid: { drawOnChartArea: false }, ticks: { color: "#059669", callback: v => "₹" + v } }
+          }
+        }
+      });
+    } catch (e) {
+      console.error("Category chart error:", e);
+    }
+  },
+
+  renderProducts(mount) {
+    const products = (window.db && window.db.get("products")) || [];
+    const categories = (window.db && window.db.get("categories")) || [];
+    const settings = (window.db && window.db.get("settings")) || {};
+    const currency = settings.currencySymbol || "₹";
+    const demandMap = this.getSalesDemandMap(products);
+
+    const totalCount = products.length;
+    const availableCount = products.filter(p => p.available !== false).length;
+    const outOfStockCount = totalCount - availableCount;
+    const vegCount = products.filter(p => p.veg !== false).length;
+    const nonVegCount = totalCount - vegCount;
+
+    let totalPriceSum = 0;
+    let minPrice = Infinity;
+    let maxPrice = 0;
+    let totalMarginSum = 0;
+    let totalFoodCostSum = 0;
+    let customCostCount = 0;
+    let recipesMappedCount = 0;
+    let totalProfit7d = 0;
+    let topDishName = null;
+    let topDishProfit = 0;
+
+    let highMarginCount = 0;
+    let medMarginCount = 0;
+    let warnMarginCount = 0;
+    let critMarginCount = 0;
+
+    products.forEach(p => {
+      const price = Number(p.price) || 0;
+      totalPriceSum += price;
+      if (price < minPrice) minPrice = price;
+      if (price > maxPrice) maxPrice = price;
+
+      const costInfo = this.calculateProductCost(p);
+      totalMarginSum += costInfo.marginPct;
+      totalFoodCostSum += costInfo.foodCost;
+      if (costInfo.isCustom || costInfo.isFromRecipe) customCostCount++;
+      if (costInfo.hasRecipe) recipesMappedCount++;
+
+      const dm = this.getDishDemand(p, demandMap);
+      totalProfit7d += dm.profit;
+      if (dm.profit > topDishProfit) {
+        topDishProfit = dm.profit;
+        topDishName = p.name;
+      }
+
+      if (costInfo.marginTier === "high") highMarginCount++;
+      else if (costInfo.marginTier === "med") medMarginCount++;
+      else if (costInfo.marginTier === "warn") warnMarginCount++;
+      else critMarginCount++;
+    });
+
+    const avgPrice = totalCount > 0 ? (totalPriceSum / totalCount).toFixed(0) : "0";
+    const avgMargin = totalCount > 0 ? Math.round(totalMarginSum / totalCount) : (100 - this.benchmarkCogsPercent);
+    const avgCost = totalCount > 0 ? (totalFoodCostSum / totalCount).toFixed(0) : "0";
+    const unmappedCount = totalCount - recipesMappedCount;
+    const lowMarginTotal = warnMarginCount + critMarginCount;
+
+    const filtered = this.getFilteredMenuProducts(products, categories, demandMap);
+    const filteredAvgMargin = filtered.length > 0
+      ? Math.round(filtered.reduce((s, p) => s + this.calculateProductCost(p).marginPct, 0) / filtered.length)
+      : avgMargin;
+    const filteredProfit7d = Math.round(filtered.reduce((s, p) => s + this.getDishDemand(p, demandMap).profit, 0));
+    const filteredLowMargin = filtered.filter(p => this.calculateProductCost(p).marginPct < 50).length;
+
+    const menuStoryText = totalCount === 0
+      ? "Add your first dish or import a menu to begin margin and recipe tracking."
+      : `${availableCount} of ${totalCount} dishes Live in POS · Avg Profit Margin ${avgMargin}% (${lowMarginTotal} below 50% watch)${topDishName ? ` · 7D Top Earner: ${this.esc(topDishName)} (+${currency}${Math.round(topDishProfit).toLocaleString("en-IN")})` : ""}`;
 
     // Build Category Filter Pills HTML
     const catPillsHtml = `
@@ -398,247 +738,26 @@ window.views.menu = {
           const cCount = products.filter(p => p.category === c.id).length;
           const isActive = this.selectedCategory === c.id;
           return `
-            <button type="button" class="menu-cat-pill ${isActive ? 'active' : ''}" data-cat="${c.id}">
-              <i class="fa-solid fa-tag" style="font-size: 10px; margin-right: 4px;"></i> ${c.name} (${cCount})
+            <button type="button" class="menu-cat-pill ${isActive ? 'active' : ''}" data-cat="${this.esc(c.id)}">
+              <i class="fa-solid fa-tag" style="font-size: 10px; margin-right: 4px;"></i> ${this.esc(c.name)} (${cCount})
             </button>
           `;
         }).join("")}
       </div>
     `;
 
-    // Render Table Rows
-    let rowsHtml = "";
-    if (filtered.length === 0) {
-      rowsHtml = `
-        <tr>
-          <td colspan="7" style="text-align: center; color: var(--text-muted); padding: 45px; font-weight: 600;">
-            <i class="fa-solid fa-utensils" style="font-size: 34px; opacity: 0.3; display: block; margin-bottom: 10px;"></i>
-            No menu items found matching the selected search keyword or filter chip.
-          </td>
-        </tr>
-      `;
-    } else {
-      rowsHtml = filtered.map(p => {
-        const cat = categories.find(c => c.id === p.category);
-        const costInfo = this.calculateProductCost(p);
-        const isAvail = p.available !== false;
-        const isVeg = p.veg !== false;
-        const isSelected = this.selectedProductIds.has(p.id);
-
-        return `
-          <tr class="${!isAvail ? 'table-row-dimmed' : ''}">
-            <!-- Multi-Select Checkbox -->
-            <td style="width: 38px; text-align: center;">
-              <input type="checkbox" class="menu-item-select-chk" data-id="${p.id}" ${isSelected ? 'checked' : ''} style="cursor: pointer; width: 15px; height: 15px; accent-color: #2563eb;">
-            </td>
-
-            <!-- Dish & Category -->
-            <td>
-              <div style="display: flex; align-items: center; gap: 10px;">
-                <div class="menu-diet-box ${isVeg ? 'veg' : 'non-veg'}" title="${isVeg ? 'Pure Vegetarian' : 'Non-Vegetarian'}" style="flex-shrink: 0;">
-                  <div class="menu-diet-dot"></div>
-                </div>
-                <div>
-                  <div style="font-weight: 800; color: var(--text-dark); font-size: 13.5px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-                    <span>${p.name}</span>
-                    ${p.jain ? `<span class="menu-tag-pill menu-tag-jain">Jain 🌿</span>` : ''}
-                    ${p.spicyLevel && p.spicyLevel !== 'none' ? `<span class="menu-tag-pill menu-tag-spicy">${p.spicyLevel} 🌶️</span>` : ''}
-                    ${p.special ? `<span class="menu-tag-pill menu-tag-special">Special ⭐</span>` : ''}
-                    ${p.bogo ? `<span class="menu-tag-pill menu-tag-bogo">BOGO 🎁</span>` : ''}
-                  </div>
-                  <div style="font-size: 11px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; margin-top: 3px; flex-wrap: wrap;">
-                    <code style="background: #f1f5f9; padding: 1px 6px; border-radius: 4px; font-size: 10.5px; font-weight: 700; color: #475569;">${p.id}</code>
-                    <span style="color: #cbd5e1;">•</span>
-                    <span style="color: #2563eb; font-weight: 750;">${cat ? cat.name : 'Unassigned'}</span>
-                    ${p.subCategory ? `<span style="color: #cbd5e1;">•</span><span style="color: #64748b; font-weight: 600;">${p.subCategory}</span>` : ''}
-                  </div>
-                </div>
-              </div>
-            </td>
-
-            <!-- Selling Price with Fast Inline Edit -->
-            <td>
-              <div style="display: flex; align-items: center; gap: 6px;">
-                <span style="font-weight: 900; color: var(--text-dark); font-size: 14.5px;">
-                  ${currency}${Number(p.price || 0).toFixed(0)}
-                </span>
-                <button class="btn btn-secondary btn-quick-price" data-id="${p.id}" data-price="${p.price}" title="Quick Edit Selling Price (₹)" style="padding: 2px 6px; font-size: 10px; border-radius: 6px; border: 1px solid #e2e8f0; background: #ffffff; color: #64748b; cursor: pointer;">
-                  <i class="fa-solid fa-pen"></i>
-                </button>
-              </div>
-            </td>
-
-            <!-- Food Cost, Profit & Gross Margin -->
-            <td>
-              <div style="display: flex; flex-direction: column; gap: 3px;">
-                <div style="display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
-                  <span class="menu-margin-badge ${costInfo.marginTier}">
-                    <i class="fa-solid fa-chart-line" style="font-size: 9px;"></i> ${costInfo.marginPct}% Margin
-                  </span>
-                  ${costInfo.isCustom ? `<span style="font-size: 9px; font-weight: 800; background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe; padding: 1px 5px; border-radius: 5px;">Custom</span>` : ''}
-                  ${costInfo.isFromRecipe ? `<span style="font-size: 9px; font-weight: 800; background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; padding: 1px 5px; border-radius: 5px;">Recipe</span>` : ''}
-                </div>
-                <div style="font-size: 11px; color: var(--text-muted); font-weight: 600; display: flex; align-items: center; gap: 5px;">
-                  <span>Cost: <strong style="color: var(--text-dark);">${currency}${costInfo.foodCost.toFixed(0)}</strong></span>
-                  <button class="btn-quick-cost" data-id="${p.id}" title="Quick Edit Cost Price (₹)" style="border: none; background: transparent; cursor: pointer; color: #64748b; padding: 0 2px; font-size: 10px;">
-                    <i class="fa-solid fa-pen-to-square"></i>
-                  </button>
-                  <span style="color: #cbd5e1;">|</span>
-                  <span>Profit: <strong style="color: #059669;">${currency}${costInfo.grossProfit.toFixed(0)}</strong></span>
-                </div>
-              </div>
-            </td>
-
-            <!-- Recipe Inventory Tracking -->
-            <td style="text-align: center;">
-              <button class="btn ${costInfo.hasRecipe ? 'btn-secondary' : 'btn-outline'} btn-recipe-setup" data-id="${p.id}" title="Configure Raw Ingredients Deduction" style="padding: 4px 10px; font-size: 11px; border-radius: 8px; font-weight: 750; display: inline-flex; align-items: center; gap: 6px;">
-                <i class="fa-solid fa-mortar-pestle" style="color: ${costInfo.hasRecipe ? '#2563eb' : '#d97706'};"></i> 
-                ${costInfo.hasRecipe ? `${costInfo.recipeCount} Items` : '<span style="color: #d97706;">+ Map Stock</span>'}
-              </button>
-            </td>
-
-            <!-- POS Stock Status (1-Click 86'd Toggle) -->
-            <td>
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <label class="menu-toggle-switch" title="Toggle dish live availability in POS (Green: Live, Grey: 86'd / Hidden)">
-                  <input type="checkbox" class="toggle-availability-chk" data-id="${p.id}" ${isAvail ? 'checked' : ''}>
-                  <span class="menu-toggle-slider slider-green"></span>
-                </label>
-                <span style="font-size: 11.5px; font-weight: 800; color: ${isAvail ? '#059669' : '#dc2626'}; white-space: nowrap;">
-                  ${isAvail ? '<i class="fa-solid fa-circle-check" style="font-size: 10px;"></i> Live' : '<i class="fa-solid fa-circle-xmark" style="font-size: 10px;"></i> 86\'d'}
-                </span>
-              </div>
-            </td>
-
-            <!-- Actions -->
-            <td>
-              <div style="display: flex; gap: 5px; align-items: center; justify-content: flex-end;">
-                <button class="btn btn-secondary btn-edit-product" data-id="${p.id}" title="Edit Dish & Pricing" style="padding: 5px 8px; font-size: 11.5px; border-radius: 8px; background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe;">
-                  <i class="fa-solid fa-pen-to-square"></i>
-                </button>
-                <button class="btn btn-secondary btn-duplicate-product" data-id="${p.id}" title="Duplicate Dish (Clone)" style="padding: 5px 8px; font-size: 11.5px; border-radius: 8px; background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0;">
-                  <i class="fa-solid fa-copy"></i>
-                </button>
-                <button class="btn btn-danger btn-delete-product" data-id="${p.id}" title="Delete Dish" style="padding: 5px 8px; font-size: 11.5px; border-radius: 8px; background: #fff1f2; color: #e11d48; border: 1px solid #fecdd3;">
-                  <i class="fa-solid fa-trash-can"></i>
-                </button>
-              </div>
-            </td>
-          </tr>
-        `;
-      }).join("");
-    }
-
-    // Render Cards Grid View
-    let cardsHtml = "";
-    if (filtered.length === 0) {
-      cardsHtml = `
-        <div style="grid-column: 1 / -1; text-align: center; color: var(--text-muted); padding: 50px; font-weight: 600;">
-          <i class="fa-solid fa-utensils" style="font-size: 36px; opacity: 0.3; display: block; margin-bottom: 10px;"></i>
-          No dishes match your selected filter.
-        </div>
-      `;
-    } else {
-      cardsHtml = filtered.map(p => {
-        const cat = categories.find(c => c.id === p.category);
-        const costInfo = this.calculateProductCost(p);
-        const isAvail = p.available !== false;
-        const isVeg = p.veg !== false;
-        const isSelected = this.selectedProductIds.has(p.id);
-
-        return `
-          <div class="menu-item-card ${!isAvail ? 'out-of-stock' : ''}" style="${isSelected ? 'border-color: #2563eb; background: #eff6ff;' : ''} border-radius: 16px; background: #ffffff; border: 1px solid #f0f3f9;">
-            <!-- Header Row -->
-            <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
-              <div style="display: flex; align-items: flex-start; gap: 8px;">
-                <input type="checkbox" class="menu-item-select-chk" data-id="${p.id}" ${isSelected ? 'checked' : ''} style="margin-top: 4px; cursor: pointer; width: 15px; height: 15px; accent-color: #2563eb;">
-                <div class="menu-diet-box ${isVeg ? 'veg' : 'non-veg'}" style="margin-top: 3px;" title="${isVeg ? 'Pure Veg' : 'Non-Veg'}">
-                  <div class="menu-diet-dot"></div>
-                </div>
-                <div>
-                  <h4 style="margin: 0; font-size: 14.5px; font-weight: 800; color: var(--text-dark);">${p.name}</h4>
-                  <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">
-                    <code>${p.id}</code> • <strong style="color: #2563eb;">${cat ? cat.name : 'Unassigned'}</strong>
-                    ${p.subCategory ? ` • <span>${p.subCategory}</span>` : ''}
-                  </div>
-                  <!-- Tags -->
-                  <div style="display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px;">
-                    ${p.jain ? `<span class="menu-tag-pill menu-tag-jain">Jain 🌿</span>` : ''}
-                    ${p.spicyLevel && p.spicyLevel !== 'none' ? `<span class="menu-tag-pill menu-tag-spicy">${p.spicyLevel} 🌶️</span>` : ''}
-                    ${p.special ? `<span class="menu-tag-pill menu-tag-special">Special ⭐</span>` : ''}
-                    ${p.bogo ? `<span class="menu-tag-pill menu-tag-bogo">BOGO 🎁</span>` : ''}
-                  </div>
-                </div>
-              </div>
-              <div style="font-size: 17px; font-weight: 900; color: var(--text-dark); white-space: nowrap;">
-                ${currency}${Number(p.price || 0).toFixed(0)}
-              </div>
-            </div>
-
-            <!-- Cost & Margin Progress Meter -->
-            <div style="background: #f8fafc; border: 1px solid var(--border-color); border-radius: 10px; padding: 8px 10px;">
-              <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11px;">
-                <span class="menu-margin-badge ${costInfo.marginTier}">
-                  ${costInfo.marginPct}% Margin
-                </span>
-                <span style="color: var(--text-muted); font-weight: 700;">
-                  Cost: ${currency}${costInfo.foodCost.toFixed(0)} (${costInfo.isCustom ? 'Custom Cost' : costInfo.isFromRecipe ? 'Recipe Cost' : 'Dish Cost'})
-                </span>
-              </div>
-              <div style="width: 100%; height: 6px; background: #e2e8f0; border-radius: 4px; overflow: hidden; margin-top: 6px;">
-                <div style="width: ${costInfo.marginPct}%; height: 100%; background: ${costInfo.marginTier === 'high' ? '#059669' : costInfo.marginTier === 'med' ? '#2563eb' : costInfo.marginTier === 'warn' ? '#d97706' : '#dc2626'}; border-radius: 4px;"></div>
-              </div>
-              <div style="display: flex; justify-content: space-between; font-size: 10px; color: var(--text-muted); margin-top: 4px; font-weight: 600;">
-                <span>Profit: <strong style="color: #059669;">${currency}${costInfo.grossProfit.toFixed(0)}</strong></span>
-                <span>Selling: <strong>${currency}${Number(p.price || 0).toFixed(0)}</strong></span>
-              </div>
-            </div>
-
-            <!-- Stock Switch Row -->
-            <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border-color); padding-top: 9px;">
-              <span style="font-size: 11px; font-weight: 700; color: var(--text-muted);">POS Billing Status:</span>
-              <div style="display: flex; align-items: center; gap: 6px;">
-                <label class="menu-toggle-switch" title="Toggle In-Stock">
-                  <input type="checkbox" class="toggle-availability-chk" data-id="${p.id}" ${isAvail ? 'checked' : ''}>
-                  <span class="menu-toggle-slider slider-green"></span>
-                </label>
-                <span style="font-size: 11px; font-weight: 800; color: ${isAvail ? '#059669' : '#dc2626'};">
-                  ${isAvail ? 'Live' : '86\'d'}
-                </span>
-              </div>
-            </div>
-
-            <!-- Actions Footer -->
-            <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; border-top: 1px dashed var(--border-color); padding-top: 8px;">
-              <button class="btn btn-secondary btn-recipe-setup" data-id="${p.id}" style="padding: 4px 8px; font-size: 11px; font-weight: 750; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px;">
-                <i class="fa-solid fa-mortar-pestle" style="color: #2563eb;"></i> Recipe (${costInfo.recipeCount})
-              </button>
-
-              <div style="display: flex; gap: 4px;">
-                <button class="btn btn-secondary btn-edit-product" data-id="${p.id}" title="Edit Dish" style="padding: 4px 7px; font-size: 11px; border-radius: 8px;">
-                  <i class="fa-solid fa-pen" style="color: #2563eb;"></i>
-                </button>
-                <button class="btn btn-secondary btn-duplicate-product" data-id="${p.id}" title="Duplicate" style="padding: 4px 7px; font-size: 11px; border-radius: 8px;">
-                  <i class="fa-solid fa-copy" style="color: #059669;"></i>
-                </button>
-                <button class="btn btn-danger btn-delete-product" data-id="${p.id}" title="Delete" style="padding: 4px 7px; font-size: 11px; border-radius: 8px;">
-                  <i class="fa-solid fa-trash-can"></i>
-                </button>
-              </div>
-            </div>
-          </div>
-        `;
-      }).join("");
-    }
+    // Remaining rowsHtml replaced cleanly after target -> let's keep existing rowsHtml/cardsHtml removed via small follow-up edit!
+    const rowsHtml = this.buildMenuCatalogRowsHtml(filtered, categories, currency, demandMap);
+    const cardsHtml = this.buildMenuCatalogCardsHtml(filtered, categories, currency, demandMap);
 
     mount.innerHTML = `
       <div class="view-animate" style="display: flex; flex-direction: column; gap: 14px; max-width: 100%; width: 100%; padding-bottom: 60px;">
         
-        <!-- 5-Card Executive Menu Scorecard Grid (Pastel Executive Theme) -->
+        <!-- 5-Card Executive Menu Scorecard Grid (Interactive Dashboard Style) -->
         <div class="rep-kpi-grid menu-kpi-grid counter-kpi-grid">
           
           <!-- Card 1: Active Menu Catalog (Coral Ring) -->
-          <div class="rep-kpi-card menu-kpi-card" id="menu-card-catalog">
+          <div class="rep-kpi-card menu-kpi-card counter-kpi-interactive" id="menu-card-catalog" title="Click to toggle All / 86'd Dishes">
             <div class="dash-kpi-icon-wrap rep-ring-coral">
               <i class="fa-solid fa-burger"></i>
             </div>
@@ -653,7 +772,7 @@ window.views.menu = {
           </div>
 
           <!-- Card 2: Catalog Price Valuation (Cyan Ring) -->
-          <div class="rep-kpi-card menu-kpi-card" id="menu-card-price">
+          <div class="rep-kpi-card menu-kpi-card counter-kpi-interactive" id="menu-card-price" title="Sort by Highest Price">
             <div class="dash-kpi-icon-wrap rep-ring-cyan">
               <i class="fa-solid fa-indian-rupee-sign"></i>
             </div>
@@ -667,22 +786,22 @@ window.views.menu = {
           </div>
 
           <!-- Card 3: Gross Profit Margin (Emerald Green Ring) -->
-          <div class="rep-kpi-card menu-kpi-card" id="menu-card-margin">
+          <div class="rep-kpi-card menu-kpi-card counter-kpi-interactive" id="menu-card-margin" title="Click to filter Low-Margin Watch (<50%)">
             <div class="dash-kpi-icon-wrap rep-ring-green">
               <i class="fa-solid fa-percent"></i>
             </div>
             <div class="rep-kpi-info">
               <div class="rep-kpi-val" style="color: #059669;">${avgMargin}% <span style="font-size: 13px; color: var(--text-muted); font-weight: 700;">Avg Profit</span></div>
-              <div class="rep-kpi-label">Gross Profit & Food Cost</div>
+              <div class="rep-kpi-label">Gross Profit &amp; Food Cost</div>
               <div class="rep-kpi-badges">
                 <span class="dash-sub-pill pill-cash"><i class="fa-solid fa-coins"></i> ${currency}${avgCost} Avg Cost</span>
-                ${customCostCount > 0 ? `<span class="dash-sub-pill pill-neutral" style="color: #2563eb;">${customCostCount} Custom</span>` : ''}
+                ${lowMarginTotal > 0 ? `<span class="dash-sub-pill pill-neutral" style="color: #b45309;">${lowMarginTotal} Watch</span>` : (customCostCount > 0 ? `<span class="dash-sub-pill pill-neutral" style="color: #2563eb;">${customCostCount} Custom</span>` : '')}
               </div>
             </div>
           </div>
 
           <!-- Card 4: Inventory Recipes Linked (Purple Ring) -->
-          <div class="rep-kpi-card menu-kpi-card" id="menu-card-recipes">
+          <div class="rep-kpi-card menu-kpi-card counter-kpi-interactive" id="menu-card-recipes" title="Click to filter Unmapped Recipes">
             <div class="dash-kpi-icon-wrap rep-ring-purple">
               <i class="fa-solid fa-mortar-pestle"></i>
             </div>
@@ -697,7 +816,7 @@ window.views.menu = {
           </div>
 
           <!-- Card 5: Dietary Composition (Amber Ring) -->
-          <div class="rep-kpi-card menu-kpi-card" id="menu-card-diet">
+          <div class="rep-kpi-card menu-kpi-card counter-kpi-interactive" id="menu-card-diet" title="Click to toggle Pure Veg filter">
             <div class="dash-kpi-icon-wrap rep-ring-amber">
               <i class="fa-solid fa-leaf"></i>
             </div>
@@ -711,6 +830,17 @@ window.views.menu = {
             </div>
           </div>
 
+        </div>
+
+        <!-- Plain-English Menu Health Story Banner -->
+        <div class="rep-v2-story-banner ${lowMarginTotal === 0 ? 'story-good' : 'story-warn'}">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <span class="rep-v2-story-icon"><i class="fa-solid ${lowMarginTotal === 0 ? 'fa-circle-check' : 'fa-utensils'}"></i></span>
+            <span style="font-size: 12.5px; font-weight: 700; color: var(--text-dark); line-height: 1.4;">${menuStoryText}</span>
+          </div>
+          <span class="dash-sub-pill pill-cash" style="white-space: nowrap; font-weight: 800;">
+            7D Dish Profit: +${currency}${Math.round(totalProfit7d).toLocaleString("en-IN")}
+          </span>
         </div>
 
         <!-- Live Visual Profitability Health Ribbon (Matching Daily Counter Live Split Ribbon) -->
@@ -746,6 +876,9 @@ window.views.menu = {
                   Clear Tier Filter
                 </button>
               ` : ''}
+              <button type="button" class="btn ${this.showCategoryChart ? 'btn-primary' : 'btn-secondary'}" id="btn-toggle-menu-cat-chart" style="padding: 3px 10px; font-size: 11px; border-radius: 20px; font-weight: 800; height: 26px; display: inline-flex; align-items: center; gap: 5px; cursor: pointer;">
+                <i class="fa-solid fa-chart-column"></i> Category Chart
+              </button>
             </div>
           </div>
 
@@ -756,6 +889,12 @@ window.views.menu = {
             <div style="width: ${totalCount > 0 ? (warnMarginCount / totalCount) * 100 : 0}%; height: 100%; background: linear-gradient(90deg, #fbbf24, #d97706); border-radius: 6px; transition: width 0.4s ease;" title="Low Margin (35-49%)"></div>
             <div style="width: ${totalCount > 0 ? (critMarginCount / totalCount) * 100 : 0}%; height: 100%; background: linear-gradient(90deg, #f87171, #dc2626); border-radius: 6px; transition: width 0.4s ease;" title="Critical (<35%)"></div>
           </div>
+
+          ${this.showCategoryChart ? `
+            <div class="dash-chart-wrap" style="height: 210px; margin-top: 6px;">
+              <canvas id="menuCategoryChartCanvas"></canvas>
+            </div>
+          ` : ''}
         </div>
 
         <!-- Fast Inline Quick-Add Dish Bar (When toggled) -->
@@ -807,13 +946,14 @@ window.views.menu = {
             <!-- Sort By Selector -->
             <div style="display: flex; align-items: center; gap: 8px;">
               <label for="menu-sort-select" style="font-size: 12px; font-weight: 750; color: var(--text-muted); white-space: nowrap;">Sort by:</label>
-              <select id="menu-sort-select" class="form-select" style="height: 36px; font-size: 12px; border-radius: 10px; padding: 4px 10px; font-weight: 700; width: 180px;">
+              <select id="menu-sort-select" class="form-select" style="height: 36px; font-size: 12px; border-radius: 10px; padding: 4px 10px; font-weight: 700; width: 195px;">
                 <option value="name-asc" ${this.sortBy === 'name-asc' ? 'selected' : ''}>Dish Name (A - Z)</option>
                 <option value="name-desc" ${this.sortBy === 'name-desc' ? 'selected' : ''}>Dish Name (Z - A)</option>
                 <option value="price-asc" ${this.sortBy === 'price-asc' ? 'selected' : ''}>Price (Low to High)</option>
                 <option value="price-desc" ${this.sortBy === 'price-desc' ? 'selected' : ''}>Price (High to Low)</option>
                 <option value="margin-desc" ${this.sortBy === 'margin-desc' ? 'selected' : ''}>Profit Margin % (Highest)</option>
                 <option value="margin-asc" ${this.sortBy === 'margin-asc' ? 'selected' : ''}>Profit Margin % (Lowest)</option>
+                <option value="profit7d-desc" ${this.sortBy === 'profit7d-desc' ? 'selected' : ''}>7D Dish Profit (Highest)</option>
                 <option value="recipe-desc" ${this.sortBy === 'recipe-desc' ? 'selected' : ''}>Recipe Ingredients (Most)</option>
               </select>
             </div>
@@ -828,7 +968,7 @@ window.views.menu = {
               </button>
             </div>
 
-            <div style="font-size: 12px; color: var(--text-muted); font-weight: 700;">
+            <div id="menu-showing-count" style="font-size: 12px; color: var(--text-muted); font-weight: 700;">
               Showing <strong style="color: var(--text-dark);">${filtered.length}</strong> of ${products.length} dishes
             </div>
           </div>
@@ -853,7 +993,10 @@ window.views.menu = {
             </button>
             ` : ''}
             <button class="counter-quick-chip menu-filter-chip ${this.statusFilter === 'high-margin' ? 'active' : ''}" data-filter="high-margin">
-              <i class="fa-solid fa-star" style="color: #059669;"></i> High Margin >65% <span class="chip-badge">${highMarginCount}</span>
+              <i class="fa-solid fa-star" style="color: #059669;"></i> High Margin &gt;65% <span class="chip-badge">${highMarginCount}</span>
+            </button>
+            <button class="counter-quick-chip menu-filter-chip ${this.statusFilter === 'low-margin' ? 'active' : ''}" data-filter="low-margin">
+              <i class="fa-solid fa-tag" style="color: #b45309;"></i> Margin &lt;50% <span class="chip-badge">${lowMarginTotal}</span>
             </button>
             <button class="counter-quick-chip menu-filter-chip ${this.statusFilter === 'recipe-set' ? 'active' : ''}" data-filter="recipe-set">
               <i class="fa-solid fa-mortar-pestle" style="color: #2563eb;"></i> Recipe Mapped <span class="chip-badge">${recipesMappedCount}</span>
@@ -867,10 +1010,24 @@ window.views.menu = {
           ${catPillsHtml}
         </div>
 
-        <!-- Matching records summary banner -->
-        <div style="display: flex; justify-content: space-between; align-items: center; background: #ffffff; padding: 6px 14px; border-radius: 10px; border: 1px solid var(--border-color); font-size: 11.5px; color: var(--text-muted);">
-          <span style="font-weight: 700; color: var(--text-dark);">Showing ${filtered.length} menu dishes (${filtered.filter(p => p.available !== false).length} active in POS)</span>
-          <span style="font-weight: 800; color: #2563eb;">Average Selling Price: ${currency}${avgPrice}</span>
+        <!-- Dashboard-Style 4-Chip Live Catalog Summary Strip -->
+        <div class="counter-v2-summary-strip" id="menu-catalog-summary-strip">
+          <div class="counter-v2-stat-chip">
+            <span class="counter-v2-stat-lbl">MATCHING DISHES</span>
+            <strong class="counter-v2-stat-val" id="menu-summary-match-count">${filtered.length} (${filtered.filter(p => p.available !== false).length} live)</strong>
+          </div>
+          <div class="counter-v2-stat-chip">
+            <span class="counter-v2-stat-lbl">AVG GROSS MARGIN</span>
+            <strong class="counter-v2-stat-val" id="menu-summary-avg-margin" style="color: #059669;">${filteredAvgMargin}%</strong>
+          </div>
+          <div class="counter-v2-stat-chip">
+            <span class="counter-v2-stat-lbl">7D DISH PROFIT</span>
+            <strong class="counter-v2-stat-val" id="menu-summary-profit7d" style="color: #2563eb;">+${currency}${filteredProfit7d.toLocaleString("en-IN")}</strong>
+          </div>
+          <div class="counter-v2-stat-chip">
+            <span class="counter-v2-stat-lbl">MARGIN &lt;50% WATCH</span>
+            <strong class="counter-v2-stat-val" id="menu-summary-watch-count" style="color: ${filteredLowMargin > 0 ? '#b45309' : '#059669'};">${filteredLowMargin} dishes</strong>
+          </div>
         </div>
 
         <!-- Products View (Table or Cards) -->
@@ -883,9 +1040,9 @@ window.views.menu = {
                     <th style="width: 38px; text-align: center;">
                       <input type="checkbox" id="menu-select-all-chk" title="Select All Filtered Dishes" style="cursor: pointer; width: 15px; height: 15px; accent-color: #2563eb;">
                     </th>
-                    <th style="min-width: 260px;">Dish & Category</th>
-                    <th style="min-width: 120px;">Selling Price</th>
-                    <th style="min-width: 200px;">Food Cost & Margin</th>
+                    <th style="min-width: 260px;">Dish &amp; Category</th>
+                    <th style="min-width: 130px;">Selling Price</th>
+                    <th style="min-width: 200px;">Food Cost &amp; Margin</th>
                     <th style="min-width: 140px; text-align: center;">Inventory Recipe</th>
                     <th style="min-width: 130px;">POS Live Status</th>
                     <th style="text-align: right; min-width: 140px;">Actions</th>
@@ -898,7 +1055,7 @@ window.views.menu = {
             </div>
           </div>
         ` : `
-          <div class="menu-cards-grid">
+          <div class="menu-cards-grid" id="menu-cards-grid">
             ${cardsHtml}
           </div>
         `}
@@ -906,22 +1063,79 @@ window.views.menu = {
       </div>
     `;
 
+    if (this.showCategoryChart) {
+      this.renderCategoryMarginChart(products, categories, demandMap);
+    }
     this.bindProductViewEvents(mount, products, filtered);
   },
 
+  updateCatalogListOnly(mount) {
+    const products = (window.db && window.db.get("products")) || [];
+    const categories = (window.db && window.db.get("categories")) || [];
+    const settings = (window.db && window.db.get("settings")) || {};
+    const currency = settings.currencySymbol || "₹";
+    const demandMap = this.getSalesDemandMap(products);
+    const filtered = this.getFilteredMenuProducts(products, categories, demandMap);
+
+    const tbody = mount.querySelector("#menu-products-tbody");
+    const gridEl = mount.querySelector("#menu-cards-grid");
+    if (tbody) tbody.innerHTML = this.buildMenuCatalogRowsHtml(filtered, categories, currency, demandMap);
+    if (gridEl) gridEl.innerHTML = this.buildMenuCatalogCardsHtml(filtered, categories, currency, demandMap);
+
+    const showEl = document.getElementById("menu-showing-count");
+    if (showEl) showEl.innerHTML = `Showing <strong style="color: var(--text-dark);">${filtered.length}</strong> of ${products.length} dishes`;
+
+    const matchEl = document.getElementById("menu-summary-match-count");
+    const avgMEl = document.getElementById("menu-summary-avg-margin");
+    const p7El = document.getElementById("menu-summary-profit7d");
+    const watchEl = document.getElementById("menu-summary-watch-count");
+    if (matchEl) matchEl.textContent = `${filtered.length} (${filtered.filter(p => p.available !== false).length} live)`;
+    if (avgMEl) {
+      const m = filtered.length > 0 ? Math.round(filtered.reduce((s, p) => s + this.calculateProductCost(p).marginPct, 0) / filtered.length) : 0;
+      avgMEl.textContent = `${m}%`;
+    }
+    if (p7El) {
+      const pSum = Math.round(filtered.reduce((s, p) => s + this.getDishDemand(p, demandMap).profit, 0));
+      p7El.textContent = `+${currency}${pSum.toLocaleString("en-IN")}`;
+    }
+    if (watchEl) {
+      const wCnt = filtered.filter(p => this.calculateProductCost(p).marginPct < 50).length;
+      watchEl.textContent = `${wCnt} dishes`;
+      watchEl.style.color = wCnt > 0 ? "#b45309" : "#059669";
+    }
+
+    this.bindDynamicItemEvents(mount, products, filtered);
+  },
+
   bindProductViewEvents(mount, products, filtered) {
-    // Bind Search Input
+    // Bind Interactive KPI Card Filters
+    const kpiCatalog = mount.querySelector("#menu-card-catalog");
+    const kpiPrice = mount.querySelector("#menu-card-price");
+    const kpiMargin = mount.querySelector("#menu-card-margin");
+    const kpiRecipes = mount.querySelector("#menu-card-recipes");
+    const kpiDiet = mount.querySelector("#menu-card-diet");
+    const btnCatChart = mount.querySelector("#btn-toggle-menu-cat-chart");
+
+    if (kpiCatalog) kpiCatalog.onclick = () => { this.statusFilter = (this.statusFilter === "out-of-stock" ? "all" : "out-of-stock"); this.renderProducts(mount); };
+    if (kpiPrice) kpiPrice.onclick = () => { this.sortBy = (this.sortBy === "price-desc" ? "price-asc" : "price-desc"); this.renderProducts(mount); };
+    if (kpiMargin) kpiMargin.onclick = () => { this.statusFilter = (this.statusFilter === "low-margin" ? "all" : "low-margin"); this.renderProducts(mount); };
+    if (kpiRecipes) kpiRecipes.onclick = () => { this.statusFilter = (this.statusFilter === "recipe-missing" ? "all" : "recipe-missing"); this.renderProducts(mount); };
+    if (kpiDiet) kpiDiet.onclick = () => { this.statusFilter = (this.statusFilter === "veg" ? "all" : "veg"); this.renderProducts(mount); };
+    if (btnCatChart) btnCatChart.onclick = () => { this.showCategoryChart = !this.showCategoryChart; this.renderProducts(mount); };
+
+    // Bind Search Input (in-place update without losing input focus!)
     const searchInput = mount.querySelector("#menu-search-input");
     const btnClearSearch = mount.querySelector("#btn-clear-menu-search");
     if (searchInput) {
       searchInput.oninput = (e) => {
         this.searchQuery = e.target.value.trim();
-        this.renderProducts(mount);
+        this.updateCatalogListOnly(mount);
       };
     }
     if (btnClearSearch) {
       btnClearSearch.onclick = () => {
         this.searchQuery = "";
+        if (searchInput) searchInput.value = "";
         this.renderProducts(mount);
       };
     }
@@ -964,6 +1178,64 @@ window.views.menu = {
       chip.onclick = () => {
         this.statusFilter = chip.getAttribute("data-filter");
         this.renderProducts(mount);
+      };
+    });
+
+    // Bind Quick Add Submit Button
+    const btnQaSubmit = mount.querySelector("#btn-qa-submit");
+    if (btnQaSubmit) {
+      btnQaSubmit.onclick = () => {
+        const nameInput = mount.querySelector("#qa-dish-name");
+        const catSelect = mount.querySelector("#qa-dish-cat");
+        const priceInput = mount.querySelector("#qa-dish-price");
+        const vegChk = mount.querySelector("#qa-dish-veg");
+
+        const name = nameInput.value.trim();
+        const price = Number(priceInput.value);
+        const category = catSelect.value;
+        const veg = vegChk.checked;
+
+        if (!name) {
+          window.showToast("Please enter a dish name.", "error");
+          nameInput.focus();
+          return;
+        }
+        if (!price || isNaN(price) || price <= 0) {
+          window.showToast("Please enter a valid price.", "error");
+          priceInput.focus();
+          return;
+        }
+
+        window.db.saveProduct({
+          name,
+          price,
+          category,
+          veg,
+          available: true
+        });
+
+        window.showToast(`Dish "${name}" added to menu!`, "success");
+        nameInput.value = "";
+        priceInput.value = "";
+        nameInput.focus();
+        this.render();
+      };
+    }
+
+    this.bindDynamicItemEvents(mount, products, filtered);
+  },
+
+  bindDynamicItemEvents(mount, products, filtered) {
+    // Quick +₹5 Margin Nudge for low-margin items
+    mount.querySelectorAll(".btn-nudge-price").forEach(btn => {
+      btn.onclick = () => {
+        const id = btn.getAttribute("data-id");
+        const prod = products.find(p => p.id === id);
+        if (!prod) return;
+        prod.price = Math.round((Number(prod.price) || 0) + 5);
+        window.db.saveProduct(prod);
+        window.showToast(`Boosted "${prod.name}" by +₹5 to ₹${prod.price}.`, "success");
+        this.render();
       };
     });
 
@@ -1057,47 +1329,6 @@ window.views.menu = {
           c.checked = selectAllChk.checked;
         });
         this.updateBulkActionBar();
-      };
-    }
-
-    // Bind Quick Add Submit Button
-    const btnQaSubmit = mount.querySelector("#btn-qa-submit");
-    if (btnQaSubmit) {
-      btnQaSubmit.onclick = () => {
-        const nameInput = mount.querySelector("#qa-dish-name");
-        const catSelect = mount.querySelector("#qa-dish-cat");
-        const priceInput = mount.querySelector("#qa-dish-price");
-        const vegChk = mount.querySelector("#qa-dish-veg");
-
-        const name = nameInput.value.trim();
-        const price = Number(priceInput.value);
-        const category = catSelect.value;
-        const veg = vegChk.checked;
-
-        if (!name) {
-          window.showToast("Please enter a dish name.", "error");
-          nameInput.focus();
-          return;
-        }
-        if (!price || isNaN(price) || price <= 0) {
-          window.showToast("Please enter a valid price.", "error");
-          priceInput.focus();
-          return;
-        }
-
-        window.db.saveProduct({
-          name,
-          price,
-          category,
-          veg,
-          available: true
-        });
-
-        window.showToast(`Dish "${name}" added to menu!`, "success");
-        nameInput.value = "";
-        priceInput.value = "";
-        nameInput.focus();
-        this.render();
       };
     }
 
@@ -1367,7 +1598,7 @@ window.views.menu = {
       jain: product.jain || false,
       spicyLevel: product.spicyLevel || "none",
       special: product.special || false,
-      recipe: { ...(product.recipe || {}) }
+      recipe: Object.assign({}, product.recipe || {})
     });
     window.showToast(`Duplicated "${product.name}" as "${newName}".`, "success");
     this.render();
@@ -1622,7 +1853,7 @@ window.views.menu = {
     if (!product) return;
 
     // Local mutable copy of recipe mapping
-    const localRecipe = { ...(product.recipe || {}) };
+    const localRecipe = Object.assign({}, product.recipe || {});
     let packagingCost = Number(product.packagingCost) || 0;
 
     // Helper to calculate total raw recipe cost
@@ -1879,27 +2110,35 @@ window.views.menu = {
     const products = (window.db && window.db.get("products")) || [];
     const settings = (window.db && window.db.get("settings")) || {};
     const currency = settings.currencySymbol || "₹";
+    const demandMap = this.getSalesDemandMap(products);
 
     let rowsHtml = "";
     if (categories.length === 0) {
-      rowsHtml = `<tr><td colspan="5" style="text-align: center; color: var(--text-muted); padding: 40px; font-weight: 600;">No categories found. Click Add Category to create one.</td></tr>`;
+      rowsHtml = `<tr><td colspan="6" style="text-align: center; color: var(--text-muted); padding: 40px; font-weight: 600;">No categories found. Click Add Category to create one.</td></tr>`;
     } else {
       rowsHtml = categories.map(c => {
         const items = products.filter(p => p.category === c.id);
         const availCount = items.filter(p => p.available !== false).length;
         const outCount = items.length - availCount;
 
-        // Pricing range in this category
+        // Pricing range, avg margin & 7d revenue in this category
         let catPriceSum = 0;
+        let catMarginSum = 0;
+        let cat7dSales = 0;
         let catMin = Infinity;
         let catMax = 0;
         items.forEach(p => {
           const pr = Number(p.price) || 0;
+          const ci = this.calculateProductCost(p);
+          const dm = this.getDishDemand(p, demandMap);
           catPriceSum += pr;
+          catMarginSum += ci.marginPct;
+          cat7dSales += dm.rev;
           if (pr < catMin) catMin = pr;
           if (pr > catMax) catMax = pr;
         });
         const catAvg = items.length > 0 ? (catPriceSum / items.length).toFixed(0) : "0";
+        const catAvgMargin = items.length > 0 ? Math.round(catMarginSum / items.length) : 0;
 
         return `
           <tr>
@@ -1908,11 +2147,11 @@ window.views.menu = {
                 <div style="width: 32px; height: 32px; border-radius: 8px; background: #eff6ff; color: #2563eb; display: flex; align-items: center; justify-content: center; font-size: 13px;">
                   <i class="fa-solid fa-tags"></i>
                 </div>
-                ${c.name}
+                ${this.esc(c.name)}
               </div>
             </td>
             <td style="color: var(--text-muted); font-size: 12px; font-weight: 600;">
-              <code>${c.id}</code>
+              <code>${this.esc(c.id)}</code>
             </td>
             <td>
               <span style="font-size: 12px; font-weight: 800; background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe; padding: 3px 10px; border-radius: 10px;">
@@ -1925,14 +2164,20 @@ window.views.menu = {
               </div>
             </td>
             <td>
+              <div style="display: flex; flex-direction: column; gap: 2px;">
+                <span style="font-size: 11.5px; font-weight: 800; color: ${catAvgMargin >= 60 ? '#059669' : '#b45309'};">${catAvgMargin}% Avg Margin</span>
+                <span style="font-size: 10.5px; color: var(--text-muted); font-weight: 700;">7D Sales: ${currency}${Math.round(cat7dSales).toLocaleString("en-IN")}</span>
+              </div>
+            </td>
+            <td>
               <div style="display: flex; gap: 6px;">
-                <button class="btn btn-secondary btn-view-cat-items" data-id="${c.id}" title="Filter catalog dishes in this category" style="padding: 5px 10px; font-size: 11.5px; border-radius: 8px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px;">
+                <button class="btn btn-secondary btn-view-cat-items" data-id="${this.esc(c.id)}" title="Filter catalog dishes in this category" style="padding: 5px 10px; font-size: 11.5px; border-radius: 8px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px;">
                   <i class="fa-solid fa-eye" style="color: #059669;"></i> View Items
                 </button>
-                <button class="btn btn-secondary btn-edit-category" data-id="${c.id}" title="Rename Category" style="padding: 5px 10px; font-size: 11.5px; border-radius: 8px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px;">
+                <button class="btn btn-secondary btn-edit-category" data-id="${this.esc(c.id)}" title="Rename Category" style="padding: 5px 10px; font-size: 11.5px; border-radius: 8px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px;">
                   <i class="fa-solid fa-pen-to-square" style="color: #2563eb;"></i> Rename
                 </button>
-                <button class="btn btn-danger btn-delete-category" data-id="${c.id}" title="Delete Category" style="padding: 5px 9px; font-size: 11.5px; border-radius: 8px;">
+                <button class="btn btn-danger btn-delete-category" data-id="${this.esc(c.id)}" title="Delete Category" style="padding: 5px 9px; font-size: 11.5px; border-radius: 8px;">
                   <i class="fa-solid fa-trash-can"></i>
                 </button>
               </div>
@@ -1964,6 +2209,7 @@ window.views.menu = {
                 <th>Internal ID</th>
                 <th>Assigned Items</th>
                 <th>Average Dish Price</th>
+                <th>Margin &amp; 7D Sales</th>
                 <th>Actions</th>
               </tr>
             </thead>

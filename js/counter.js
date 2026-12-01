@@ -16,11 +16,14 @@ window.views.counter = {
   quickFilterChip: "all", // 'all' | 'cash' | 'upi' | 'card' | 'dinein' | 'takeaway' | 'void'
   searchQuery: "",
   paymentFilter: "all", // 'all' | 'Cash' | 'UPI' | 'Card'
-  statusFilter: "all", // 'all' | 'Completed' | 'Preparing' | 'Ready' | 'Cancelled'
+  statusFilter: "all", // 'all' | 'Completed' | 'Preparing' | 'Ready' | 'Pending' | 'Cancelled'
   typeFilter: "all", // 'all' | 'Dine-in' | 'Takeaway'
   sortBy: "newest", // 'newest' | 'oldest' | 'highest' | 'lowest'
   expandedOrderId: null, // Track currently expanded bill row
   selectedOrderIds: new Set(), // Multi-select bill IDs for bulk actions
+  velocityChartMode: "sales", // 'sales' | 'profit' | 'mix'
+  velocityChart: null,
+  _boundDbUpdate: null,
 
   // Physical Denominations state
   denominations: {
@@ -33,11 +36,26 @@ window.views.counter = {
     coins: 0
   },
 
-  getLocalDateStr(d = new Date()) {
-    if (!d || isNaN(d.getTime())) d = new Date();
+  getReferenceNow() {
+    if (window.testClock && typeof window.testClock.getNow === "function") {
+      return window.testClock.getNow();
+    }
+    return new Date();
+  },
+
+  pad2(val) {
+    const s = String(val);
+    return s.length < 2 ? ("0" + s) : s;
+  },
+
+  getLocalDateStr(d) {
+    if (!d || isNaN(d.getTime())) d = this.getReferenceNow();
+    if (window.db && typeof window.db.getLocalDateKey === "function") {
+      return window.db.getLocalDateKey(d);
+    }
     const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
+    const month = this.pad2(d.getMonth() + 1);
+    const day = this.pad2(d.getDate());
     return `${year}-${month}-${day}`;
   },
 
@@ -79,10 +97,23 @@ window.views.counter = {
   },
 
   init(container) {
-    const today = new Date();
+    const today = this.getReferenceNow();
     this.activeDateStr = this.getIstDateString(today);
     this.loadSavedDenominations();
     this.selectedOrderIds.clear();
+
+    if (!this._boundDbUpdate) {
+      this._boundDbUpdate = () => {
+        if (!document.getElementById("counter-total-sales")) return;
+        const activeEl = document.activeElement;
+        if (activeEl && (activeEl.id === "counter-search-input" || activeEl.classList.contains("counter-denom-input"))) {
+          this.renderKpis();
+          return;
+        }
+        this.render();
+      };
+      window.addEventListener("db-update", this._boundDbUpdate);
+    }
 
     container.innerHTML = `
       <div class="view-animate" style="display: flex; flex-direction: column; gap: 14px; max-width: 100%; width: 100%; overflow-x: hidden;">
@@ -147,7 +178,7 @@ window.views.counter = {
         <div class="rep-kpi-grid counter-kpi-grid">
           
           <!-- Card 1: Net Sales Volume -->
-          <div class="rep-kpi-card counter-kpi-card" id="counter-card-total">
+          <div class="rep-kpi-card counter-kpi-card counter-kpi-interactive" id="counter-card-total" title="Click to show all active bills">
             <div class="dash-kpi-icon-wrap rep-ring-coral">
               <i class="fa-solid fa-cash-register"></i>
             </div>
@@ -156,13 +187,14 @@ window.views.counter = {
               <div class="rep-kpi-label">Net Counter Collection</div>
               <div class="rep-kpi-badges">
                 <span class="dash-sub-pill pill-neutral" id="counter-orders-active-pill"><i class="fa-solid fa-receipt"></i> 0 Valid Bills</span>
+                <span class="dash-sub-pill pill-cash" id="counter-gross-profit-pill"><i class="fa-solid fa-coins"></i> +₹0 Profit</span>
                 <span class="dash-sub-pill pill-neutral" id="counter-orders-void-pill" style="display: none; color: #dc2626;"><i class="fa-solid fa-ban"></i> 0 Void</span>
               </div>
             </div>
           </div>
 
           <!-- Card 2: Cash in Till -->
-          <div class="rep-kpi-card counter-kpi-card" id="counter-card-cash">
+          <div class="rep-kpi-card counter-kpi-card counter-kpi-interactive" id="counter-card-cash" title="Click to filter Cash bills">
             <div class="dash-kpi-icon-wrap rep-ring-green">
               <i class="fa-solid fa-money-bill-wave"></i>
             </div>
@@ -170,13 +202,14 @@ window.views.counter = {
               <div class="rep-kpi-val" id="counter-cash-sales" style="color: #059669;">₹0</div>
               <div class="rep-kpi-label">Cash in Drawer (Till)</div>
               <div class="rep-kpi-badges">
-                <span class="dash-sub-pill pill-cash" id="counter-cash-pct-pill">0% of total collections</span>
+                <span class="dash-sub-pill pill-cash" id="counter-cash-pct-pill">0% of collections</span>
+                <span class="dash-sub-pill pill-neutral" id="counter-cash-count">0 bills</span>
               </div>
             </div>
           </div>
 
           <!-- Card 3: UPI / QR Online Collection -->
-          <div class="rep-kpi-card counter-kpi-card" id="counter-card-upi">
+          <div class="rep-kpi-card counter-kpi-card counter-kpi-interactive" id="counter-card-upi" title="Click to filter UPI bills">
             <div class="dash-kpi-icon-wrap rep-ring-purple">
               <i class="fa-solid fa-qrcode"></i>
             </div>
@@ -184,13 +217,14 @@ window.views.counter = {
               <div class="rep-kpi-val" id="counter-upi-sales" style="color: #7c3aed;">₹0</div>
               <div class="rep-kpi-label">UPI / QR Collection</div>
               <div class="rep-kpi-badges">
-                <span class="dash-sub-pill pill-upi" id="counter-upi-pct-pill">0% of total collections</span>
+                <span class="dash-sub-pill pill-upi" id="counter-upi-pct-pill">0% of collections</span>
+                <span class="dash-sub-pill pill-neutral" id="counter-upi-count">0 bills</span>
               </div>
             </div>
           </div>
 
           <!-- Card 4: Card Swipes -->
-          <div class="rep-kpi-card counter-kpi-card" id="counter-card-card">
+          <div class="rep-kpi-card counter-kpi-card counter-kpi-interactive" id="counter-card-card" title="Click to filter Card bills">
             <div class="dash-kpi-icon-wrap rep-ring-cyan">
               <i class="fa-solid fa-credit-card"></i>
             </div>
@@ -199,12 +233,13 @@ window.views.counter = {
               <div class="rep-kpi-label">Card Swipes (POS)</div>
               <div class="rep-kpi-badges">
                 <span class="dash-sub-pill pill-neutral" id="counter-card-pct-pill">0% of total</span>
+                <span class="dash-sub-pill pill-neutral" id="counter-aov-sub">Avg ₹0/bill</span>
               </div>
             </div>
           </div>
 
           <!-- Card 5: Cash Drawer Balance & Tally Status -->
-          <div class="rep-kpi-card counter-kpi-card" id="counter-drawer-card" style="cursor: pointer;" title="Click to view Cash Drawer Reconciliation">
+          <div class="rep-kpi-card counter-kpi-card counter-kpi-interactive" id="counter-drawer-card" style="cursor: pointer;" title="Click to view Cash Drawer Reconciliation">
             <div class="dash-kpi-icon-wrap rep-ring-amber" id="counter-drawer-icon">
               <i class="fa-solid fa-vault"></i>
             </div>
@@ -219,14 +254,15 @@ window.views.counter = {
 
         </div>
 
-        <!-- Live Visual Payment Split Mini-Ribbon -->
-        <div class="glass-card" style="padding: 12px 18px; border-radius: 16px; background: #ffffff; border: 1px solid #f0f3f9; display: flex; flex-direction: column; gap: 10px;">
+        <!-- Live Visual Payment Split & Counter Pulse Ribbon -->
+        <div class="glass-card" style="padding: 13px 18px; border-radius: 16px; background: #ffffff; border: 1px solid #f0f3f9; display: flex; flex-direction: column; gap: 10px;">
           <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
-            <div style="display: flex; align-items: center; gap: 8px;">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
               <span style="font-size: 13.5px; font-weight: 800; color: var(--text-dark); display: flex; align-items: center; gap: 8px;">
                 <i class="fa-solid fa-chart-pie" style="color: #2563eb;"></i> Live Payment Split Distribution
               </span>
-              <span style="font-size: 11px; color: var(--text-muted); font-weight: 600;">(Real-time cashflow share)</span>
+              <span class="counter-digital-pill" id="counter-digital-share-badge">0% Cashless</span>
+              <span style="font-size: 11px; color: var(--text-muted); font-weight: 600;" id="counter-pulse-orders-hint">Real-time register collections</span>
             </div>
             <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
               <span style="font-size: 11.5px; font-weight: 750; color: #059669; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 4px 10px; border-radius: 20px; display: inline-flex; align-items: center; gap: 5px;">
@@ -338,6 +374,24 @@ window.views.counter = {
     if (tabShifts) tabShifts.onclick = () => switchSubTab("shifts");
     if (drawerCard) drawerCard.onclick = () => switchSubTab("drawer");
 
+    // Interactive KPI Card Shortcuts -> jump & filter bills cleanly
+    const filterByCard = (chip) => {
+      this.quickFilterChip = chip;
+      if (this.activeTab !== "bills") {
+        switchSubTab("bills");
+      } else {
+        this.renderSubTab();
+      }
+    };
+    const totalCard = document.getElementById("counter-card-total");
+    const cashCard = document.getElementById("counter-card-cash");
+    const upiCard = document.getElementById("counter-card-upi");
+    const cardCard = document.getElementById("counter-card-card");
+    if (totalCard) totalCard.onclick = () => filterByCard("all");
+    if (cashCard) cashCard.onclick = () => filterByCard("cash");
+    if (upiCard) upiCard.onclick = () => filterByCard("upi");
+    if (cardCard) cardCard.onclick = () => filterByCard("card");
+
     // Quick Time Presets
     document.querySelectorAll(".counter-time-pill").forEach(pill => {
       pill.onclick = () => {
@@ -345,12 +399,12 @@ window.views.counter = {
         pill.classList.add("active");
         this.selectedPeriod = pill.getAttribute("data-period");
 
-        const today = new Date();
+        const today = this.getReferenceNow();
         if (this.selectedPeriod === "today") {
           this.activeDateStr = this.getIstDateString(today);
           if (datePicker) datePicker.value = this.activeDateStr;
         } else if (this.selectedPeriod === "yesterday") {
-          const yest = new Date();
+          const yest = new Date(today.getTime());
           yest.setDate(yest.getDate() - 1);
           this.activeDateStr = this.getIstDateString(yest);
           if (datePicker) datePicker.value = this.activeDateStr;
@@ -447,7 +501,7 @@ window.views.counter = {
   },
 
   getFilteredOrdersByPeriod(allOrders) {
-    const now = new Date();
+    const now = this.getReferenceNow();
     const todayStr = this.getLocalDateStr(now);
 
     if (this.selectedPeriod === "all") {
@@ -459,14 +513,14 @@ window.views.counter = {
     }
 
     if (this.selectedPeriod === "yesterday") {
-      const yest = new Date();
+      const yest = new Date(now.getTime());
       yest.setDate(yest.getDate() - 1);
       const yestStr = this.getLocalDateStr(yest);
       return allOrders.filter(o => this.getOrderDateStr(o) === yestStr);
     }
 
     if (this.selectedPeriod === "week") {
-      const sevenDaysAgo = new Date();
+      const sevenDaysAgo = new Date(now.getTime());
       sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
       sevenDaysAgo.setHours(0, 0, 0, 0);
       const startStr = this.getLocalDateStr(sevenDaysAgo);
@@ -477,7 +531,7 @@ window.views.counter = {
     }
 
     if (this.selectedPeriod === "month") {
-      const currentMonth = String(now.getMonth() + 1).padStart(2, '0');
+      const currentMonth = this.pad2(now.getMonth() + 1);
       const currentYear = String(now.getFullYear());
       const prefix = `${currentYear}-${currentMonth}`;
       return allOrders.filter(o => this.getOrderDateStr(o).startsWith(prefix));
@@ -547,16 +601,23 @@ window.views.counter = {
     });
 
     const netSales = validOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+    const fin = (window.db && typeof window.db.calculateOrdersFinancials === "function")
+      ? window.db.calculateOrdersFinancials(validOrders)
+      : { grossProfit: Math.round(netSales * 0.68), totalCOGS: Math.round(netSales * 0.32) };
+    const grossDishProfit = Math.round(fin.grossProfit || 0);
+    const avgTicketVal = validOrders.length > 0 ? Math.round(netSales / validOrders.length) : 0;
 
     // Percentage shares
     const cashPct = netSales > 0 ? Math.round((cashSales / netSales) * 100) : 0;
     const upiPct = netSales > 0 ? Math.round((upiSales / netSales) * 100) : 0;
     const cardPct = netSales > 0 ? Math.round((cardSales / netSales) * 100) : 0;
+    const digitalPct = netSales > 0 ? Math.min(100, Math.round(((upiSales + cardSales) / netSales) * 100)) : 0;
 
     // Update Top Scorecard Elements
     const totalEl = document.getElementById("counter-total-sales");
     const ordersEl = document.getElementById("counter-orders-count");
     const activePill = document.getElementById("counter-orders-active-pill");
+    const grossProfitPill = document.getElementById("counter-gross-profit-pill");
     const voidPill = document.getElementById("counter-orders-void-pill");
 
     const cashEl = document.getElementById("counter-cash-sales");
@@ -570,10 +631,14 @@ window.views.counter = {
     const cardEl = document.getElementById("counter-card-sales");
     const cardCountEl = document.getElementById("counter-card-count");
     const cardPctPill = document.getElementById("counter-card-pct-pill");
+    const aovSubEl = document.getElementById("counter-aov-sub");
+    const digitalShareBadge = document.getElementById("counter-digital-share-badge");
+    const pulseHintEl = document.getElementById("counter-pulse-orders-hint");
 
     if (totalEl) totalEl.textContent = `${currency}${Math.round(netSales).toLocaleString("en-IN")}`;
     if (ordersEl) ordersEl.textContent = `${validOrders.length} valid bills placed`;
-    if (activePill) activePill.innerHTML = `<i class="fa-solid fa-receipt"></i> ${validOrders.length} Completed`;
+    if (activePill) activePill.innerHTML = `<i class="fa-solid fa-receipt"></i> ${validOrders.length} Bills`;
+    if (grossProfitPill) grossProfitPill.innerHTML = `<i class="fa-solid fa-coins"></i> +${currency}${grossDishProfit.toLocaleString("en-IN")} Profit`;
     if (voidPill) {
       if (cancelledOrders.length > 0) {
         voidPill.style.display = "inline-flex";
@@ -584,16 +649,19 @@ window.views.counter = {
     }
 
     if (cashEl) cashEl.textContent = `${currency}${Math.round(cashSales).toLocaleString("en-IN")}`;
-    if (cashCountEl) cashCountEl.textContent = `${cashBillsCount} Cash Bills`;
-    if (cashPctPill) cashPctPill.textContent = `${cashPct}% of total collections`;
+    if (cashCountEl) cashCountEl.textContent = `${cashBillsCount} bills`;
+    if (cashPctPill) cashPctPill.textContent = `${cashPct}% share`;
 
     if (upiEl) upiEl.textContent = `${currency}${Math.round(upiSales).toLocaleString("en-IN")}`;
-    if (upiCountEl) upiCountEl.textContent = `${upiBillsCount} UPI QR Bills`;
-    if (upiPctPill) upiPctPill.textContent = `${upiPct}% of total collections`;
+    if (upiCountEl) upiCountEl.textContent = `${upiBillsCount} bills`;
+    if (upiPctPill) upiPctPill.textContent = `${upiPct}% share`;
 
     if (cardEl) cardEl.textContent = `${currency}${Math.round(cardSales).toLocaleString("en-IN")}`;
-    if (cardCountEl) cardCountEl.textContent = `${cardBillsCount} Card Swipes`;
-    if (cardPctPill) cardPctPill.textContent = `${cardPct}% of total collections`;
+    if (cardCountEl) cardCountEl.textContent = `${cardBillsCount} bills`;
+    if (cardPctPill) cardPctPill.textContent = `${cardPct}% share`;
+    if (aovSubEl) aovSubEl.textContent = `AOV ${currency}${avgTicketVal.toLocaleString("en-IN")}`;
+    if (digitalShareBadge) digitalShareBadge.textContent = `${digitalPct}% Cashless`;
+    if (pulseHintEl) pulseHintEl.textContent = `${validOrders.length} active bills · Avg ticket ${currency}${avgTicketVal.toLocaleString("en-IN")}`;
 
     // Update Visual Payment Split Ribbon
     const ribbonCash = document.getElementById("ribbon-bar-cash");
@@ -671,7 +739,7 @@ window.views.counter = {
 
           <!-- Live Search Box with Instant Clear -->
           <div class="counter-search-box" style="position: relative; width: 260px;">
-            <input type="text" id="counter-search-input" class="form-input" placeholder="Search Bill# / Token / Phone / Item..." value="${this.searchQuery}" style="padding: 6px 30px 6px 32px; font-size: 12px; height: 36px; border-radius: 10px; width: 100%;">
+            <input type="text" id="counter-search-input" class="form-input" placeholder="Search Bill# / Token / Phone / Item..." value="${window.escapeHtml ? window.escapeHtml(this.searchQuery) : this.searchQuery}" style="padding: 6px 30px 6px 32px; font-size: 12px; height: 36px; border-radius: 10px; width: 100%;">
             <i class="fa-solid fa-magnifying-glass" style="position: absolute; left: 10px; top: 11px; color: var(--text-muted); font-size: 12px; pointer-events: none;"></i>
             ${this.searchQuery ? `
               <button type="button" id="btn-clear-search" style="position: absolute; right: 8px; top: 8px; border: none; background: #e2e8f0; color: var(--text-dark); width: 20px; height: 20px; border-radius: 50%; font-size: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center;">
@@ -715,7 +783,15 @@ window.views.counter = {
             </button>
           ` : ''}
 
-          <div style="margin-left: auto; display: flex; gap: 8px; align-items: center;">
+          <div style="margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+            <select id="counter-status-filter" class="form-input" style="height: 30px; font-size: 11px; font-weight: 700; border-radius: 8px; width: 125px; padding: 2px 6px;">
+              <option value="all" ${this.statusFilter === 'all' ? 'selected' : ''}>All Statuses</option>
+              <option value="Pending" ${this.statusFilter === 'Pending' ? 'selected' : ''}>Pending</option>
+              <option value="Preparing" ${this.statusFilter === 'Preparing' ? 'selected' : ''}>Preparing</option>
+              <option value="Ready" ${this.statusFilter === 'Ready' ? 'selected' : ''}>Ready</option>
+              <option value="Completed" ${this.statusFilter === 'Completed' ? 'selected' : ''}>Completed</option>
+              <option value="Cancelled" ${this.statusFilter === 'Cancelled' ? 'selected' : ''}>Cancelled</option>
+            </select>
             <select id="counter-sort-by" class="form-input" style="height: 30px; font-size: 11px; font-weight: 700; border-radius: 8px; width: 120px; padding: 2px 6px;">
               <option value="newest" ${this.sortBy === 'newest' ? 'selected' : ''}>Newest First</option>
               <option value="oldest" ${this.sortBy === 'oldest' ? 'selected' : ''}>Oldest First</option>
@@ -725,10 +801,24 @@ window.views.counter = {
           </div>
         </div>
 
-        <!-- Matching records summary banner -->
-        <div style="display: flex; justify-content: space-between; align-items: center; background: #ffffff; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border-color); font-size: 11.5px; color: var(--text-muted);">
-          <span id="counter-records-count" style="font-weight: 700; color: var(--text-dark);">Showing 0 bills</span>
-          <span id="counter-records-amount" style="font-weight: 800; color: #2563eb;">Total: ₹0</span>
+        <!-- Dashboard-style 4-Chip Filtered Summary Strip -->
+        <div class="counter-v2-summary-strip" id="counter-bills-summary-strip">
+          <div class="counter-v2-stat-chip">
+            <span class="counter-v2-stat-lbl">MATCHING BILLS</span>
+            <strong class="counter-v2-stat-val" id="counter-records-count">0 bills</strong>
+          </div>
+          <div class="counter-v2-stat-chip">
+            <span class="counter-v2-stat-lbl">NET COLLECTED</span>
+            <strong class="counter-v2-stat-val" id="counter-records-amount" style="color: #2563eb;">₹0</strong>
+          </div>
+          <div class="counter-v2-stat-chip">
+            <span class="counter-v2-stat-lbl">EST. DISH PROFIT</span>
+            <strong class="counter-v2-stat-val" id="counter-records-profit" style="color: #059669;">+₹0</strong>
+          </div>
+          <div class="counter-v2-stat-chip">
+            <span class="counter-v2-stat-lbl">AVERAGE TICKET</span>
+            <strong class="counter-v2-stat-val" id="counter-records-aov" style="color: #7c3aed;">₹0</strong>
+          </div>
         </div>
 
         <!-- Orders Table Container -->
@@ -766,6 +856,7 @@ window.views.counter = {
     const searchInput = mount.querySelector("#counter-search-input");
     const btnClearSearch = mount.querySelector("#btn-clear-search");
     const sortBy = mount.querySelector("#counter-sort-by");
+    const statusSelect = mount.querySelector("#counter-status-filter");
     const selectAllCheckbox = mount.querySelector("#counter-select-all-checkbox");
 
     if (searchInput) {
@@ -786,6 +877,13 @@ window.views.counter = {
     if (sortBy) {
       sortBy.onchange = (e) => {
         this.sortBy = e.target.value;
+        this.renderTableOnly();
+      };
+    }
+
+    if (statusSelect) {
+      statusSelect.onchange = (e) => {
+        this.statusFilter = e.target.value;
         this.renderTableOnly();
       };
     }
@@ -816,11 +914,10 @@ window.views.counter = {
     }
   },
 
-  getCurrentlyFilteredOrderIds() {
+  getVisibleFilteredOrders() {
     const allOrders = (window.db && window.db.get("orders")) || [];
     let orders = this.getFilteredOrdersByPeriod(allOrders);
 
-    // Apply quick chip filter
     if (this.quickFilterChip === "cash") {
       orders = orders.filter(o => o.status !== "Cancelled" && (o.paymentMethod || "Cash").toLowerCase() === "cash");
     } else if (this.quickFilterChip === "upi") {
@@ -835,6 +932,10 @@ window.views.counter = {
       orders = orders.filter(o => o.status === "Cancelled");
     }
 
+    if (this.statusFilter && this.statusFilter !== "all") {
+      orders = orders.filter(o => (o.status || "Pending") === this.statusFilter);
+    }
+
     if (this.searchQuery) {
       const q = this.searchQuery;
       orders = orders.filter(o => {
@@ -843,12 +944,43 @@ window.views.counter = {
         const tok = String(o.tokenNumber || "");
         const name = (o.customerName || "").toLowerCase();
         const phone = String(o.customerPhone || "");
-        const items = (o.items || []).map(i => i.name.toLowerCase()).join(" ");
+        const items = (o.items || []).map(i => (i.name || "").toLowerCase()).join(" ");
         return id.includes(q) || num.includes(q) || tok.includes(q) || name.includes(q) || phone.includes(q) || items.includes(q);
       });
     }
 
-    return orders.map(o => o.id);
+    return orders.slice().sort((a, b) => {
+      if (this.sortBy === "newest") {
+        return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+      } else if (this.sortBy === "oldest") {
+        return new Date(a.createdAt || 0) - new Date(b.createdAt || 0);
+      } else if (this.sortBy === "highest") {
+        return (Number(b.total) || 0) - (Number(a.total) || 0);
+      } else if (this.sortBy === "lowest") {
+        return (Number(a.total) || 0) - (Number(b.total) || 0);
+      }
+      return 0;
+    });
+  },
+
+  getCurrentlyFilteredOrderIds() {
+    return this.getVisibleFilteredOrders().map(o => o.id);
+  },
+
+  advanceBillStatus(orderId) {
+    const orders = (window.db && window.db.get("orders")) || [];
+    const idx = orders.findIndex(o => o.id === orderId);
+    if (idx === -1) return;
+    const cur = orders[idx].status || "Pending";
+    const nextMap = { "Pending": "Preparing", "Preparing": "Ready", "Ready": "Completed" };
+    const nextStatus = nextMap[cur];
+    if (!nextStatus) return;
+
+    orders[idx].status = nextStatus;
+    if (nextStatus === "Completed") orders[idx].completedAt = new Date().toISOString();
+    window.db.set("orders", orders);
+    if (window.showToast) window.showToast(`Bill #${orders[idx].orderNumber || orderId} -> ${nextStatus}`, "success");
+    this.render();
   },
 
   updateBulkActionBar() {
@@ -875,63 +1007,28 @@ window.views.counter = {
   },
 
   renderTableOnly() {
-    const allOrders = (window.db && window.db.get("orders")) || [];
     const settings = (window.db && window.db.get("settings")) || {};
     const currency = settings.currencySymbol || "₹";
+    const esc = window.escapeHtml || ((s) => String(s || "").replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])));
 
-    // 1. Period filter
-    let orders = this.getFilteredOrdersByPeriod(allOrders);
+    const orders = this.getVisibleFilteredOrders();
+    const activeMatching = orders.filter(o => o.status !== "Cancelled");
+    const totalMatching = activeMatching.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+    const finMatching = (window.db && typeof window.db.calculateOrdersFinancials === "function")
+      ? window.db.calculateOrdersFinancials(activeMatching)
+      : { grossProfit: Math.round(totalMatching * 0.68) };
+    const matchingProfit = Math.round(finMatching.grossProfit || 0);
+    const matchingAov = activeMatching.length > 0 ? Math.round(totalMatching / activeMatching.length) : 0;
 
-    // 2. Quick filter chip
-    if (this.quickFilterChip === "cash") {
-      orders = orders.filter(o => o.status !== "Cancelled" && (o.paymentMethod || "Cash").toLowerCase() === "cash");
-    } else if (this.quickFilterChip === "upi") {
-      orders = orders.filter(o => o.status !== "Cancelled" && (o.paymentMethod || "").toLowerCase() === "upi");
-    } else if (this.quickFilterChip === "card") {
-      orders = orders.filter(o => o.status !== "Cancelled" && (o.paymentMethod || "").toLowerCase() === "card");
-    } else if (this.quickFilterChip === "dinein") {
-      orders = orders.filter(o => o.status !== "Cancelled" && (o.type || "Dine-in") === "Dine-in");
-    } else if (this.quickFilterChip === "takeaway") {
-      orders = orders.filter(o => o.status !== "Cancelled" && (o.type || "Dine-in") === "Takeaway");
-    } else if (this.quickFilterChip === "void") {
-      orders = orders.filter(o => o.status === "Cancelled");
-    }
-
-    // 3. Search Query
-    if (this.searchQuery) {
-      const q = this.searchQuery;
-      orders = orders.filter(o => {
-        const id = (o.id || "").toLowerCase();
-        const num = String(o.orderNumber || "").toLowerCase();
-        const tok = String(o.tokenNumber || "");
-        const name = (o.customerName || "").toLowerCase();
-        const phone = String(o.customerPhone || "");
-        const items = (o.items || []).map(i => i.name.toLowerCase()).join(" ");
-        return id.includes(q) || num.includes(q) || tok.includes(q) || name.includes(q) || phone.includes(q) || items.includes(q);
-      });
-    }
-
-    // 4. Sorting
-    orders = [...orders].sort((a, b) => {
-      if (this.sortBy === "newest") {
-        return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
-      } else if (this.sortBy === "oldest") {
-        return new Date(a.createdAt || 0) - new Date(b.createdAt || 0);
-      } else if (this.sortBy === "highest") {
-        return (Number(b.total) || 0) - (Number(a.total) || 0);
-      } else if (this.sortBy === "lowest") {
-        return (Number(a.total) || 0) - (Number(b.total) || 0);
-      }
-      return 0;
-    });
-
-    // Update banner summary
     const countEl = document.getElementById("counter-records-count");
     const amountEl = document.getElementById("counter-records-amount");
-    const totalMatching = orders.filter(o => o.status !== "Cancelled").reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+    const profitEl = document.getElementById("counter-records-profit");
+    const aovEl = document.getElementById("counter-records-aov");
 
-    if (countEl) countEl.textContent = `Showing ${orders.length} orders (${orders.filter(o => o.status !== "Cancelled").length} active bills)`;
-    if (amountEl) amountEl.textContent = `Total Realized: ${currency}${Math.round(totalMatching).toLocaleString("en-IN")}`;
+    if (countEl) countEl.textContent = `${orders.length} (${activeMatching.length} active)`;
+    if (amountEl) amountEl.textContent = `${currency}${Math.round(totalMatching).toLocaleString("en-IN")}`;
+    if (profitEl) profitEl.textContent = `+${currency}${matchingProfit.toLocaleString("en-IN")}`;
+    if (aovEl) aovEl.textContent = `${currency}${matchingAov.toLocaleString("en-IN")}`;
 
     const tbody = document.getElementById("counter-orders-table-body");
     if (!tbody) return;
@@ -987,22 +1084,27 @@ window.views.counter = {
       const isCancelled = o.status === "Cancelled";
       const isExpanded = this.expandedOrderId === o.id;
       const isSelected = this.selectedOrderIds.has(o.id);
+      const billFin = !isCancelled && window.db && typeof window.db.calculateOrdersFinancials === "function"
+        ? window.db.calculateOrdersFinancials([o])
+        : null;
+      const billProfit = billFin ? Math.round(billFin.grossProfit || 0) : Math.round((Number(o.total) || 0) * 0.68);
+      const nextStepLabel = o.status === "Pending" ? "Start" : o.status === "Preparing" ? "Ready" : o.status === "Ready" ? "Done" : "";
 
       // Expanded items row preview
       const expandedDetailsHtml = isExpanded ? `
         <tr class="bill-expanded-row" style="background: #f8fafc;">
           <td colspan="10" style="padding: 12px 18px; border-top: none; border-bottom: 2px solid #cbd5e1;">
             <div style="background: #ffffff; border: 1px solid var(--border-color); border-radius: 10px; padding: 12px 16px;">
-              <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px dashed var(--border-color); padding-bottom: 6px; margin-bottom: 8px;">
-                <span style="font-size: 12px; font-weight: 800; color: #2563eb;">Itemized Bill Breakdown:</span>
+              <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px dashed var(--border-color); padding-bottom: 6px; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
+                <span style="font-size: 12px; font-weight: 800; color: #2563eb;">Itemized Bill Breakdown · <span style="color: #059669;">Est. Dish Profit +${currency}${billProfit.toLocaleString("en-IN")}</span></span>
                 <span style="font-size: 11px; color: var(--text-muted);">Timestamp: ${new Date(o.createdAt).toLocaleString("en-IN")}</span>
               </div>
               <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px;">
                 ${(o.items || []).map(it => `
                   <div style="display: flex; justify-content: space-between; align-items: center; background: #f8fafc; border: 1px solid var(--border-color); border-radius: 8px; padding: 6px 10px; font-size: 12px;">
                     <div>
-                      <strong style="color: var(--text-dark);">${it.name}</strong>
-                      <span style="color: var(--text-muted); font-size: 11px; margin-left: 4px;">x${it.quantity}</span>
+                      <strong style="color: var(--text-dark);">${esc(it.name || "Item")}</strong>
+                      <span style="color: var(--text-muted); font-size: 11px; margin-left: 4px;">x${it.quantity || 1}</span>
                     </div>
                     <span style="font-weight: 800; color: #2563eb;">${currency}${Number(it.lineTotal || (it.price * it.quantity)).toFixed(2)}</span>
                   </div>
@@ -1021,7 +1123,7 @@ window.views.counter = {
           <td>
             <div style="font-weight: 800; color: var(--text-dark); font-size: 13.5px; display: flex; align-items: center; gap: 5px;">
               <i class="fa-solid fa-chevron-${isExpanded ? 'down' : 'right'}" style="font-size: 10px; color: #94a3b8;"></i>
-              #${o.orderNumber || o.id}
+              #${esc(o.orderNumber || o.id)}
             </div>
             <div style="font-size: 11px; font-weight: 800; color: #2563eb; margin-left: 15px;">Token #${o.tokenNumber || 1}</div>
           </td>
@@ -1031,23 +1133,32 @@ window.views.counter = {
           </td>
           <td>
             <div style="display: flex; align-items: center; gap: 6px;">
-              <span style="font-weight: 700; color: var(--text-dark);">${window.escapeHtml(o.customerName || "Walk-in Guest")}</span>
+              <span style="font-weight: 700; color: var(--text-dark);">${esc(o.customerName || "Walk-in Guest")}</span>
               ${typeBadge}
             </div>
-            <div style="font-size: 11px; color: var(--text-muted);">${window.escapeHtml(o.customerPhone || "No phone")}</div>
+            <div style="font-size: 11px; color: var(--text-muted);">${esc(o.customerPhone || "No phone")}</div>
           </td>
-          <td style="max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--text-dark);" title="${window.escapeHtml(itemsBrief)}">
-            <strong style="color: #2563eb;">${itemCount}x</strong> ${window.escapeHtml(itemsBrief)}
+          <td style="max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--text-dark);" title="${esc(itemsBrief)}">
+            <strong style="color: #2563eb;">${itemCount}x</strong> ${esc(itemsBrief)}
           </td>
           <td>${payBadge}</td>
           <td>${discTag}</td>
-          <td style="text-align: right; font-weight: 900; color: ${isCancelled ? '#94a3b8' : '#2563eb'}; font-size: 14px; ${isCancelled ? 'text-decoration: line-through;' : ''}">
-            ${currency}${Number(o.total || 0).toFixed(2)}
+          <td style="text-align: right;">
+            <div style="font-weight: 900; color: ${isCancelled ? '#94a3b8' : '#2563eb'}; font-size: 14px; ${isCancelled ? 'text-decoration: line-through;' : ''}">
+              ${currency}${Number(o.total || 0).toFixed(2)}
+            </div>
+            ${!isCancelled ? `<div style="font-size: 10px; font-weight: 800; color: #059669;">+${currency}${billProfit.toLocaleString("en-IN")} profit</div>` : ''}
           </td>
-          <td><span class="badge ${statusBadge}">${o.status}</span></td>
+          <td><span class="badge ${statusBadge}">${esc(o.status || "Pending")}</span></td>
           <td style="text-align: center;" onclick="event.stopPropagation();">
             <div style="display: flex; align-items: center; justify-content: center; gap: 5px;">
               
+              ${(!isCancelled && nextStepLabel) ? `
+                <button class="btn-advance-bill-status" data-id="${o.id}" title="Advance order to next status" style="padding: 4px 8px; font-size: 10.5px; font-weight: 800; border-radius: 8px; border: 1px solid #a7f3d0; background: #ecfdf5; color: #059669; cursor: pointer;">
+                  <i class="fa-solid fa-forward-step"></i> ${nextStepLabel}
+                </button>
+              ` : ''}
+
               <!-- View / Reprint Bill -->
               <button class="btn btn-secondary btn-reprint-counter" data-id="${o.id}" title="View & Print 80mm Bill" style="padding: 5px 8px; font-size: 11px; border-radius: 8px; font-weight: 700;">
                 <i class="fa-solid fa-receipt" style="color: #2563eb;"></i> View
@@ -1100,6 +1211,13 @@ window.views.counter = {
     });
 
     // Bind action listeners
+    tbody.querySelectorAll(".btn-advance-bill-status").forEach(btn => {
+      btn.onclick = () => {
+        const orderId = btn.getAttribute("data-id");
+        this.advanceBillStatus(orderId);
+      };
+    });
+
     tbody.querySelectorAll(".btn-reprint-counter").forEach(btn => {
       btn.onclick = () => {
         const orderId = btn.getAttribute("data-id");
@@ -1166,12 +1284,13 @@ window.views.counter = {
       return isCash && (this.selectedPeriod === "all" || eDate === targetDate);
     });
 
+    const esc = window.escapeHtml || ((s) => String(s || "").replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])));
     const expenseRowsHtml = periodExpenses.length === 0
       ? `<tr><td colspan="5" style="text-align: center; color: var(--text-muted); padding: 25px; font-weight: 600;">No cash payouts recorded for ${this.activeDateStr}.</td></tr>`
       : periodExpenses.map(e => `
         <tr>
-          <td style="font-weight: 700; color: var(--text-dark);">${e.title || e.description}</td>
-          <td><span style="font-size: 11px; font-weight: 700; background: #eff6ff; color: #2563eb; padding: 2px 8px; border-radius: 6px;">${e.category || 'General'}</span></td>
+          <td style="font-weight: 700; color: var(--text-dark);">${esc(e.title || e.description || "Expense")}</td>
+          <td><span style="font-size: 11px; font-weight: 700; background: #eff6ff; color: #2563eb; padding: 2px 8px; border-radius: 6px;">${esc(e.category || 'General')}</span></td>
           <td style="font-size: 11.5px; color: var(--text-muted);">${e.createdAt ? new Date(e.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--'}</td>
           <td style="font-weight: 900; color: #dc2626; text-align: right;">-${currency}${Number(e.amount).toFixed(2)}</td>
           <td style="text-align: center;">
@@ -1197,13 +1316,27 @@ window.views.counter = {
                 <p style="margin: 2px 0 0 0; font-size: 11.5px; color: var(--text-muted);">Reconcile physical counted drawer notes with registered POS cash sales and petty payouts.</p>
               </div>
             </div>
-            <div style="display: flex; gap: 8px; align-items: center;">
+            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+              <button type="button" class="btn btn-secondary" id="btn-auto-fill-denoms" style="height: 34px; font-size: 11.5px; padding: 0 12px; border-radius: 8px; font-weight: 800; background: #ecfdf5; color: #059669; border-color: #a7f3d0;" title="Auto-calculate ideal notes matching Expected Cash">
+                <i class="fa-solid fa-wand-magic-sparkles"></i> Exact Tally
+              </button>
               <button type="button" class="btn btn-secondary" id="btn-reset-denoms" style="height: 34px; font-size: 11.5px; padding: 0 12px; border-radius: 8px; font-weight: 700;">
                 <i class="fa-solid fa-arrow-rotate-left"></i> Reset Notes
               </button>
               <button type="button" class="btn btn-primary" id="btn-print-tally-slip" style="height: 34px; font-size: 11.5px; padding: 0 14px; border-radius: 8px; font-weight: 800; box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);">
                 <i class="fa-solid fa-print"></i> Print Tally Slip
               </button>
+            </div>
+          </div>
+
+          <!-- Visual Cash Coverage & Variance Bar -->
+          <div style="background: #ffffff; border: 1px solid var(--border-color); border-radius: 12px; padding: 10px 14px; margin-bottom: 14px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; font-weight: 800; margin-bottom: 6px;">
+              <span style="color: var(--text-dark);"><i class="fa-solid fa-scale-balanced" style="color: #2563eb; margin-right: 5px;"></i> Drawer Count Progress</span>
+              <span id="tally-meter-label" style="color: #64748b;">0% Counted vs Expected</span>
+            </div>
+            <div style="width: 100%; height: 8px; background: #f1f5f9; border-radius: 999px; overflow: hidden;">
+              <div id="tally-meter-fill" style="width: 0%; height: 100%; background: #2563eb; border-radius: 999px; transition: width 0.3s ease, background 0.3s ease;"></div>
             </div>
           </div>
 
@@ -1342,12 +1475,34 @@ window.views.counter = {
 
   bindDrawerEvents(mount) {
     const btnEditFloat = mount.querySelector("#btn-edit-float");
+    const btnAutoFill = mount.querySelector("#btn-auto-fill-denoms");
     const btnResetDenoms = mount.querySelector("#btn-reset-denoms");
     const btnPrintTallySlip = mount.querySelector("#btn-print-tally-slip");
     const btnAddPayoutSec = mount.querySelector("#btn-add-payout-secondary");
 
     if (btnEditFloat) {
       btnEditFloat.onclick = () => this.promptEditOpeningFloat();
+    }
+
+    if (btnAutoFill) {
+      btnAutoFill.onclick = () => {
+        const expected = Math.max(0, Math.round(this._lastExpectedCash || 0));
+        let rem = expected;
+        const notes = [500, 200, 100, 50, 20, 10];
+        const nextDenoms = { 500: 0, 200: 0, 100: 0, 50: 0, 20: 0, 10: 0, coins: 0 };
+        notes.forEach(n => {
+          nextDenoms[n] = Math.floor(rem / n);
+          rem = rem % n;
+        });
+        nextDenoms.coins = rem;
+        this.denominations = nextDenoms;
+        mount.querySelectorAll(".counter-denom-input").forEach(input => {
+          const k = input.getAttribute("data-denom");
+          input.value = nextDenoms[k] || "";
+        });
+        this.saveAndRecalcDenominations();
+        if (window.showToast) window.showToast(`Matched notes to ₹${expected.toLocaleString("en-IN")} expected till cash.`, "success");
+      };
     }
 
     if (btnResetDenoms) {
@@ -1442,6 +1597,7 @@ window.views.counter = {
     const cashOut = periodExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
     const openingFloat = this.getOpeningFloat();
     const expectedCash = openingFloat + cashSales - cashOut;
+    this._lastExpectedCash = expectedCash;
 
     // Physical counted calculation
     const d = this.denominations;
@@ -1454,7 +1610,7 @@ window.views.counter = {
     const subCoins = d.coins || 0;
 
     const actualCash = sub500 + sub200 + sub100 + sub50 + sub20 + sub10 + subCoins;
-    const variance = actualCash - expectedCash;
+    const variance = Math.round(actualCash - expectedCash);
 
     // Update DOM in Tally panel
     const floatEl = document.getElementById("tally-opening-float");
@@ -1467,6 +1623,8 @@ window.views.counter = {
     const diffBadgeEl = document.getElementById("tally-variance-badge");
     const diffDescEl = document.getElementById("tally-variance-desc");
     const diffCardEl = document.getElementById("tally-diff-card");
+    const meterLabelEl = document.getElementById("tally-meter-label");
+    const meterFillEl = document.getElementById("tally-meter-fill");
 
     // KPI Card 5 elements
     const kpiExpectedEl = document.getElementById("counter-drawer-expected");
@@ -1474,12 +1632,29 @@ window.views.counter = {
 
     if (floatEl) floatEl.textContent = `${currency}${openingFloat.toLocaleString("en-IN")}`;
     if (cashSalesEl) cashSalesEl.textContent = `${currency}${Math.round(cashSales).toLocaleString("en-IN")}`;
-    if (cashBillsCountEl) cashBillsCountEl.textContent = `${cashOrders.length} cash orders`;
+    if (cashBillsCountEl) cashBillsCountEl.textContent = `${cashBillsCount} cash orders`;
     if (cashOutEl) cashOutEl.textContent = `${currency}${Math.round(cashOut).toLocaleString("en-IN")}`;
     if (expenseCountEl) expenseCountEl.textContent = `${periodExpenses.length} cash payouts`;
     if (expectedEl) expectedEl.textContent = `${currency}${Math.round(expectedCash).toLocaleString("en-IN")}`;
     if (actualEl) actualEl.textContent = `${currency}${Math.round(actualCash).toLocaleString("en-IN")}`;
     if (kpiExpectedEl) kpiExpectedEl.textContent = `${currency}${Math.round(expectedCash).toLocaleString("en-IN")}`;
+    if (meterLabelEl && meterFillEl) {
+      const pctCov = expectedCash > 0 ? Math.min(100, Math.round((actualCash / expectedCash) * 100)) : (actualCash > 0 ? 100 : 0);
+      meterFillEl.style.width = `${pctCov}%`;
+      if (actualCash === 0) {
+        meterFillEl.style.background = "#94a3b8";
+        meterLabelEl.textContent = "0% Counted vs Expected";
+      } else if (variance === 0) {
+        meterFillEl.style.background = "#10b981";
+        meterLabelEl.textContent = `100% Exact Balance (${currency}${Math.round(actualCash).toLocaleString("en-IN")})`;
+      } else if (variance > 0) {
+        meterFillEl.style.background = "#2563eb";
+        meterLabelEl.textContent = `${pctCov}% (+${currency}${Math.abs(variance)} Surplus)`;
+      } else {
+        meterFillEl.style.background = "#ef4444";
+        meterLabelEl.textContent = `${pctCov}% (-${currency}${Math.abs(variance)} Short)`;
+      }
+    }
 
     // Update denomination sub-labels
     const s500 = document.getElementById("denom-sub-500");
@@ -1608,23 +1783,51 @@ window.views.counter = {
     mount.innerHTML = `
       <div class="view-animate" style="display: flex; flex-direction: column; gap: 14px;">
         
-        <!-- Hourly Store Traffic Rush Meter -->
-        <div class="glass-card" style="padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; border-radius: 14px;">
+        <!-- Hourly Store Traffic & Revenue Rush Chart -->
+        <div class="glass-card" style="padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; border-radius: 16px; background: #ffffff; border: 1px solid #f0f3f9;">
           <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
             <div>
               <h4 style="margin: 0; font-size: 15px; font-weight: 800; color: var(--text-dark); display: flex; align-items: center; gap: 6px;">
                 <i class="fa-solid fa-chart-column" style="color: #2563eb;"></i> Hourly Store Traffic & Rush Timeline
               </h4>
-              <p style="margin: 2px 0 0 0; font-size: 11.5px; color: var(--text-muted);">Visual customer order volume across business operational hours.</p>
+              <p style="margin: 2px 0 0 0; font-size: 11.5px; color: var(--text-muted);">Operational rush hours (12 PM – 2 AM): revenue, bills, and dish profit velocity.</p>
             </div>
-            <span id="counter-peak-hour-badge" style="font-size: 11.5px; font-weight: 800; background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe; padding: 4px 10px; border-radius: 8px;">
-              Peak: --
-            </span>
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <div class="dash-chart-toggle-group" id="counter-velocity-mode-toggle">
+                <button type="button" class="dash-chart-toggle-btn ${this.velocityChartMode === 'sales' ? 'active' : ''}" data-vmode="sales">Sales & Bills</button>
+                <button type="button" class="dash-chart-toggle-btn ${this.velocityChartMode === 'profit' ? 'active' : ''}" data-vmode="profit">+ Dish Profit</button>
+                <button type="button" class="dash-chart-toggle-btn ${this.velocityChartMode === 'mix' ? 'active' : ''}" data-vmode="mix">Cash vs Digital</button>
+              </div>
+              <span id="counter-peak-hour-badge" style="font-size: 11.5px; font-weight: 800; background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe; padding: 4px 10px; border-radius: 8px;">
+                Peak: --
+              </span>
+            </div>
           </div>
 
-          <div class="counter-rush-strip" id="counter-rush-timeline" style="height: 90px;">
-            <!-- Dynamically populated bars -->
+          <!-- 4-Chip Velocity Summary Strip -->
+          <div class="counter-v2-summary-strip" id="counter-velocity-summary-strip">
+            <div class="counter-v2-stat-chip">
+              <span class="counter-v2-stat-lbl">ACTIVE HOURS</span>
+              <strong class="counter-v2-stat-val" id="vel-active-hours">0 hrs</strong>
+            </div>
+            <div class="counter-v2-stat-chip">
+              <span class="counter-v2-stat-lbl">AVG / ACTIVE HOUR</span>
+              <strong class="counter-v2-stat-val" id="vel-avg-hour" style="color: #2563eb;">${currency}0</strong>
+            </div>
+            <div class="counter-v2-stat-chip">
+              <span class="counter-v2-stat-lbl">BEST RUSH HOUR</span>
+              <strong class="counter-v2-stat-val" id="vel-best-hour" style="color: #059669;">--</strong>
+            </div>
+            <div class="counter-v2-stat-chip">
+              <span class="counter-v2-stat-lbl">EST. DISH PROFIT</span>
+              <strong class="counter-v2-stat-val" id="vel-total-profit" style="color: #7c3aed;">+${currency}0</strong>
+            </div>
           </div>
+
+          <div class="dash-chart-wrap" style="height: 230px;">
+            <canvas id="counterHourlyVelocityCanvas"></canvas>
+          </div>
+          <div class="counter-rush-strip" id="counter-rush-timeline" style="height: 62px;"></div>
         </div>
 
         <!-- Velocity & Payment Share Insights Grid -->
@@ -1700,37 +1903,89 @@ window.views.counter = {
       </div>
     `;
 
+    mount.querySelectorAll("#counter-velocity-mode-toggle button").forEach(btn => {
+      btn.onclick = () => {
+        mount.querySelectorAll("#counter-velocity-mode-toggle button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        this.velocityChartMode = btn.getAttribute("data-vmode") || "sales";
+        this.renderRushMeter(validOrders);
+      };
+    });
+
     this.renderRushMeter(validOrders);
   },
 
   renderRushMeter(validOrders) {
     const timelineEl = document.getElementById("counter-rush-timeline");
     const peakBadgeEl = document.getElementById("counter-peak-hour-badge");
-    if (!timelineEl) return;
+    const settings = (window.db && window.db.get("settings")) || {};
+    const currency = settings.currencySymbol || "₹";
 
-    // Operational hours from 12 PM to 11 PM (12 to 23)
-    const hours = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+    // Operational hours 12 PM to 2 AM (12..23, 0, 1)
+    const hours = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 0, 1];
     const hourCounts = {};
     const hourSales = {};
+    const hourCash = {};
+    const hourDigital = {};
+    const hourOrdersMap = {};
     hours.forEach(h => {
       hourCounts[h] = 0;
       hourSales[h] = 0;
+      hourCash[h] = 0;
+      hourDigital[h] = 0;
+      hourOrdersMap[h] = [];
     });
 
     validOrders.forEach(o => {
       if (!o.createdAt) return;
       const h = new Date(o.createdAt).getHours();
       if (hourCounts[h] !== undefined) {
+        const tot = Number(o.total) || 0;
         hourCounts[h]++;
-        hourSales[h] += (Number(o.total) || 0);
+        hourSales[h] += tot;
+        hourOrdersMap[h].push(o);
+        const pm = (o.paymentMethod || "Cash").toLowerCase();
+        if (pm === "cash") hourCash[h] += tot;
+        else if (pm === "split" && o.splitDetails) {
+          hourCash[h] += Number(o.splitDetails.cash) || 0;
+          hourDigital[h] += (Number(o.splitDetails.upi) || 0) + (Number(o.splitDetails.card) || 0);
+        } else {
+          hourDigital[h] += tot;
+        }
       }
     });
 
-    const maxCount = Math.max(...Object.values(hourCounts), 1);
+    const hourProfit = {};
+    let totalPeriodProfit = 0;
+    hours.forEach(h => {
+      const list = hourOrdersMap[h];
+      if (list.length === 0) {
+        hourProfit[h] = 0;
+      } else if (window.db && typeof window.db.calculateOrdersFinancials === "function") {
+        const fin = window.db.calculateOrdersFinancials(list);
+        hourProfit[h] = Math.round(fin.grossProfit || 0);
+      } else {
+        hourProfit[h] = Math.round(hourSales[h] * 0.68);
+      }
+      totalPeriodProfit += hourProfit[h];
+    });
+
+    const fmtHr = (h) => h === 0 ? "12a" : h === 12 ? "12p" : (h > 12 ? `${h - 12}p` : `${h}a`);
+    const fmtHrFull = (h) => h === 0 ? "12 AM" : h === 12 ? "12 PM" : (h > 12 ? `${h - 12} PM` : `${h} AM`);
+
+    const countValues = hours.map(h => hourCounts[h]);
+    const maxCount = Math.max.apply(null, countValues.concat([1]));
     let peakHour = null;
     let peakCount = 0;
+    let peakSalesVal = 0;
+    let activeHoursCount = 0;
+    let totalSalesAllHours = 0;
+
     hours.forEach(h => {
-      if (hourCounts[h] > peakCount) {
+      if (hourCounts[h] > 0) activeHoursCount++;
+      totalSalesAllHours += hourSales[h];
+      if (hourSales[h] > peakSalesVal || (hourSales[h] === peakSalesVal && hourCounts[h] > peakCount)) {
+        peakSalesVal = hourSales[h];
         peakCount = hourCounts[h];
         peakHour = h;
       }
@@ -1738,27 +1993,97 @@ window.views.counter = {
 
     if (peakBadgeEl) {
       if (peakCount > 0 && peakHour !== null) {
-        const label = peakHour >= 12 ? (peakHour === 12 ? "12 PM" : `${peakHour - 12} PM`) : `${peakHour} AM`;
-        peakBadgeEl.textContent = `Peak Rush: ${label} (${peakCount} bills • ₹${Math.round(hourSales[peakHour]).toLocaleString("en-IN")})`;
+        peakBadgeEl.textContent = `Peak Rush: ${fmtHrFull(peakHour)} (${peakCount} bills • ${currency}${Math.round(hourSales[peakHour]).toLocaleString("en-IN")})`;
       } else {
         peakBadgeEl.textContent = "Peak: No Rush Yet";
       }
     }
 
-    timelineEl.innerHTML = hours.map(h => {
-      const count = hourCounts[h] || 0;
-      const sales = hourSales[h] || 0;
-      const heightPercent = Math.max(10, Math.round((count / maxCount) * 100));
-      const isPeak = h === peakHour && count > 0;
-      const label = h >= 12 ? (h === 12 ? "12p" : `${h - 12}p`) : `${h}a`;
+    const activeEl = document.getElementById("vel-active-hours");
+    const avgEl = document.getElementById("vel-avg-hour");
+    const bestEl = document.getElementById("vel-best-hour");
+    const profEl = document.getElementById("vel-total-profit");
+    if (activeEl) activeEl.textContent = `${activeHoursCount} hrs`;
+    if (avgEl) avgEl.textContent = `${currency}${activeHoursCount > 0 ? Math.round(totalSalesAllHours / activeHoursCount).toLocaleString("en-IN") : 0}`;
+    if (bestEl) bestEl.textContent = (peakCount > 0 && peakHour !== null) ? `${fmtHrFull(peakHour)} (${peakCount})` : "--";
+    if (profEl) profEl.textContent = `+${currency}${totalPeriodProfit.toLocaleString("en-IN")}`;
 
-      return `
-        <div class="counter-rush-col" title="${label}: ${count} bills (₹${Math.round(sales).toLocaleString('en-IN')})">
-          <div class="counter-rush-bar ${isPeak ? 'peak' : ''}" style="height: ${heightPercent}%;"></div>
-          <span class="counter-rush-hour" style="${isPeak ? 'color: #2563eb; font-weight: 900;' : ''}">${label}</span>
-        </div>
-      `;
-    }).join("");
+    if (timelineEl) {
+      timelineEl.innerHTML = hours.map(h => {
+        const count = hourCounts[h] || 0;
+        const sales = hourSales[h] || 0;
+        const heightPercent = Math.max(10, Math.round((count / maxCount) * 100));
+        const isPeak = h === peakHour && count > 0;
+        const label = fmtHr(h);
+
+        return `
+          <div class="counter-rush-col" title="${label}: ${count} bills (${currency}${Math.round(sales).toLocaleString('en-IN')})">
+            <div class="counter-rush-bar ${isPeak ? 'peak' : ''}" style="height: ${heightPercent}%;"></div>
+            <span class="counter-rush-hour" style="${isPeak ? 'color: #2563eb; font-weight: 900;' : ''}">${label}</span>
+          </div>
+        `;
+      }).join("");
+    }
+
+    // Chart.js Interactive Hourly Visualization
+    const canvas = document.getElementById("counterHourlyVelocityCanvas");
+    if (canvas && typeof Chart !== "undefined") {
+      try {
+        if (this.velocityChart) {
+          this.velocityChart.destroy();
+        }
+        const ctx = canvas.getContext("2d");
+        const labels = hours.map(fmtHr);
+        const salesArr = hours.map(h => Math.round(hourSales[h]));
+        const billsArr = hours.map(h => hourCounts[h]);
+        const profitArr = hours.map(h => Math.round(hourProfit[h]));
+        const cashArr = hours.map(h => Math.round(hourCash[h]));
+        const digitalArr = hours.map(h => Math.round(hourDigital[h]));
+
+        let datasets = [];
+        if (this.velocityChartMode === "mix") {
+          datasets = [
+            { label: "Cash (₹)", data: cashArr, backgroundColor: "rgba(16, 185, 129, 0.85)", borderRadius: 6 },
+            { label: "UPI / Card (₹)", data: digitalArr, backgroundColor: "rgba(124, 58, 237, 0.85)", borderRadius: 6 }
+          ];
+        } else if (this.velocityChartMode === "profit") {
+          datasets = [
+            { label: "Hourly Sales (₹)", data: salesArr, backgroundColor: "rgba(37, 99, 235, 0.22)", borderColor: "#2563eb", borderWidth: 1.5, borderRadius: 6 },
+            { label: "Est. Dish Profit (₹)", data: profitArr, backgroundColor: "rgba(16, 185, 129, 0.85)", borderColor: "#059669", borderWidth: 1.5, borderRadius: 6 }
+          ];
+        } else {
+          datasets = [
+            { label: "Hourly Sales (₹)", data: salesArr, backgroundColor: hours.map(h => (h === peakHour && hourCounts[h] > 0) ? "#ff7a45" : "rgba(37, 99, 235, 0.78)"), borderRadius: 6, yAxisID: "y" },
+            { label: "Bills Count", type: "line", data: billsArr, borderColor: "#059669", backgroundColor: "#059669", borderWidth: 2.5, tension: 0.3, pointRadius: 3.5, yAxisID: "y1" }
+          ];
+        }
+
+        const scalesCfg = this.velocityChartMode === "sales" ? {
+          x: { grid: { display: false }, ticks: { color: "#64748b", font: { size: 10.5, weight: "bold" } } },
+          y: { beginAtZero: true, grid: { color: "rgba(202, 213, 226, 0.45)" }, ticks: { color: "#64748b", font: { size: 10 }, callback: v => `${currency}${v}` } },
+          y1: { beginAtZero: true, position: "right", grid: { drawOnChartArea: false }, ticks: { stepSize: 1, color: "#059669", font: { size: 10, weight: "bold" } } }
+        } : {
+          x: { stacked: this.velocityChartMode === "mix", grid: { display: false }, ticks: { color: "#64748b", font: { size: 10.5, weight: "bold" } } },
+          y: { stacked: this.velocityChartMode === "mix", beginAtZero: true, grid: { color: "rgba(202, 213, 226, 0.45)" }, ticks: { color: "#64748b", font: { size: 10 }, callback: v => `${currency}${v}` } }
+        };
+
+        this.velocityChart = new Chart(ctx, {
+          type: "bar",
+          data: { labels, datasets },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: "index", intersect: false },
+            plugins: {
+              legend: { position: "top", align: "end", labels: { boxWidth: 10, font: { size: 11, weight: "bold" } } }
+            },
+            scales: scalesCfg
+          }
+        });
+      } catch (chartErr) {
+        console.error("Velocity Chart error:", chartErr);
+      }
+    }
   },
 
   // =========================================================================
@@ -1774,6 +2099,12 @@ window.views.counter = {
 
     const settings = (window.db && window.db.get("settings")) || {};
     const currency = settings.currencySymbol || "₹";
+    const esc = window.escapeHtml || ((s) => String(s || "").replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])));
+
+    const totalSettledSales = shiftHistory.reduce((s, sh) => s + (Number(sh.totalSales) || 0), 0);
+    const netCumVariance = shiftHistory.reduce((s, sh) => s + (Number(sh.variance) || 0), 0);
+    const balancedCount = shiftHistory.filter(sh => Math.abs(Number(sh.variance) || 0) === 0).length;
+    const accuracyPct = shiftHistory.length > 0 ? Math.round((balancedCount / shiftHistory.length) * 100) : 100;
 
     const rowsHtml = shiftHistory.length === 0
       ? `<tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: 40px; font-weight: 600;">No shifts closed yet. Click "Close Register" to settle today's shift.</td></tr>`
@@ -1788,9 +2119,9 @@ window.views.counter = {
 
         return `
           <tr>
-            <td style="font-weight: 800; color: var(--text-dark);">${s.date || '--'}</td>
+            <td style="font-weight: 800; color: var(--text-dark);">${esc(s.date || '--')}</td>
             <td style="font-size: 12px; color: var(--text-muted);">${s.closedAt ? new Date(s.closedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--'}</td>
-            <td style="font-weight: 700; color: #2563eb;">${s.cashierName || 'Cashier'}</td>
+            <td style="font-weight: 700; color: #2563eb;">${esc(s.cashierName || 'Cashier')}</td>
             <td style="font-weight: 800; color: var(--text-dark);">${currency}${Number(s.totalSales || 0).toLocaleString("en-IN")}</td>
             <td style="font-weight: 700;">${currency}${Number(s.expectedCash || 0).toLocaleString("en-IN")}</td>
             <td style="font-weight: 800; color: #059669;">${currency}${Number(s.actualCash || 0).toLocaleString("en-IN")}</td>
@@ -1800,7 +2131,7 @@ window.views.counter = {
       }).join("");
 
     mount.innerHTML = `
-      <div class="glass-card view-animate" style="padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; border-radius: 14px;">
+      <div class="glass-card view-animate" style="padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; border-radius: 16px; background: #ffffff; border: 1px solid #f0f3f9;">
         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
           <div>
             <h4 style="margin: 0; font-size: 15px; font-weight: 800; color: var(--text-dark);">
@@ -1811,6 +2142,26 @@ window.views.counter = {
           <button type="button" class="btn btn-primary" id="btn-shift-close-trigger" style="height: 34px; font-size: 11.5px; padding: 0 14px; border-radius: 8px; font-weight: 800;">
             <i class="fa-solid fa-file-invoice-dollar"></i> Close Register Now
           </button>
+        </div>
+
+        <!-- 4-Chip Shift Audit Scorecard -->
+        <div class="counter-v2-summary-strip">
+          <div class="counter-v2-stat-chip">
+            <span class="counter-v2-stat-lbl">SHIFTS CLOSED</span>
+            <strong class="counter-v2-stat-val">${shiftHistory.length}</strong>
+          </div>
+          <div class="counter-v2-stat-chip">
+            <span class="counter-v2-stat-lbl">SETTLED SALES</span>
+            <strong class="counter-v2-stat-val" style="color: #2563eb;">${currency}${Math.round(totalSettledSales).toLocaleString("en-IN")}</strong>
+          </div>
+          <div class="counter-v2-stat-chip">
+            <span class="counter-v2-stat-lbl">NET VARIANCE</span>
+            <strong class="counter-v2-stat-val" style="color: ${netCumVariance === 0 ? '#059669' : (netCumVariance > 0 ? '#2563eb' : '#dc2626')};">${netCumVariance >= 0 ? '+' : '-'}${currency}${Math.abs(Math.round(netCumVariance)).toLocaleString("en-IN")}</strong>
+          </div>
+          <div class="counter-v2-stat-chip">
+            <span class="counter-v2-stat-lbl">EXACT TALLY RATE</span>
+            <strong class="counter-v2-stat-val" style="color: #059669;">${accuracyPct}%</strong>
+          </div>
         </div>
 
         <div class="table-container" style="max-height: 400px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: 10px;">
@@ -2111,6 +2462,16 @@ window.views.counter = {
         </div>
 
         <div>
+          <label style="font-weight: 700; color: var(--text-dark); display: block; margin-bottom: 5px; font-size: 11.5px;">Quick Petty Cash Presets</label>
+          <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+            <button type="button" class="counter-quick-chip cashout-preset-btn" data-desc="Milk & Dairy Supply" data-amt="200" data-cat="Raw Materials">🥛 Milk ₹200</button>
+            <button type="button" class="counter-quick-chip cashout-preset-btn" data-desc="Ice & Beverages" data-amt="150" data-cat="Beverages & Ice">🧊 Ice ₹150</button>
+            <button type="button" class="counter-quick-chip cashout-preset-btn" data-desc="Parcel Boxes & Bags" data-amt="250" data-cat="Packaging & Disposables">📦 Packing ₹250</button>
+            <button type="button" class="counter-quick-chip cashout-preset-btn" data-desc="Staff Tea & Snacks" data-amt="100" data-cat="Staff Refreshment">☕ Tea ₹100</button>
+          </div>
+        </div>
+
+        <div>
           <label style="font-weight: 700; color: var(--text-dark); display: block; margin-bottom: 5px;">Description / Purpose *</label>
           <input type="text" id="cashout-desc" class="form-input" placeholder="e.g. Milk, Amul Cheese, Ice, Veggies, Gas Refill" style="height: 38px; border-radius: 10px;">
         </div>
@@ -2197,25 +2558,23 @@ window.views.counter = {
         return true;
       }
     });
+
+    setTimeout(() => {
+      document.querySelectorAll(".cashout-preset-btn").forEach(btn => {
+        btn.onclick = () => {
+          const dEl = document.getElementById("cashout-desc");
+          const aEl = document.getElementById("cashout-amount");
+          const cEl = document.getElementById("cashout-cat");
+          if (dEl) dEl.value = btn.getAttribute("data-desc") || "";
+          if (aEl) aEl.value = btn.getAttribute("data-amt") || "";
+          if (cEl) cEl.value = btn.getAttribute("data-cat") || "Raw Materials";
+        };
+      });
+    }, 30);
   },
 
   exportOrdersToCsv() {
-    const allOrders = (window.db && window.db.get("orders")) || [];
-    let orders = this.getFilteredOrdersByPeriod(allOrders);
-
-    if (this.quickFilterChip === "cash") {
-      orders = orders.filter(o => o.status !== "Cancelled" && (o.paymentMethod || "Cash").toLowerCase() === "cash");
-    } else if (this.quickFilterChip === "upi") {
-      orders = orders.filter(o => o.status !== "Cancelled" && (o.paymentMethod || "").toLowerCase() === "upi");
-    } else if (this.quickFilterChip === "card") {
-      orders = orders.filter(o => o.status !== "Cancelled" && (o.paymentMethod || "").toLowerCase() === "card");
-    } else if (this.quickFilterChip === "dinein") {
-      orders = orders.filter(o => o.status !== "Cancelled" && (o.type || "Dine-in") === "Dine-in");
-    } else if (this.quickFilterChip === "takeaway") {
-      orders = orders.filter(o => o.status !== "Cancelled" && (o.type || "Dine-in") === "Takeaway");
-    } else if (this.quickFilterChip === "void") {
-      orders = orders.filter(o => o.status === "Cancelled");
-    }
+    const orders = this.getVisibleFilteredOrders();
 
     if (orders.length === 0) {
       window.showToast("No orders available to export.", "error");
