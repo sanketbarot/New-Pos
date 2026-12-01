@@ -75,18 +75,20 @@ window.customModal = {
     this.body = document.getElementById("modal-body");
 
     // Close listeners
-    const closeHandler = () => this.hide();
-    if (this.closeBtn) this.closeBtn.onclick = closeHandler;
-    if (this.cancelBtn) {
-      this.cancelBtn.onclick = () => {
+    const closeHandler = () => {
+      const cb = this.onCancelCallback;
+      this.onCancelCallback = null;
+      if (cb) {
         try {
-          if (this.onCancelCallback) this.onCancelCallback();
+          cb();
         } catch (e) {
           console.error("Modal cancel handler error:", e);
         }
-        this.hide();
-      };
-    }
+      }
+      this.hide();
+    };
+    if (this.closeBtn) this.closeBtn.onclick = closeHandler;
+    if (this.cancelBtn) this.cancelBtn.onclick = closeHandler;
 
     // Confirm listener
     if (this.confirmBtn) {
@@ -104,6 +106,7 @@ window.customModal = {
           }
           return;
         }
+        this.onCancelCallback = null;
         this.hide();
       };
     }
@@ -112,13 +115,13 @@ window.customModal = {
       this._escBound = true;
       document.addEventListener("keydown", (e) => {
         if (e.key === "Escape" && this.element && this.element.classList.contains("active")) {
-          this.hide();
+          closeHandler();
         }
       });
     }
   },
 
-  show({ title, bodyHtml, onConfirm, onCancel, confirmText = "Confirm", cancelText = "Cancel", hideFooter = false }) {
+  show({ title, bodyHtml, onConfirm, onCancel, confirmText = "Confirm", cancelText = "Cancel", hideFooter = false, modalClass = "" }) {
     if (!this.element) this.init();
 
     this.title.textContent = title;
@@ -131,10 +134,13 @@ window.customModal = {
     this.cancelBtn.innerHTML = cancelText;
 
     const footer = document.getElementById("modal-footer");
-    if (hideFooter) {
-      footer.style.display = "none";
-    } else {
-      footer.style.display = "flex";
+    if (footer) {
+      footer.style.display = hideFooter ? "none" : "flex";
+    }
+    this.element.classList.toggle("modal-hide-footer", Boolean(hideFooter));
+    this.element.classList.remove("modal-wide-hub");
+    if (modalClass) {
+      String(modalClass).split(/\s+/).filter(Boolean).forEach(cls => this.element.classList.add(cls));
     }
 
     this.element.classList.add("active");
@@ -142,7 +148,10 @@ window.customModal = {
 
   hide() {
     if (this.element) {
-      this.element.classList.remove("active");
+      this.element.classList.remove("active", "modal-hide-footer", "modal-wide-hub");
+    }
+    if (window.businessIntel && typeof window.businessIntel.handleModalClosed === "function") {
+      window.businessIntel.handleModalClosed();
     }
   }
 };
