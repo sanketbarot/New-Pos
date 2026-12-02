@@ -436,6 +436,9 @@ const db = {
         window.showToast("Local storage full or blocked. Clear old browser cache if issue persists.", "error");
       }
     }
+    if (["orders", "expenses", "purchases", "settings", "products", "categories", "orderCounter"].includes(key)) {
+      this.saveToIndexedDbVault(key, storedVal);
+    }
     // Trigger storage event locally for SPA notification sync if needed
     try {
       window.dispatchEvent(new CustomEvent("db-update", { detail: { key, val: storedVal, source: "local" } }));
@@ -664,6 +667,48 @@ const db = {
           console.warn("Firestore offline persistence notice:", err.code);
         });
 
+        // Recover any missing orders from IndexedDB vault before cloud sync
+        this.restoreOrdersFromIndexedDbIfMissing();
+
+        // Listen to individual order documents collection (new_pos_orders) so no single-doc overwrite can ever lose an order!
+        this.fs.collection("new_pos_orders").onSnapshot(
+          (snap) => {
+            const isFromCache = Boolean(snap.metadata && snap.metadata.fromCache);
+            if (snap.empty) return;
+            const localOrders = this.get("orders") || [];
+            const mergedMap = new Map(localOrders.filter(o => o && o.id).map(o => [o.id, o]));
+            let changed = false;
+
+            snap.forEach((docSnap) => {
+              const remoteO = docSnap.data();
+              if (!remoteO || !remoteO.id) return;
+              const existing = mergedMap.get(remoteO.id);
+              if (!existing) {
+                mergedMap.set(remoteO.id, remoteO);
+                changed = true;
+              } else {
+                const rTime = new Date(remoteO.updatedAt || remoteO.createdAt || 0).getTime();
+                const lTime = new Date(existing.updatedAt || existing.createdAt || 0).getTime();
+                if (rTime > lTime) {
+                  mergedMap.set(remoteO.id, remoteO);
+                  changed = true;
+                }
+              }
+            });
+
+            if (changed) {
+              const merged = Array.from(mergedMap.values()).sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+              try { localStorage.setItem(DB_PREFIX + "orders", JSON.stringify(merged)); } catch (e) {}
+              this.saveToIndexedDbVault("orders", merged);
+              window.dispatchEvent(new CustomEvent("db-update", { detail: { key: "orders", val: merged, source: "cloud" } }));
+              if (!isFromCache) {
+                this.syncToFirebase("orders", merged);
+              }
+            }
+          },
+          (err) => console.warn("Individual orders collection sync warning:", err)
+        );
+
         // Ensure Firestore cloud immediately receives and persists the latest 10 categories & 93 menu items
         this.syncToFirebase("categories", INITIAL_CATEGORIES);
         this.syncToFirebase("products", INITIAL_PRODUCTS);
@@ -873,6 +918,140 @@ const db = {
     } catch (err) {
       console.warn(`Serialization error syncing ${key}:`, err);
     }
+  },
+
+  // Sync a single order to its own Firestore doc (immune to array-overwrite races)
+  syncSingleOrderToFirebase(order) {
+    if (!this.fs || !order || !order.id) return;
+    const isLocalhost = window.location.hostname === "localhost" ||
+                        window.location.hostname === "127.0.0.1" ||
+                        window.location.protocol === "file:";
+    if (isLocalhost) return;
+    try {
+      const cleanOrder = JSON.parse(JSON.stringify(order));
+      this.fs.collection("new_pos_orders").doc(String(order.id)).set(cleanOrder, { merge: true })
+        .catch(err => console.warn(`Single order sync warning (${order.id}):`, err));
+    } catch (e) {}
+  },
+
+  // IndexedDB Local Vault Mirror (survives large data & accidental localStorage wipes)
+  saveToIndexedDbVault(key, val) {
+    if (typeof indexedDB === "undefined") return;
+    try {
+      const req = indexedDB.open("cc_pos_vault_db", 1);
+      req.onupgradeneeded = (ev) => {
+        const idb = ev.target.result;
+        if (!idb.objectStoreNames.contains("vault")) idb.createObjectStore("vault");
+      };
+      req.onsuccess = (ev) => {
+        try {
+          const idb = ev.target.result;
+          const tx = idb.transaction("vault", "readwrite");
+          tx.objectStore("vault").put(val, key);
+        } catch (e) {}
+      };
+    } catch (e) {}
+  },
+
+  restoreOrdersFromIndexedDbIfMissing() {
+    if (typeof indexedDB === "undefined") return;
+    try {
+      const req = indexedDB.open("cc_pos_vault_db", 1);
+      req.onupgradeneeded = (ev) => {
+        const idb = ev.target.result;
+        if (!idb.objectStoreNames.contains("vault")) idb.createObjectStore("vault");
+      };
+      req.onsuccess = (ev) => {
+        try {
+          const idb = ev.target.result;
+          const tx = idb.transaction("vault", "readonly");
+          const getReq = tx.objectStore("vault").get("orders");
+          getReq.onsuccess = () => {
+            const vaultOrders = getReq.result;
+            if (!Array.isArray(vaultOrders) || vaultOrders.length === 0) return;
+            const localOrders = this.get("orders") || [];
+            if (vaultOrders.length > localOrders.length) {
+              const mergedMap = new Map(localOrders.filter(o => o && o.id).map(o => [o.id, o]));
+              let added = false;
+              vaultOrders.forEach(vo => {
+                if (vo && vo.id && !mergedMap.has(vo.id)) {
+                  mergedMap.set(vo.id, vo);
+                  added = true;
+                }
+              });
+              if (added) {
+                const merged = Array.from(mergedMap.values()).sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+                localStorage.setItem(DB_PREFIX + "orders", JSON.stringify(merged));
+                window.dispatchEvent(new CustomEvent("db-update", { detail: { key: "orders", val: merged, source: "local" } }));
+              }
+            }
+          };
+        } catch (e) {}
+      };
+    } catch (e) {}
+  },
+
+  downloadFullBackupFile() {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      app: "Crust & Chilly POS",
+      version: "1.3.2",
+      data: {
+        orders: this.get("orders") || [],
+        expenses: this.get("expenses") || [],
+        purchases: this.get("purchases") || [],
+        products: this.get("products") || [],
+        categories: this.get("categories") || [],
+        settings: this.get("settings") || {},
+        orderCounter: this.get("orderCounter") || 1000
+      }
+    };
+    const now = new Date();
+    const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}_${String(now.getHours()).padStart(2, "0")}-${String(now.getMinutes()).padStart(2, "0")}`;
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `Crust_Chilly_Full_Backup_${stamp}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    if (window.showToast) window.showToast("Full POS Backup (.json) downloaded!", "success");
+  },
+
+  restoreBackupData(parsed) {
+    const src = (parsed && parsed.data) ? parsed.data : parsed;
+    if (!src || typeof src !== "object") return { success: false, message: "Invalid backup file format." };
+    let restoredOrders = 0;
+
+    if (Array.isArray(src.orders)) {
+      const localOrders = this.get("orders") || [];
+      const map = new Map(localOrders.filter(o => o && o.id).map(o => [o.id, o]));
+      src.orders.forEach(o => {
+        if (o && o.id && !map.has(o.id)) {
+          map.set(o.id, o);
+          restoredOrders++;
+          this.syncSingleOrderToFirebase(o);
+        }
+      });
+      const merged = Array.from(map.values()).sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+      this.set("orders", merged);
+    }
+
+    ["expenses", "purchases"].forEach(k => {
+      if (Array.isArray(src[k])) {
+        const local = this.get(k) || [];
+        const map = new Map(local.filter(x => x && x.id).map(x => [x.id, x]));
+        src[k].forEach(x => { if (x && x.id && !map.has(x.id)) map.set(x.id, x); });
+        this.set(k, Array.from(map.values()));
+      }
+    });
+
+    if (src.orderCounter) {
+      this.set("orderCounter", Math.max(Number(this.get("orderCounter") || 1000), Number(src.orderCounter) || 1000));
+    }
+    return { success: true, restoredOrders };
   },
 
   seedData() {
@@ -1222,8 +1401,9 @@ const db = {
     const orderCOGS = enrichedItems.reduce((sum, it) => sum + (it.lineCost || 0), 0);
     const orderGrossProfit = Math.max(0, Math.round(((Number(orderData.total) || 0) - orderCOGS) * 100) / 100);
 
+    const uniqueSuffix = Date.now().toString(36).slice(-4);
     const newOrder = {
-      id: `ORD-${nextCounter}`,
+      id: `ORD-${nextCounter}-${uniqueSuffix}`,
       orderNumber: nextCounter,
       tokenNumber: nextTokenNumber, // Save numeric token number
       customerName: orderData.customerName || "Walk-in Customer",
@@ -1248,6 +1428,7 @@ const db = {
 
     orders.unshift(newOrder); // Add to top
     this.set("orders", orders);
+    this.syncSingleOrderToFirebase(newOrder);
     if (window.updateSidebarSummary) window.updateSidebarSummary();
 
     return {
@@ -1368,6 +1549,7 @@ const db = {
       */
 
       this.set("orders", orders);
+      this.syncSingleOrderToFirebase(orders[index]);
       if (window.updateSidebarSummary) window.updateSidebarSummary();
       return { success: true, order: orders[index] };
     }

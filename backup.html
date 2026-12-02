@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Crust & Chilly POS — Backup & Recovery Vault</title>
+  <link rel="icon" type="image/jpeg" href="logo.jpg">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+    body { margin: 0; padding: 24px; background: #f5f7fc; color: #1e293b; }
+    .wrap { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 20px; box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05); }
+    .header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+    .stat { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 14px; }
+    .stat-label { font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; }
+    .stat-val { font-size: 22px; font-weight: 900; color: #0f172a; margin-top: 4px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+    .btn { border: none; border-radius: 10px; padding: 10px 16px; font-size: 13px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; text-decoration: none; }
+    .btn-primary { background: #2563eb; color: #fff; }
+    .btn-green { background: #16a34a; color: #fff; }
+    .btn-amber { background: #f59e0b; color: #fff; }
+    .btn-light { background: #f1f5f9; color: #1e293b; border: 1px solid #cbd5e1; }
+    .log { background: #0f172a; color: #e2e8f0; border-radius: 12px; padding: 12px 14px; font-family: monospace; font-size: 12px; max-height: 220px; overflow-y: auto; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card header">
+      <div>
+        <h1 style="margin:0; font-size:20px; font-weight:900;">🛡️ Crust & Chilly — Backup & Recovery Vault</h1>
+        <div style="font-size:12.5px; color:#64748b; margin-top:4px;">3-Layer Protection: LocalStorage + IndexedDB Vault + Individual Cloud Orders</div>
+      </div>
+      <a href="index.html" class="btn btn-light"><i class="fa-solid fa-arrow-left"></i> Back to POS</a>
+    </div>
+
+    <div class="card">
+      <div class="grid">
+        <div class="stat">
+          <div class="stat-label">LocalStorage Orders</div>
+          <div class="stat-val" id="cnt-local">0</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">IndexedDB Vault Orders</div>
+          <div class="stat-val" id="cnt-idb">0</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Cloud Doc (new_pos)</div>
+          <div class="stat-val" id="cnt-cloud-doc">--</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Cloud Individual Docs</div>
+          <div class="stat-val" id="cnt-cloud-col">--</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="actions">
+        <button class="btn btn-primary" onclick="mergeAndHealAll()"><i class="fa-solid fa-arrows-rotate"></i> Scan, Merge & Heal All Sources</button>
+        <button class="btn btn-green" onclick="window.db && window.db.downloadFullBackupFile()"><i class="fa-solid fa-download"></i> Download Full Backup (.json)</button>
+        <label class="btn btn-amber" style="cursor:pointer;">
+          <i class="fa-solid fa-upload"></i> Restore Backup (.json)
+          <input type="file" accept=".json" style="display:none;" onchange="handleRestoreFile(event)">
+        </label>
+      </div>
+      <div id="vault-log" class="log" style="margin-top:14px;">Initializing Backup Vault...</div>
+    </div>
+  </div>
+
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+  <script src="js/db.js?v=1.3.2"></script>
+  <script>
+    const logEl = document.getElementById("vault-log");
+    function addLog(msg) {
+      const time = new Date().toLocaleTimeString("en-IN");
+      logEl.innerHTML += `<div>[${time}] ${msg}</div>`;
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    async function refreshCounts() {
+      const localOrders = (window.db && window.db.get("orders")) || [];
+      document.getElementById("cnt-local").textContent = localOrders.length;
+
+      if (typeof indexedDB !== "undefined") {
+        const req = indexedDB.open("cc_pos_vault_db", 1);
+        req.onupgradeneeded = (e) => {
+          if (!e.target.result.objectStoreNames.contains("vault")) e.target.result.createObjectStore("vault");
+        };
+        req.onsuccess = (e) => {
+          const tx = e.target.result.transaction("vault", "readonly");
+          const g = tx.objectStore("vault").get("orders");
+          g.onsuccess = () => {
+            const arr = Array.isArray(g.result) ? g.result : [];
+            document.getElementById("cnt-idb").textContent = arr.length;
+          };
+        };
+      }
+
+      if (window.db && window.db.fs) {
+        try {
+          const doc = await window.db.fs.collection("new_pos").doc("orders").get({ source: "server" });
+          const list = (doc.exists && doc.data() && Array.isArray(doc.data().list)) ? doc.data().list : [];
+          document.getElementById("cnt-cloud-doc").textContent = list.length;
+        } catch (err) {
+          document.getElementById("cnt-cloud-doc").textContent = "Offline";
+        }
+        try {
+          const snap = await window.db.fs.collection("new_pos_orders").get({ source: "server" });
+          document.getElementById("cnt-cloud-col").textContent = snap.size;
+        } catch (err) {
+          document.getElementById("cnt-cloud-col").textContent = "Offline";
+        }
+      } else {
+        document.getElementById("cnt-cloud-doc").textContent = "Local";
+        document.getElementById("cnt-cloud-col").textContent = "Local";
+      }
+    }
+
+    async function mergeAndHealAll() {
+      addLog("Starting 4-source deep merge...");
+      const map = new Map();
+      const ingest = (arr, label) => {
+        let added = 0;
+        (arr || []).forEach(o => {
+          if (!o || !o.id) return;
+          const prev = map.get(o.id);
+          if (!prev) {
+            map.set(o.id, o);
+            added++;
+          } else {
+            const tNew = new Date(o.updatedAt || o.createdAt || 0).getTime();
+            const tOld = new Date(prev.updatedAt || prev.createdAt || 0).getTime();
+            if (tNew > tOld) map.set(o.id, o);
+          }
+        });
+        addLog(`${label}: scanned ${(arr || []).length} orders (${added} new merged).`);
+      };
+
+      ingest(window.db.get("orders") || [], "LocalStorage");
+
+      if (window.db && window.db.fs) {
+        try {
+          const doc = await window.db.fs.collection("new_pos").doc("orders").get({ source: "server" });
+          if (doc.exists && doc.data()) ingest(doc.data().list || [], "Cloud Doc (new_pos/orders)");
+        } catch (e) { addLog("Cloud Doc read skipped: " + e.message); }
+        try {
+          const snap = await window.db.fs.collection("new_pos_orders").get({ source: "server" });
+          const colArr = [];
+          snap.forEach(d => colArr.push(d.data()));
+          ingest(colArr, "Cloud Individual Collection (new_pos_orders)");
+        } catch (e) { addLog("Cloud Collection read skipped: " + e.message); }
+      }
+
+      const merged = Array.from(map.values()).sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+      window.db.set("orders", merged);
+      merged.forEach(o => window.db.syncSingleOrderToFirebase(o));
+      addLog(`DONE! Total ${merged.length} unique orders saved to LocalStorage, IndexedDB, and Cloud.`);
+      await refreshCounts();
+    }
+
+    function handleRestoreFile(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          const res = window.db.restoreBackupData(parsed);
+          if (res.success) {
+            addLog(`Restored ${res.restoredOrders} missing orders from "${file.name}".`);
+            await refreshCounts();
+          } else {
+            addLog(`Restore failed: ${res.message}`);
+          }
+        } catch (err) {
+          addLog("Invalid JSON file: " + err.message);
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    window.addEventListener("load", () => {
+      if (window.db && typeof window.db.init === "function") window.db.init();
+      setTimeout(refreshCounts, 800);
+      addLog("Backup Vault ready.");
+    });
+  </script>
+</body>
+</html>

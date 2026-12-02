@@ -471,30 +471,42 @@ const app = {
     // 1. Register Service Worker for PWA with Auto-Update Detection
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js?v=1.0.3")
+        navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" })
           .then((reg) => {
             console.log("[PWA] Service Worker registered with scope:", reg.scope);
 
-            if (reg.waiting) {
-              this.showPwaUpdateBanner(reg);
-            }
+            const applyOrPromptUpdate = () => {
+              const hasActiveCart = Boolean(window.views && window.views.pos && Array.isArray(window.views.pos.cart) && window.views.pos.cart.length > 0);
+              if (reg.waiting) {
+                if (!hasActiveCart) {
+                  reg.waiting.postMessage({ type: "SKIP_WAITING" });
+                } else {
+                  this.showPwaUpdateBanner(reg);
+                }
+              }
+            };
+
+            applyOrPromptUpdate();
 
             reg.addEventListener("updatefound", () => {
               const newWorker = reg.installing;
               if (!newWorker) return;
               newWorker.addEventListener("statechange", () => {
                 if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
-                  this.showPwaUpdateBanner(reg);
+                  applyOrPromptUpdate();
                 }
               });
             });
 
-            // Check for new updates whenever user returns to the mobile app
+            // Check for new updates on tab focus and every 60 seconds
             document.addEventListener("visibilitychange", () => {
               if (document.visibilityState === "visible") {
                 reg.update().catch(() => { });
               }
             });
+            setInterval(() => {
+              reg.update().catch(() => { });
+            }, 60000);
           })
           .catch((err) => {
             console.warn("[PWA] Service Worker registration failed:", err);
