@@ -673,7 +673,8 @@ const db = {
         SYNC_KEYS.forEach(key => {
           this.fs.collection("new_pos").doc(key).onSnapshot(
             (doc) => {
-              updateSyncStatus("connected", "Live Synced with Cloud");
+              const isFromCache = Boolean(doc.metadata && doc.metadata.fromCache);
+              updateSyncStatus(isFromCache ? "connecting" : "connected", isFromCache ? "Syncing with Cloud..." : "Live Synced with Cloud");
               if (doc.exists) {
                 const dataObj = doc.data() || {};
                 let val = null;
@@ -719,8 +720,8 @@ const db = {
                       return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
                     });
 
-                    // If local device had orders or updates not yet in cloud, push merged back to cloud!
-                    if (hasLocalAdditions) {
+                    // Only push merged orders back to cloud after a real server snapshot (never overwrite server with stale local cache!)
+                    if (hasLocalAdditions && !isFromCache) {
                       this.syncToFirebase("orders", val);
                     }
                   }
@@ -741,7 +742,7 @@ const db = {
                     val = Array.from(mergedMap.values()).sort((a, b) => {
                       return new Date(b.createdAt || b.date || 0) - new Date(a.createdAt || a.date || 0);
                     });
-                    if (hasLocalAdditions) {
+                    if (hasLocalAdditions && !isFromCache) {
                       this.syncToFirebase(key, val);
                     }
                   }
@@ -776,7 +777,7 @@ const db = {
                       val[88] && val[88].id === "p89" && val[88].name === "Cold Drink (Small)" && val[88].price === 10;
                     if (normCloud.updated || !isV8Valid) {
                       val = INITIAL_PRODUCTS;
-                      this.syncToFirebase("products", val);
+                      if (!isFromCache) this.syncToFirebase("products", val);
                     }
                   }
 
@@ -804,8 +805,8 @@ const db = {
                     }
                   }
                 }
-              } else {
-                // If document does NOT exist in cloud:
+              } else if (!isFromCache) {
+                // If document does NOT exist in cloud (verified from server):
                 // For live business orders, expenses, and purchases: start with a clean slate ([]) in new cloud!
                 // Never push old local test orders to a clean live cloud database!
                 if (["orders", "expenses", "purchases"].includes(key)) {
