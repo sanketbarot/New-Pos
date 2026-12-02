@@ -14687,7 +14687,7 @@ table:not(.receipt-table) td,
 /* Register Pulse Breakeven, Tabs & No-Wrap Polish */
 .sidebar-pulse-tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px;
   background: #f1f5f9;
   padding: 3px;
@@ -14699,9 +14699,9 @@ table:not(.receipt-table) td,
   border: none;
   background: transparent;
   color: #64748b;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
-  padding: 4px 4px;
+  padding: 5px 6px;
   border-radius: 7px;
   cursor: pointer;
   transition: all 0.16s ease;
@@ -14823,4 +14823,128 @@ table:not(.receipt-table) td,
     gap: 8px !important;
     padding: 10px !important;
   }
+}
+
+/* ==========================================================================
+   Global Executive Capsule Pill & Segmented Control Upgrade (Project-Wide)
+   Matches Dashboard Reference Pill Design across Reports, Counter, KDS, Menu & POS
+   ========================================================================== */
+.rep-preset-pills,
+.dash-heat-controls,
+.sidebar-pulse-tabs {
+  display: inline-flex;
+  align-items: center;
+  background: #f1f5f9 !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 999px !important;
+  padding: 3px !important;
+  gap: 4px !important;
+}
+
+.sidebar-pulse-tabs {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  width: 100%;
+}
+
+.btn-rep-preset,
+.subtab-rep-btn,
+.kds-subtab-btn,
+.cart-discount-chip,
+.cat-pill,
+.menu-cat-pill,
+.dash-mini-seg-btn,
+.sidebar-pulse-tab {
+  border-radius: 999px !important;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+}
+
+.btn-rep-preset {
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  color: #334155 !important;
+  font-weight: 700 !important;
+  padding: 5px 13px !important;
+}
+
+.btn-rep-preset:hover:not(.active),
+.subtab-rep-btn:hover:not(.active),
+.cart-discount-chip:hover:not(.active) {
+  background: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+  transform: translateY(-1px);
+}
+
+.btn-rep-preset.active,
+.subtab-rep-btn.active,
+.cart-discount-chip.active,
+.cat-pill.active,
+.menu-cat-pill.active {
+  background: linear-gradient(135deg, #ff7a45 0%, #ff5722 100%) !important;
+  color: #ffffff !important;
+  border-color: transparent !important;
+  box-shadow: 0 4px 12px rgba(255, 107, 53, 0.32) !important;
+  font-weight: 800 !important;
+}
+
+.sidebar-pulse-tab.active,
+.dash-mini-seg-btn.active {
+  background: #ffffff !important;
+  color: #ea580c !important;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08) !important;
+}
+
+/* Crisp Chart Tabs & Profit Toggle Pill Polish */
+.dash-chart-tabs {
+  background: #f1f5f9 !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 999px !important;
+  padding: 3px !important;
+  gap: 4px !important;
+}
+
+.dash-chart-tab {
+  border-radius: 999px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0 !important;
+  text-shadow: none !important;
+  -webkit-font-smoothing: antialiased;
+}
+
+.dash-chart-tab.active {
+  background: linear-gradient(135deg, #ff7a45 0%, #ff5722 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px rgba(255, 107, 53, 0.30) !important;
+  font-weight: 800 !important;
+}
+
+/* Project-Wide Executive Inputs, Modals & Action Buttons Polish */
+.form-input,
+.form-select {
+  border: 1px solid #cbd5e1;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.form-input:focus,
+.form-select:focus {
+  border-color: #3b82f6 !important;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.14) !important;
+  outline: none !important;
+}
+
+.btn-primary,
+.btn-secondary,
+.btn-danger {
+  transition: transform 0.16s ease, box-shadow 0.18s ease, background 0.18s ease !important;
+}
+
+.btn-primary:hover:not(:disabled),
+.btn-secondary:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.modal-content {
+  border-radius: 20px !important;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.18) !important;
 }

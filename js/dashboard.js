@@ -109,74 +109,222 @@ window.views.dashboard = {
     this.renderInventoryWatch();
   },
 
+  forecastModalItems: [],
+
   openTomorrowForecastModal() {
     if (!window.db || typeof window.db.getTomorrowStockForecast !== "function") return;
+    const bodyHtml = `<div id="forecast-modal-root"></div>`;
+    window.customModal.show({
+      title: "Smart Tomorrow Stock Forecast & Prep Planner",
+      bodyHtml,
+      modalClass: "modal-wide-hub",
+      hideFooter: true
+    });
+    this.renderTomorrowForecastModalBody();
+  },
+
+  setModalForecastBuffer(pct) {
+    this.setForecastBuffer(pct);
+    this.renderTomorrowForecastModalBody();
+  },
+
+  adjustForecastModalQty(idx, delta) {
+    const item = this.forecastModalItems[idx];
+    if (!item) return;
+    item.qty = Math.max(0, (Number(item.qty) || 0) + delta);
+    item.checked = item.qty > 0;
+    const qtyEl = document.getElementById(`fm-qty-${idx}`);
+    const chkEl = document.getElementById(`fm-chk-${idx}`);
+    if (qtyEl) qtyEl.textContent = item.qty;
+    if (chkEl) chkEl.checked = item.checked;
+  },
+
+  toggleForecastModalCheck(idx, checked) {
+    if (this.forecastModalItems[idx]) {
+      this.forecastModalItems[idx].checked = Boolean(checked);
+    }
+  },
+
+  filterForecastDishes(query) {
+    const q = String(query || "").trim().toLowerCase();
+    document.querySelectorAll(".fm-dish-row").forEach(row => {
+      const name = (row.getAttribute("data-name") || "").toLowerCase();
+      row.style.display = (!q || name.includes(q)) ? "flex" : "none";
+    });
+  },
+
+  buildEditedForecastMessage() {
     const f = window.db.getTomorrowStockForecast(this.forecastBufferPct || 10);
+    const settings = (window.db && window.db.get("settings")) || {};
+    const currency = settings.currencySymbol || "₹";
+    const selectedPrep = (this.forecastModalItems || []).filter(p => p.checked && p.qty > 0);
+    const prepList = selectedPrep.length > 0 ? selectedPrep : f.prepSummary.filter(p => p.qty > 0);
+
+    const lines = [
+      `*Crust & Chilly — Tomorrow Stock Order*`,
+      `📅 ${f.tomorrowDayName} (${f.tomorrowDateLabel})`,
+      `📊 Est. Load: ~${f.estOrders} bills | ~${currency}${f.estRevenue.toLocaleString("en-IN")} (+${f.bufferPct}% buffer)`,
+      `--------------------------`,
+      `*Prep & Purchase List:*`,
+      ...prepList.map(p => `${p.icon} ${p.label}: *${p.qty} ${p.unit}*`)
+    ];
+    if (f.beverageForecasts.length > 0) {
+      lines.push(`--------------------------`);
+      lines.push(`*Cold Drinks & Water:*`);
+      f.beverageForecasts.forEach(b => lines.push(`• ${b.name}: *${b.qty} pcs*`));
+    }
+    return lines.join("\n");
+  },
+
+  copyModalForecastList() {
+    const text = this.buildEditedForecastMessage();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => {
+        if (window.showToast) window.showToast("Customized supplier list copied!", "success");
+      }).catch(() => {
+        if (window.showToast) window.showToast("Copy blocked by browser. Use WhatsApp button.", "warning");
+      });
+    }
+  },
+
+  shareModalForecastWhatsApp() {
+    const text = this.buildEditedForecastMessage();
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
+  },
+
+  renderTomorrowForecastModalBody() {
+    const root = document.getElementById("forecast-modal-root");
+    if (!root || !window.db) return;
+
+    const buf = this.forecastBufferPct || 10;
+    const f = window.db.getTomorrowStockForecast(buf);
     const settings = window.db.get("settings") || {};
     const currency = settings.currencySymbol || "₹";
 
-    const prepCardsHtml = f.prepSummary.map(p => `
-      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 9px 11px; display: flex; justify-content: space-between; align-items: center;">
-        <div>
-          <div style="font-size: 12px; font-weight: 800; color: #0f172a;">${p.icon} ${p.label}</div>
-          <div style="font-size: 10px; color: #64748b; font-weight: 600;">${p.hint}</div>
-        </div>
-        <div style="font-size: 14px; font-weight: 900; color: ${p.qty > 0 ? '#2563eb' : '#94a3b8'};">${p.qty} <span style="font-size: 10px; font-weight: 700;">${p.unit}</span></div>
-      </div>
-    `).join("");
+    this.forecastModalItems = f.prepSummary.map(p => ({ ...p, checked: p.qty > 0 }));
+    const maxDishQty = Math.max(1, ...(f.topItems || []).map(i => i.qty));
 
-    const topItemsHtml = f.topItems.length > 0
-      ? f.topItems.map((it, i) => `
-          <div style="display: flex; justify-content: space-between; padding: 5px 8px; border-bottom: 1px dashed #e2e8f0; font-size: 12px;">
-            <span style="font-weight: 700; color: #1e293b;">${i + 1}. ${window.escapeHtml(it.name)}</span>
-            <strong style="color: #059669;">~${it.qty} pcs</strong>
-          </div>
-        `).join("")
-      : `<div style="font-size: 12px; color: #64748b; padding: 10px; text-align: center;">Place a few bills in POS to generate item-level tomorrow predictions.</div>`;
-
-    const bodyHtml = `
-      <div style="display: flex; flex-direction: column; gap: 12px;">
-        <div style="background: linear-gradient(135deg, #eff6ff, #f0fdf4); border: 1px solid #bfdbfe; border-radius: 12px; padding: 11px 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
-          <div>
-            <div style="font-size: 13px; font-weight: 900; color: #1e3a8a;">📅 ${f.tomorrowDayName}, ${f.tomorrowDateLabel}</div>
-            <div style="font-size: 11px; color: #475569; font-weight: 600;">
-              Based on ${f.activeDaysAnalyzed} active days${f.usedWeekdayWeight ? ` (60% ${f.tomorrowDayName} history + 40% 7-day trend)` : ""} · +${f.bufferPct}% safety buffer
+    root.innerHTML = `
+      <div style="display: flex; flex-direction: column; gap: 14px;">
+        <!-- Hero Banner + Buffer Controls -->
+        <div style="background: linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%); border: 1px solid #bfdbfe; border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+            <div>
+              <div style="font-size: 15px; font-weight: 900; color: #1e3a8a; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <span>📅 ${f.tomorrowDayName}, ${f.tomorrowDateLabel}</span>
+                <span style="font-size: 11px; font-weight: 800; background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa; padding: 2px 9px; border-radius: 99px;">🔥 Peak Window: ${f.peakPrepWindow}</span>
+              </div>
+              <div style="font-size: 11.5px; color: #475569; font-weight: 600; margin-top: 2px;">
+                Analyzed ${f.activeDaysAnalyzed} active days${f.usedWeekdayWeight ? ` (60% ${f.tomorrowDayName} pattern + 40% 7-day trend)` : ""}
+              </div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <div style="display: inline-flex; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 9px; padding: 3px; gap: 3px;">
+                ${[10, 25, 40].map(p => `
+                  <button type="button" onclick="views.dashboard.setModalForecastBuffer(${p})" style="border:none; border-radius:7px; padding:4px 10px; font-size:11px; font-weight:800; cursor:pointer; background:${buf === p ? '#2563eb' : 'transparent'}; color:${buf === p ? '#fff' : '#475569'};">
+                    ${p === 10 ? 'Normal +10%' : p === 25 ? 'Busy +25%' : 'Weekend +40%'}
+                  </button>
+                `).join("")}
+              </div>
+              <div style="display: flex; align-items: center; gap: 6px; background: #fff; border: 1px solid #cbd5e1; border-radius: 9px; padding: 4px 10px;">
+                <span style="font-size: 10.5px; font-weight: 800; color: #64748b;">Buffer:</span>
+                <input type="range" min="0" max="60" step="5" value="${buf}" onchange="views.dashboard.setModalForecastBuffer(this.value)" style="width: 72px; accent-color: #2563eb; cursor: pointer;">
+                <strong style="font-size: 11.5px; color: #2563eb;">+${buf}%</strong>
+              </div>
             </div>
           </div>
-          <div style="text-align: right;">
-            <div style="font-size: 14px; font-weight: 900; color: #059669;">Est. ~${f.estOrders} Bills</div>
-            <div style="font-size: 11.5px; font-weight: 800; color: #2563eb;">Est. Sales: ${currency}${f.estRevenue.toLocaleString("en-IN")}</div>
+
+          <!-- 4 KPI Strip -->
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 10px;">
+            <div style="background:#fff; border:1px solid #e2e8f0; border-radius:11px; padding:9px 12px;">
+              <div style="font-size:10px; font-weight:700; color:#64748b; text-transform:uppercase;">Est. Bills</div>
+              <div style="font-size:16px; font-weight:900; color:#1e3a8a;">~${f.estOrders} Bills</div>
+            </div>
+            <div style="background:#fff; border:1px solid #e2e8f0; border-radius:11px; padding:9px 12px;">
+              <div style="font-size:10px; font-weight:700; color:#64748b; text-transform:uppercase;">Est. Sales</div>
+              <div style="font-size:16px; font-weight:900; color:#2563eb;">${currency}${f.estRevenue.toLocaleString("en-IN")}</div>
+            </div>
+            <div style="background:#fff; border:1px solid #e2e8f0; border-radius:11px; padding:9px 12px;">
+              <div style="font-size:10px; font-weight:700; color:#64748b; text-transform:uppercase;">Est. Food Cost</div>
+              <div style="font-size:16px; font-weight:900; color:#d97706;">${currency}${(f.estCogs || 0).toLocaleString("en-IN")}</div>
+            </div>
+            <div style="background:#fff; border:1px solid #e2e8f0; border-radius:11px; padding:9px 12px;">
+              <div style="font-size:10px; font-weight:700; color:#64748b; text-transform:uppercase;">Est. Gross Profit</div>
+              <div style="font-size:16px; font-weight:900; color:#059669;">+${currency}${(f.estGrossProfit || 0).toLocaleString("en-IN")}</div>
+            </div>
           </div>
         </div>
 
-        <div style="font-size: 11.5px; font-weight: 800; color: #475569; text-transform: uppercase;">Recommended Prep & Purchase Quantities</div>
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 8px;">
-          ${prepCardsHtml}
+        <!-- 2-Column Interactive Workspace -->
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px;">
+          <!-- Left: Editable Prep & Purchase Checklist -->
+          <div style="background:#fff; border:1px solid #e2e8f0; border-radius:14px; padding:14px; display:flex; flex-direction:column; gap:9px;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span style="font-size:12px; font-weight:850; color:#0f172a; text-transform:uppercase;"><i class="fa-solid fa-list-check" style="color:#2563eb;"></i> Editable Supplier Checklist</span>
+              <span style="font-size:10.5px; color:#64748b; font-weight:600;">Tick & adjust qty</span>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:7px; max-height:280px; overflow-y:auto; padding-right:2px;">
+              ${this.forecastModalItems.map((p, idx) => `
+                <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border-radius:10px; background:#f8fafc; border:1px solid #e2e8f0; gap:8px;">
+                  <label style="display:flex; align-items:center; gap:8px; cursor:pointer; min-width:0; flex:1;">
+                    <input type="checkbox" id="fm-chk-${idx}" ${p.checked ? "checked" : ""} onchange="views.dashboard.toggleForecastModalCheck(${idx}, this.checked)" style="width:15px; height:15px; accent-color:#2563eb; cursor:pointer;">
+                    <div style="min-width:0;">
+                      <div style="font-size:12px; font-weight:800; color:#0f172a;">${p.icon} ${p.label}</div>
+                      <div style="font-size:10px; color:#64748b; font-weight:600;">${p.hint}</div>
+                    </div>
+                  </label>
+                  <div style="display:inline-flex; align-items:center; gap:6px; background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:2px 5px;">
+                    <button type="button" onclick="views.dashboard.adjustForecastModalQty(${idx}, -1)" style="border:none; background:#f1f5f9; color:#334155; width:22px; height:22px; border-radius:6px; font-weight:900; cursor:pointer;">-</button>
+                    <span id="fm-qty-${idx}" style="font-size:13px; font-weight:900; color:#2563eb; min-width:20px; text-align:center;">${p.qty}</span>
+                    <button type="button" onclick="views.dashboard.adjustForecastModalQty(${idx}, 1)" style="border:none; background:#eff6ff; color:#2563eb; width:22px; height:22px; border-radius:6px; font-weight:900; cursor:pointer;">+</button>
+                    <span style="font-size:10px; color:#64748b; font-weight:700; margin-left:2px;">${p.unit}</span>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+
+          <!-- Right: Searchable Top Fast-Moving Dishes -->
+          <div style="background:#fff; border:1px solid #e2e8f0; border-radius:14px; padding:14px; display:flex; flex-direction:column; gap:9px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <span style="font-size:12px; font-weight:850; color:#0f172a; text-transform:uppercase;"><i class="fa-solid fa-fire" style="color:#ff7a45;"></i> Top Expected Dishes</span>
+              <input type="text" id="forecast-dish-search" oninput="views.dashboard.filterForecastDishes(this.value)" placeholder="Search dish..." style="height:28px; width:145px; font-size:11.5px; padding:2px 9px; border-radius:8px; border:1px solid #cbd5e1; outline:none;">
+            </div>
+            <div style="display:flex; flex-direction:column; gap:6px; max-height:280px; overflow-y:auto; padding-right:2px;">
+              ${f.topItems.length > 0 ? f.topItems.map((it, i) => {
+                const pct = Math.min(100, Math.round((it.qty / maxDishQty) * 100));
+                return `
+                  <div class="fm-dish-row" data-name="${window.escapeHtml(it.name)}" style="display:flex; flex-direction:column; gap:4px; padding:7px 10px; border-radius:10px; background:#f8fafc; border:1px solid #e2e8f0;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px;">
+                      <span style="font-weight:750; color:#1e293b;">#${i + 1} ${window.escapeHtml(it.name)}</span>
+                      <strong style="color:#059669; background:#ecfdf5; border:1px solid #a7f3d0; padding:1px 8px; border-radius:99px; font-size:11px;">~${it.qty} pcs</strong>
+                    </div>
+                    <div style="height:4px; background:#e2e8f0; border-radius:99px; overflow:hidden;">
+                      <div style="height:100%; width:${pct}%; background:linear-gradient(90deg, #ff7a45, #2563eb); border-radius:99px;"></div>
+                    </div>
+                  </div>
+                `;
+              }).join("") : `<div style="font-size:12px; color:#64748b; text-align:center; padding:18px;">Place bills in POS to unlock dish-level forecasts.</div>`}
+            </div>
+          </div>
         </div>
 
-        <div style="font-size: 11.5px; font-weight: 800; color: #475569; text-transform: uppercase; margin-top: 2px;">Top Fast-Moving Items Expected Tomorrow</div>
-        <div style="max-height: 150px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 10px; padding: 4px 6px; background: #fff;">
-          ${topItemsHtml}
-        </div>
-
-        <div style="display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap;">
-          <button type="button" onclick="views.dashboard.copyTomorrowForecastList()" style="padding: 7px 12px; border-radius: 8px; border: 1px solid #cbd5e1; background: #f8fafc; color: #0f172a; font-size: 12px; font-weight: 800; cursor: pointer;">
-            <i class="fa-regular fa-copy"></i> Copy Supplier List
-          </button>
-          <button type="button" onclick="views.dashboard.shareTomorrowForecastWhatsApp()" style="padding: 7px 12px; border-radius: 8px; border: 1.5px solid #16a34a; background: #dcfce7; color: #15803d; font-size: 12px; font-weight: 800; cursor: pointer;">
-            <i class="fa-brands fa-whatsapp"></i> Share on WhatsApp
+        <!-- Bottom Action Bar -->
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding-top:6px; border-top:1px solid #e2e8f0;">
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" onclick="views.dashboard.copyModalForecastList()" class="btn btn-secondary" style="height:36px; padding:0 14px; font-size:12px; font-weight:800; border-radius:10px;">
+              <i class="fa-regular fa-copy"></i> Copy Supplier List
+            </button>
+            <button type="button" onclick="views.dashboard.shareModalForecastWhatsApp()" class="btn btn-secondary" style="height:36px; padding:0 14px; font-size:12px; font-weight:800; border-radius:10px; border:1.5px solid #16a34a; background:#dcfce7; color:#15803d;">
+              <i class="fa-brands fa-whatsapp"></i> Share on WhatsApp
+            </button>
+          </div>
+          <button type="button" onclick="window.customModal.hide()" class="btn btn-primary" style="height:36px; padding:0 18px; font-size:12.5px; font-weight:800; border-radius:10px;">
+            Done
           </button>
         </div>
       </div>
     `;
-
-    window.customModal.show({
-      title: "Smart Tomorrow Stock Forecast",
-      bodyHtml,
-      confirmText: "Done",
-      cancelText: "Close",
-      onConfirm: () => true
-    });
   },
 
   copyTomorrowForecastList() {

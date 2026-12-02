@@ -418,7 +418,7 @@ const app = {
     let savedMode = "sales";
     try {
       const m = localStorage.getItem("crust_sidebar_pulse_mode");
-      if (m === "sales" || m === "cash" || m === "profit") savedMode = m;
+      if (m === "sales" || m === "profit") savedMode = m;
     } catch (e) { }
     this._sidebarPulseMode = savedMode;
     const pulseTabsWrap = document.getElementById("sidebar-pulse-tabs");
@@ -1316,25 +1316,7 @@ const app = {
     const beFillEl = document.getElementById("sidebar-pulse-be-fill");
     const mixLabelEl = document.getElementById("sidebar-pulse-mix-label");
 
-    if (mode === "cash") {
-      if (heroLblEl) heroLblEl.textContent = "EXPECTED IN TILL";
-      if (salesEl) salesEl.textContent = `₹${expectedTillCash.toLocaleString("en-IN")}`;
-      if (profitTagEl) {
-        profitTagEl.textContent = `Cash ₹${Math.round(cashSales).toLocaleString("en-IN")}`;
-        profitTagEl.style.color = "#059669";
-        profitTagEl.style.background = "#ecfdf5";
-      }
-      if (stat1LblEl) stat1LblEl.innerHTML = `<i class="fa-solid fa-money-bill-wave"></i> Cash Sales`;
-      if (ordersEl) ordersEl.textContent = `₹${Math.round(cashSales).toLocaleString("en-IN")}`;
-      if (stat2LblEl) stat2LblEl.innerHTML = `<i class="fa-solid fa-arrow-up-right-from-square"></i> Cash Out`;
-      if (avgEl) avgEl.textContent = `₹${Math.round(todayCashExpenses).toLocaleString("en-IN")}`;
-      if (beLabelEl) beLabelEl.textContent = `${100 - cashlessPct}% Cash (${cashBillsCount})`;
-      if (mixLabelEl) mixLabelEl.textContent = `Float ₹${openingFloat}`;
-      if (beFillEl) {
-        beFillEl.style.width = `${100 - cashlessPct}%`;
-        beFillEl.style.background = "#10b981";
-      }
-    } else if (mode === "profit") {
+    if (mode === "profit") {
       if (heroLblEl) heroLblEl.textContent = "DISH PROFIT EARNED";
       if (salesEl) salesEl.textContent = `₹${grossDishProfit.toLocaleString("en-IN")}`;
       if (profitTagEl) {
