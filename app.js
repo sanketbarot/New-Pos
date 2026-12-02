@@ -7,7 +7,13 @@
   window.__ccCrashGuardsInstalled = true;
 
   let lastErrorToastAt = 0;
+  const isBenignBrowserNoise = (errMsg) => {
+    const s = String(errMsg || "");
+    return s.includes("ResizeObserver loop") || s === "Script error.";
+  };
+
   const notifySafeRecovery = (errMsg) => {
+    if (isBenignBrowserNoise(errMsg)) return;
     console.error("[POS Crash Guard]", errMsg);
     const now = Date.now();
     if (now - lastErrorToastAt > 5000 && typeof window.showToast === "function") {
@@ -18,12 +24,18 @@
 
   window.addEventListener("error", (event) => {
     if (!event) return;
-    notifySafeRecovery(event.message || event.error || "Unknown script error");
+    const msg = event.message || (event.error && event.error.message) || "";
+    if (isBenignBrowserNoise(msg)) return;
+    notifySafeRecovery(msg || event.error || "Unknown script error");
   });
 
   window.addEventListener("unhandledrejection", (event) => {
     if (!event) return;
-    notifySafeRecovery(event.reason || "Unhandled promise rejection");
+    const reason = event.reason;
+    const msg = (reason && reason.message) ? reason.message : String(reason || "");
+    if (!isBenignBrowserNoise(msg)) {
+      console.warn("[POS Promise Guard]", reason);
+    }
     event.preventDefault();
   });
 })();
@@ -153,6 +165,75 @@ window.customModal = {
     if (window.businessIntel && typeof window.businessIntel.handleModalClosed === "function") {
       window.businessIntel.handleModalClosed();
     }
+  },
+
+  prompt({ title = "Enter Value", label = "", value = "", type = "text", placeholder = "", min = "", max = "", step = "any", confirmText = "Save", cancelText = "Cancel", onSubmit }) {
+    const safeVal = window.escapeHtml ? window.escapeHtml(String(value ?? "")) : String(value ?? "");
+    const safeLabel = window.escapeHtml ? window.escapeHtml(String(label || "")) : String(label || "");
+    const attrs = [
+      `type="${type}"`,
+      `id="custom-modal-prompt-input"`,
+      `class="form-input"`,
+      `value="${safeVal}"`,
+      placeholder ? `placeholder="${window.escapeHtml ? window.escapeHtml(placeholder) : placeholder}"` : "",
+      min !== "" ? `min="${min}"` : "",
+      max !== "" ? `max="${max}"` : "",
+      type === "number" ? `step="${step}"` : "",
+      `style="height: 40px; font-size: 14px; font-weight: 700; border-radius: 10px;"`
+    ].filter(Boolean).join(" ");
+
+    const bodyHtml = `
+      <div style="display: flex; flex-direction: column; gap: 8px;">
+        ${safeLabel ? `<label class="form-label" for="custom-modal-prompt-input" style="font-size: 13px; font-weight: 700; color: var(--text-dark); margin: 0;">${safeLabel}</label>` : ""}
+        <input ${attrs}>
+      </div>
+    `;
+
+    this.show({
+      title,
+      bodyHtml,
+      confirmText,
+      cancelText,
+      onConfirm: () => {
+        const inp = document.getElementById("custom-modal-prompt-input");
+        const val = inp ? inp.value : "";
+        if (typeof onSubmit === "function") {
+          return onSubmit(val);
+        }
+        return true;
+      }
+    });
+
+    setTimeout(() => {
+      const inp = document.getElementById("custom-modal-prompt-input");
+      if (inp) {
+        inp.focus();
+        if (typeof inp.select === "function") inp.select();
+        inp.onkeydown = (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            if (this.confirmBtn) this.confirmBtn.click();
+          }
+        };
+      }
+    }, 30);
+  },
+
+  confirm({ title = "Confirm Action", message = "Are you sure?", confirmText = "Confirm", cancelText = "Cancel", danger = false, onConfirm }) {
+    const safeMsg = window.escapeHtml ? window.escapeHtml(String(message || "")) : String(message || "");
+    const bodyHtml = `
+      <div style="display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border-radius: 12px; background: ${danger ? '#fef2f2' : '#f8fafc'}; border: 1px solid ${danger ? '#fecaca' : '#e2e8f0'};">
+        <i class="fa-solid ${danger ? 'fa-triangle-exclamation' : 'fa-circle-question'}" style="font-size: 18px; color: ${danger ? '#dc2626' : '#2563eb'}; margin-top: 2px;"></i>
+        <div style="font-size: 13px; font-weight: 600; color: #1e293b; line-height: 1.5;">${safeMsg}</div>
+      </div>
+    `;
+    this.show({
+      title,
+      bodyHtml,
+      confirmText,
+      cancelText,
+      onConfirm
+    });
   }
 };
 

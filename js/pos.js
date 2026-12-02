@@ -3142,10 +3142,32 @@ window.views.pos = {
     const shopName = settings.restaurantName || "Crust & Chilly";
 
     let phone = (order.customerPhone || "").replace(/\D/g, "");
-    if (!phone || phone.length !== 10) {
-      phone = prompt("Enter customer WhatsApp Mobile Number (10 digits):", phone || "");
-      if (!phone) return;
-      phone = phone.replace(/\D/g, "");
+    if (!phone || phone.length < 10) {
+      window.customModal.prompt({
+        title: "Send Bill on WhatsApp",
+        label: "Enter Customer WhatsApp Mobile Number (10 digits):",
+        value: phone || "",
+        type: "tel",
+        placeholder: "e.g. 9876543210",
+        confirmText: "Open WhatsApp",
+        onSubmit: (val) => {
+          const cleaned = String(val || "").replace(/\D/g, "");
+          if (cleaned.length < 10) {
+            window.showToast("Please enter a valid 10-digit mobile number.", "warning");
+            return false;
+          }
+          order.customerPhone = cleaned.slice(-10);
+          const allOrders = window.db.get("orders") || [];
+          const idx = allOrders.findIndex(o => o.id === order.id);
+          if (idx !== -1) {
+            allOrders[idx].customerPhone = order.customerPhone;
+            window.db.set("orders", allOrders);
+          }
+          this.shareReceiptWhatsApp(order);
+          return true;
+        }
+      });
+      return;
     }
 
     if (phone.length === 10) phone = `91${phone}`;
@@ -3528,11 +3550,18 @@ window.views.pos = {
     const item = this.findCartItem(id);
     if (!item) return;
     const currentNote = item.note || "";
-    const note = prompt(`Enter preparation instruction note for ${item.name}:`, currentNote);
-    if (note !== null) {
-      item.note = note.trim();
-      this.renderCart();
-    }
+    window.customModal.prompt({
+      title: `Kitchen Note — ${item.name}`,
+      label: `Enter preparation instruction note for ${item.name}:`,
+      value: currentNote,
+      placeholder: "e.g. No Onion, Less Spicy, Extra Crispy",
+      confirmText: "Save Note",
+      onSubmit: (note) => {
+        item.note = String(note || "").trim();
+        this.renderCart();
+        return true;
+      }
+    });
   },
 
   applyCouponCode() {
@@ -3724,15 +3753,23 @@ window.views.pos = {
     });
   },
 
-  resumeHeldOrder(heldId) {
+  resumeHeldOrder(heldId, forceReplace = false) {
     const heldList = this.getHeldOrders();
     const item = heldList.find(h => h.id === heldId);
     if (!item) return;
 
-    if (this.cart.length > 0) {
-      if (!confirm("Your current cart is not empty. Replace with held order?")) {
-        return;
-      }
+    if (!forceReplace && this.cart.length > 0) {
+      window.customModal.confirm({
+        title: "Replace Current Cart?",
+        message: "Your current cart is not empty. Replace it with this held order?",
+        confirmText: "Replace Cart",
+        danger: true,
+        onConfirm: () => {
+          this.resumeHeldOrder(heldId, true);
+          return true;
+        }
+      });
+      return;
     }
 
     this.cart = item.cart || [];

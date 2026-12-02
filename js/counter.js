@@ -484,13 +484,21 @@ window.views.counter = {
 
   promptEditOpeningFloat() {
     const current = this.getOpeningFloat();
-    const res = prompt(`Enter Morning Opening Cash Float for ${this.activeDateStr} (₹):`, current);
-    if (res !== null) {
-      const num = Math.max(0, Number(res) || 0);
-      localStorage.setItem(`crust_opening_float_${this.activeDateStr}`, num);
-      window.showToast(`Opening cash float set to ₹${num.toLocaleString("en-IN")}`, "success");
-      this.recalculateDrawerMath();
-    }
+    window.customModal.prompt({
+      title: "Morning Opening Cash Float",
+      label: `Enter Opening Cash Float for ${this.activeDateStr} (₹):`,
+      value: current,
+      type: "number",
+      min: 0,
+      confirmText: "Save Float",
+      onSubmit: (res) => {
+        const num = Math.max(0, Number(res) || 0);
+        localStorage.setItem(`crust_opening_float_${this.activeDateStr}`, num);
+        window.showToast(`Opening cash float set to ₹${num.toLocaleString("en-IN")}`, "success");
+        this.recalculateDrawerMath();
+        return true;
+      }
+    });
   },
 
   saveAndRecalcDenominations() {
@@ -1257,15 +1265,21 @@ window.views.counter = {
   bulkMarkCompleted() {
     if (this.selectedOrderIds.size === 0) return;
     const count = this.selectedOrderIds.size;
-    if (confirm(`Mark ${count} selected bill(s) as Completed?`)) {
-      this.selectedOrderIds.forEach(id => {
-        window.db.updateOrderStatus(id, "Completed");
-      });
-      window.showToast(`${count} orders marked Completed!`, "success");
-      this.selectedOrderIds.clear();
-      this.updateBulkActionBar();
-      this.render();
-    }
+    window.customModal.confirm({
+      title: "Mark Bills Completed",
+      message: `Mark ${count} selected bill(s) as Completed?`,
+      confirmText: "Mark Completed",
+      onConfirm: () => {
+        this.selectedOrderIds.forEach(id => {
+          window.db.updateOrderStatus(id, "Completed");
+        });
+        window.showToast(`${count} orders marked Completed!`, "success");
+        this.selectedOrderIds.clear();
+        this.updateBulkActionBar();
+        this.render();
+        return true;
+      }
+    });
   },
 
   // =========================================================================
@@ -1550,13 +1564,20 @@ window.views.counter = {
     mount.querySelectorAll(".btn-delete-expense").forEach(btn => {
       btn.onclick = () => {
         const expId = btn.getAttribute("data-id");
-        if (confirm("Are you sure you want to remove this cash expense entry? Till balance will be restored.")) {
-          const expenses = (window.db && window.db.get("expenses")) || [];
-          const filtered = expenses.filter(e => e.id !== expId);
-          window.db.set("expenses", filtered);
-          window.showToast("Cash expense removed. Till balance re-calculated.", "info");
-          this.render();
-        }
+        window.customModal.confirm({
+          title: "Remove Cash Expense",
+          message: "Are you sure you want to remove this cash expense entry? Till balance will be restored.",
+          confirmText: "Remove",
+          danger: true,
+          onConfirm: () => {
+            const expenses = (window.db && window.db.get("expenses")) || [];
+            const filtered = expenses.filter(e => e.id !== expId);
+            window.db.set("expenses", filtered);
+            window.showToast("Cash expense removed. Till balance re-calculated.", "info");
+            this.render();
+            return true;
+          }
+        });
       };
     });
   },
@@ -2412,10 +2433,27 @@ window.views.counter = {
     const shopName = settings.restaurantName || "Crust & Chilly";
 
     let phone = (order.customerPhone || "").replace(/\D/g, "");
-    if (!phone) {
-      phone = prompt("Enter customer WhatsApp Mobile Number (10 digits):", "");
-      if (!phone) return;
-      phone = phone.replace(/\D/g, "");
+    if (!phone || phone.length < 10) {
+      window.customModal.prompt({
+        title: "Send Bill on WhatsApp",
+        label: "Enter Customer WhatsApp Mobile Number (10 digits):",
+        value: phone || "",
+        type: "tel",
+        placeholder: "e.g. 9876543210",
+        confirmText: "Open WhatsApp",
+        onSubmit: (val) => {
+          const cleaned = String(val || "").replace(/\D/g, "");
+          if (cleaned.length < 10) {
+            window.showToast("Please enter a valid 10-digit mobile number.", "warning");
+            return false;
+          }
+          order.customerPhone = cleaned.slice(-10);
+          window.db.set("orders", orders);
+          this.shareOrderWhatsApp(orderId);
+          return true;
+        }
+      });
+      return;
     }
 
     if (phone.length === 10) phone = `91${phone}`;
@@ -2442,12 +2480,18 @@ window.views.counter = {
     const order = orders.find(o => o.id === orderId);
     if (!order) return;
 
-    const confirmVoid = confirm(`Are you sure you want to VOID and CANCEL Order #${order.orderNumber || order.id} (₹${order.total})?\n\nThis will remove it from net counter collection.`);
-    if (confirmVoid) {
-      window.db.updateOrderStatus(orderId, "Cancelled");
-      window.showToast(`Order #${order.orderNumber || order.id} has been VOIDED.`, "error");
-      this.render();
-    }
+    window.customModal.confirm({
+      title: `Void Order #${order.orderNumber || order.id}`,
+      message: `Are you sure you want to VOID and CANCEL Order #${order.orderNumber || order.id} (₹${order.total})? This will remove it from net counter collection.`,
+      confirmText: "Void & Cancel",
+      danger: true,
+      onConfirm: () => {
+        window.db.updateOrderStatus(orderId, "Cancelled");
+        window.showToast(`Order #${order.orderNumber || order.id} has been VOIDED.`, "error");
+        this.render();
+        return true;
+      }
+    });
   },
 
   openQuickCashOutModal() {

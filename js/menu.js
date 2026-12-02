@@ -1247,13 +1247,25 @@ window.views.menu = {
         const prod = products.find(p => p.id === id);
         if (!prod) return;
 
-        const newPrice = prompt(`Enter new selling price for "${prod.name}" (Current: ₹${oldPrice}):`, oldPrice);
-        if (newPrice !== null && !isNaN(newPrice) && Number(newPrice) > 0) {
-          prod.price = Number(newPrice);
-          window.db.saveProduct(prod);
-          window.showToast(`Selling price for "${prod.name}" updated to ₹${prod.price}.`, "success");
-          this.render();
-        }
+        window.customModal.prompt({
+          title: `Edit Selling Price — ${prod.name}`,
+          label: `Enter new selling price (Current: ₹${oldPrice}):`,
+          value: oldPrice,
+          type: "number",
+          min: 1,
+          confirmText: "Update Price",
+          onSubmit: (newPrice) => {
+            if (!newPrice || isNaN(newPrice) || Number(newPrice) <= 0) {
+              window.showToast("Please enter a valid selling price.", "warning");
+              return false;
+            }
+            prod.price = Number(newPrice);
+            window.db.saveProduct(prod);
+            window.showToast(`Selling price for "${prod.name}" updated to ₹${prod.price}.`, "success");
+            this.render();
+            return true;
+          }
+        });
       };
     });
 
@@ -1266,25 +1278,32 @@ window.views.menu = {
 
         const currentCost = prod.costPrice !== undefined && prod.costPrice !== null ? prod.costPrice : "";
 
-        const newCost = prompt(
-          `Enter exact food cost price (₹) for "${prod.name}":`,
-          currentCost
-        );
-
-        if (newCost !== null) {
-          if (newCost.trim() === "") {
-            delete prod.costPrice;
-            window.db.saveProduct(prod);
-            window.showToast(`Food cost for "${prod.name}" cleared.`, "info");
-          } else if (!isNaN(newCost) && Number(newCost) >= 0) {
+        window.customModal.prompt({
+          title: `Edit Food Cost — ${prod.name}`,
+          label: `Enter exact food cost price (₹) for "${prod.name}" (leave blank to clear):`,
+          value: currentCost,
+          type: "number",
+          min: 0,
+          confirmText: "Update Cost",
+          onSubmit: (newCost) => {
+            if (String(newCost).trim() === "") {
+              delete prod.costPrice;
+              window.db.saveProduct(prod);
+              window.showToast(`Food cost for "${prod.name}" cleared.`, "info");
+              this.render();
+              return true;
+            }
+            if (isNaN(newCost) || Number(newCost) < 0) {
+              window.showToast("Please enter a valid cost number.", "error");
+              return false;
+            }
             prod.costPrice = Number(newCost);
             window.db.saveProduct(prod);
             window.showToast(`Food cost for "${prod.name}" set to ₹${prod.costPrice}.`, "success");
-          } else {
-            window.showToast("Please enter a valid cost number.", "error");
+            this.render();
+            return true;
           }
-          this.render();
-        }
+        });
       };
     });
 
@@ -1356,12 +1375,19 @@ window.views.menu = {
         const id = btn.getAttribute("data-id");
         const prod = products.find(p => p.id === id);
         if (!prod) return;
-        if (confirm(`Are you sure you want to permanently delete "${prod.name}"?`)) {
-          window.db.deleteProduct(id);
-          this.selectedProductIds.delete(id);
-          window.showToast(`Dish "${prod.name}" deleted from menu.`, "info");
-          this.render();
-        }
+        window.customModal.confirm({
+          title: "Delete Dish",
+          message: `Are you sure you want to permanently delete "${prod.name}"?`,
+          confirmText: "Delete",
+          danger: true,
+          onConfirm: () => {
+            window.db.deleteProduct(id);
+            this.selectedProductIds.delete(id);
+            window.showToast(`Dish "${prod.name}" deleted from menu.`, "info");
+            this.render();
+            return true;
+          }
+        });
       };
     });
 
@@ -1460,15 +1486,21 @@ window.views.menu = {
 
   bulkDeleteSelected() {
     const count = this.selectedProductIds.size;
-    if (!confirm(`Are you sure you want to permanently delete all ${count} selected dishes?`)) return;
-
-    this.selectedProductIds.forEach(id => {
-      window.db.deleteProduct(id);
+    window.customModal.confirm({
+      title: "Delete Selected Dishes",
+      message: `Are you sure you want to permanently delete all ${count} selected dishes?`,
+      confirmText: "Delete All",
+      danger: true,
+      onConfirm: () => {
+        this.selectedProductIds.forEach(id => {
+          window.db.deleteProduct(id);
+        });
+        window.showToast(`Deleted ${count} dishes from the menu.`, "info");
+        this.clearSelection();
+        this.render();
+        return true;
+      }
     });
-
-    window.showToast(`Deleted ${count} dishes from the menu.`, "info");
-    this.clearSelection();
-    this.render();
   },
 
   openSelectedPriceAdjustModal() {
@@ -2256,11 +2288,18 @@ window.views.menu = {
         const id = btn.getAttribute("data-id");
         const cat = categories.find(c => c.id === id);
         if (!cat) return;
-        if (confirm(`Deleting category "${cat.name}" will make all items inside it unassigned. Proceed?`)) {
-          window.db.deleteCategory(id);
-          window.showToast(`Category "${cat.name}" deleted.`, "info");
-          this.render();
-        }
+        window.customModal.confirm({
+          title: "Delete Category",
+          message: `Deleting category "${cat.name}" will make all items inside it unassigned. Proceed?`,
+          confirmText: "Delete",
+          danger: true,
+          onConfirm: () => {
+            window.db.deleteCategory(id);
+            window.showToast(`Category "${cat.name}" deleted.`, "info");
+            this.render();
+            return true;
+          }
+        });
       };
     });
   },
@@ -2513,37 +2552,46 @@ window.views.menu = {
           return;
         }
 
-        if (!confirm(`Are you sure you want to modify prices for ${targetProducts.length} items? This cannot be undone automatically.`)) {
-          return;
-        }
+        const applyBulkUpdate = () => {
+          targetProducts.forEach(p => {
+            let curr = Number(p.price) || 0;
+            if (actionType === "inc-pct") {
+              curr = curr * (1 + val / 100);
+            } else if (actionType === "dec-pct") {
+              curr = Math.max(1, curr * (1 - val / 100));
+            } else if (actionType === "inc-fixed") {
+              curr = curr + val;
+            } else if (actionType === "dec-fixed") {
+              curr = Math.max(1, curr - val);
+            }
 
-        targetProducts.forEach(p => {
-          let curr = Number(p.price) || 0;
-          if (actionType === "inc-pct") {
-            curr = curr * (1 + val / 100);
-          } else if (actionType === "dec-pct") {
-            curr = Math.max(1, curr * (1 - val / 100));
-          } else if (actionType === "inc-fixed") {
-            curr = curr + val;
-          } else if (actionType === "dec-fixed") {
-            curr = Math.max(1, curr - val);
+            if (rounding === "5") {
+              curr = Math.round(curr / 5) * 5;
+            } else if (rounding === "10") {
+              curr = Math.round(curr / 10) * 10;
+            } else if (rounding === "99") {
+              curr = Math.floor(curr / 100) * 100 + 99;
+              if (curr < 1) curr = 99;
+            } else {
+              curr = Math.round(curr);
+            }
+            p.price = curr;
+            window.db.saveProduct(p);
+          });
+          window.showToast(`Updated pricing for ${targetProducts.length} dishes!`, "success");
+          this.render();
+        };
+
+        window.customModal.confirm({
+          title: "Confirm Bulk Price Update",
+          message: `Are you sure you want to modify prices for ${targetProducts.length} items? This cannot be undone automatically.`,
+          confirmText: "Apply Prices",
+          danger: true,
+          onConfirm: () => {
+            applyBulkUpdate();
+            return true;
           }
-
-          if (rounding === "5") {
-            curr = Math.round(curr / 5) * 5;
-          } else if (rounding === "10") {
-            curr = Math.round(curr / 10) * 10;
-          } else {
-            curr = Math.round(curr);
-          }
-
-          p.price = Math.max(1, curr);
-          window.db.saveProduct(p);
         });
-
-        window.showToast(`Updated pricing for ${targetProducts.length} dishes successfully.`, "success");
-        window.customModal.hide();
-        this.render();
       };
     }
 

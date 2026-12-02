@@ -126,11 +126,18 @@ window.views.expenses = {
     tbody.querySelectorAll(".btn-delete-expense").forEach(btn => {
       btn.onclick = () => {
         const id = btn.getAttribute("data-id");
-        if (confirm("Are you sure you want to delete this expense log? It will be removed from accounts.")) {
-          window.db.deleteExpense(id);
-          window.showToast("Expense entry deleted.", "info");
-          this.render();
-        }
+        window.customModal.confirm({
+          title: "Delete Expense",
+          message: "Are you sure you want to delete this expense log? It will be removed from accounts.",
+          confirmText: "Delete",
+          danger: true,
+          onConfirm: () => {
+            window.db.deleteExpense(id);
+            window.showToast("Expense entry deleted.", "info");
+            this.render();
+            return true;
+          }
+        });
       };
     });
   },

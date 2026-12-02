@@ -160,17 +160,21 @@ window.views.inventory = {
       btn.onclick = () => {
         const id = btn.getAttribute("data-id");
         const ing = ingredients.find(i => i.id === id);
-        if (confirm(`Deleting ingredient "${ing.name}" will break any active recipes containing it. Continue?`)) {
-          window.db.deleteIngredient(id);
-          window.showToast("Ingredient deleted.", "info");
-          
-          // Force update low stock warnings in header
-          const updateHeaderPill = document.createEvent("Event");
-          updateHeaderPill.initEvent("db-update", true, true);
-          window.dispatchEvent(updateHeaderPill);
-
-          this.render();
-        }
+        window.customModal.confirm({
+          title: "Delete Ingredient",
+          message: `Deleting ingredient "${ing ? ing.name : ''}" will break any active recipes containing it. Continue?`,
+          confirmText: "Delete",
+          danger: true,
+          onConfirm: () => {
+            window.db.deleteIngredient(id);
+            window.showToast("Ingredient deleted.", "info");
+            const updateHeaderPill = document.createEvent("Event");
+            updateHeaderPill.initEvent("db-update", true, true);
+            window.dispatchEvent(updateHeaderPill);
+            this.render();
+            return true;
+          }
+        });
       };
     });
 

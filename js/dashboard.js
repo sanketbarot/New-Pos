@@ -185,6 +185,8 @@ window.views.dashboard = {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(() => {
         if (window.showToast) window.showToast("Tomorrow stock list copied!", "success");
+      }).catch(() => {
+        if (window.showToast) window.showToast("Copy blocked by browser. Use WhatsApp button instead.", "warning");
       });
     }
   },
@@ -413,7 +415,7 @@ window.views.dashboard = {
     const inspectorEl = document.getElementById("dash-heatmap-inspector");
     if (!heatEl) return;
 
-    const opHours = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 0, 1, 2];
+    const opHours = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
     const bucket = new Map(opHours.map(h => [h, { rev: 0, count: 0 }]));
 
     let sourceOrders = validPeriodOrders || [];
@@ -1145,7 +1147,7 @@ window.views.dashboard = {
           <div class="glass-card" style="padding: 16px 18px; border-radius: 16px; background: #ffffff; border: 1px solid #e2e8f0; display: flex; flex-direction: column; gap: 10px;">
             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
               <h3 style="font-size: 13.5px; font-weight: 850; color: var(--text-dark); margin: 0; display: flex; align-items: center; gap: 7px;">
-                <i class="fa-solid fa-fire" style="color: #ff7a45;"></i> 12 PM – 3 AM Rush Heatmap
+                <i class="fa-solid fa-fire" style="color: #ff7a45;"></i> 12 PM – 11:50 PM Rush Heatmap
               </h3>
               <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                 <div class="dash-heat-controls">
@@ -1188,7 +1190,7 @@ window.views.dashboard = {
                   <span id="dash-peak-banner-text">Continuous Service Active • All Shifts Monitored</span>
                 </div>
                 <div style="font-size: 11px; color: var(--text-muted); font-weight: 600; display: flex; align-items: center; gap: 6px; margin-top: 2px; flex-wrap: wrap;">
-                  <span>Store Hours: 12:00 PM – 3:00 AM (15-Hr Continuous)</span>
+                  <span>Store Hours: 12:00 PM – 11:50 PM</span>
                   <span class="dot-sep">•</span>
                   <span id="dash-items-sold-sub" style="color: #2563eb; font-weight: 750;">0 items served across bills</span>
                 </div>
@@ -1481,13 +1483,26 @@ window.views.dashboard = {
       btnSetTarget.addEventListener("click", () => {
         const curSettings = window.db.get("settings") || {};
         const curTarget = Number(curSettings.dailySalesTarget) || 15000;
-        const newTarget = prompt("Enter Daily Revenue Target (₹):", curTarget);
-        if (newTarget !== null && !isNaN(Number(newTarget)) && Number(newTarget) > 0) {
-          curSettings.dailySalesTarget = Number(newTarget);
-          window.db.set("settings", curSettings);
-          this.calculateAndRenderMetrics();
-          window.showToast(`Daily revenue goal set to ${curSettings.currencySymbol || "₹"}${Number(newTarget).toLocaleString("en-IN")}`, "success");
-        }
+        window.customModal.prompt({
+          title: "Daily Revenue Target",
+          label: "Enter Daily Revenue Target (₹):",
+          value: curTarget,
+          type: "number",
+          min: 100,
+          confirmText: "Save Target",
+          onSubmit: (newTarget) => {
+            const num = Number(newTarget);
+            if (!newTarget || isNaN(num) || num <= 0) {
+              window.showToast("Please enter a valid target amount.", "warning");
+              return false;
+            }
+            curSettings.dailySalesTarget = num;
+            window.db.set("settings", curSettings);
+            this.calculateAndRenderMetrics();
+            window.showToast(`Daily revenue goal set to ${curSettings.currencySymbol || "₹"}${num.toLocaleString("en-IN")}`, "success");
+            return true;
+          }
+        });
       });
     }
 
@@ -1512,21 +1527,22 @@ window.views.dashboard = {
         clockEl.innerHTML = `<i class="fa-regular fa-clock" style="color: #2563eb;"></i> ${now.toLocaleTimeString("en-IN", { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
       }
 
-      // Check shift status (12 PM to 3 AM operational)
+      // Check shift status (12:00 PM to 11:50 PM operational)
       const currentHour = now.getHours();
+      const totalMins = currentHour * 60 + now.getMinutes();
       const shiftEl = document.getElementById("dash-shift-indicator");
       if (shiftEl) {
-        if ((currentHour >= 12 && currentHour <= 23) || (currentHour >= 0 && currentHour < 3)) {
+        if (totalMins >= 720 && totalMins <= 1430) {
           let shiftName = "Live Shift Active";
           if (currentHour >= 19 && currentHour < 22) shiftName = "🔥 Dinner Rush Active";
-          else if (currentHour >= 22 || currentHour < 3) shiftName = "🌙 Late Night / Midnight Rush";
+          else if (currentHour >= 22) shiftName = "🌙 Late Night Rush";
           else if (currentHour >= 12 && currentHour < 17) shiftName = "☀️ Lunch Shift Active";
           
           shiftEl.className = "dash-shift-live-pill shift-open";
-          shiftEl.innerHTML = `<i class="fa-solid fa-circle"></i> <span>${shiftName} (12 PM – 3 AM)</span>`;
+          shiftEl.innerHTML = `<i class="fa-solid fa-circle"></i> <span>${shiftName} (12 PM – 11:50 PM)</span>`;
         } else {
           shiftEl.className = "dash-shift-live-pill shift-closed";
-          shiftEl.innerHTML = `<i class="fa-solid fa-moon" style="font-size: 10px;"></i> <span>Off-Hours (Opens 12 PM)</span>`;
+          shiftEl.innerHTML = `<i class="fa-solid fa-moon" style="font-size: 10px;"></i> <span>Off-Hours (12 PM – 11:50 PM)</span>`;
         }
       }
     };
@@ -2016,18 +2032,19 @@ window.views.dashboard = {
     if (this.selectedTimeframe === "today") {
       const now = this.getReferenceNow();
       const curHour = now.getHours() + (now.getMinutes() / 60);
-      const normalizedCurHour = curHour < 12 ? curHour + 24 : curHour;
-      const operatingHoursElapsed = Math.max(0.5, Math.min(15, Math.max(0, normalizedCurHour - 12)));
+      const closingHour = 23 + (50 / 60);
+      const clampedHour = Math.min(closingHour, Math.max(12, curHour));
+      const operatingHoursElapsed = Math.max(0.5, clampedHour - 12);
       const hourlyVelocity = Math.round(grossSales / operatingHoursElapsed);
-      const remainingHours = Math.max(0, 27 - Math.max(12, normalizedCurHour));
+      const remainingHours = Math.max(0, closingHour - clampedHour);
       const projectedClosingRevenue = Math.round(grossSales + (hourlyVelocity * remainingHours));
       const gapToGoal = Math.max(0, targetGoal - grossSales);
       const reqPerHour = (gapToGoal > 0 && remainingHours >= 0.5) ? Math.round(gapToGoal / remainingHours) : 0;
 
       if (projectedCloseEl) {
         projectedCloseEl.textContent = reqPerHour > 0
-          ? `Projected 3 AM: ${currencySymbol}${projectedClosingRevenue.toLocaleString("en-IN")} · Need ${currencySymbol}${reqPerHour.toLocaleString("en-IN")}/hr`
-          : `Projected 3 AM: ${currencySymbol}${projectedClosingRevenue.toLocaleString("en-IN")}`;
+          ? `Projected 11:50 PM: ${currencySymbol}${projectedClosingRevenue.toLocaleString("en-IN")} · Need ${currencySymbol}${reqPerHour.toLocaleString("en-IN")}/hr`
+          : `Projected 11:50 PM: ${currencySymbol}${projectedClosingRevenue.toLocaleString("en-IN")}`;
       }
       const pulseMetaEl = document.getElementById("dash-pulse-meta-row");
       if (pulseMetaEl) {
@@ -2565,8 +2582,7 @@ window.views.dashboard = {
       { name: "12 PM – 5 PM", label: "Lunch Shift", icon: "fa-sun", color: "#f59e0b", orders: 0, sales: 0, match: h => h >= 12 && h < 17 },
       { name: "5 PM – 7 PM", label: "Evening Snacks", icon: "fa-mug-hot", color: "#ff7343", orders: 0, sales: 0, match: h => h >= 17 && h < 19 },
       { name: "7 PM – 10 PM", label: "Dinner Rush", icon: "fa-utensils", color: "#7c3aed", orders: 0, sales: 0, match: h => h >= 19 && h < 22 },
-      { name: "10 PM – 12 AM", label: "Late Night", icon: "fa-moon", color: "#4f46e5", orders: 0, sales: 0, match: h => h >= 22 && h < 24 },
-      { name: "12 AM – 3 AM", label: "Midnight Rush", icon: "fa-cloud-moon", color: "#2563eb", orders: 0, sales: 0, match: h => h >= 0 && h < 3 }
+      { name: "10 PM – 11:50 PM", label: "Late Night", icon: "fa-moon", color: "#4f46e5", orders: 0, sales: 0, match: h => h >= 22 && h < 24 }
     ];
 
     const hourFrequency = {};
@@ -4465,17 +4481,30 @@ window.views.dashboard = {
 
   // Modal 5: Quick Restock Ingredient Prompt
   openQuickRestockModal(ingredientId, ingredientName) {
-    const qty = prompt(`Enter restock units to ADD for "${ingredientName}":`, "10");
-    if (qty !== null && !isNaN(Number(qty)) && Number(qty) > 0) {
-      const ingredients = window.db.get("ingredients") || [];
-      const item = ingredients.find(i => i.id === ingredientId || i.name === ingredientName);
-      if (item) {
-        item.stock = (Number(item.stock) || 0) + Number(qty);
-        window.db.set("ingredients", ingredients);
-        window.showToast(`Added ${qty} ${item.unit || 'units'} to ${ingredientName}. New stock: ${item.stock}`, "success");
-        this.calculateAndRenderMetrics();
+    window.customModal.prompt({
+      title: `Restock: ${ingredientName}`,
+      label: `Enter restock units to ADD for "${ingredientName}":`,
+      value: 10,
+      type: "number",
+      min: 1,
+      confirmText: "Add Stock",
+      onSubmit: (qty) => {
+        const num = Number(qty);
+        if (isNaN(num) || num <= 0) {
+          window.showToast("Enter a valid positive quantity.", "warning");
+          return false;
+        }
+        const ingredients = window.db.get("ingredients") || [];
+        const item = ingredients.find(i => i.id === ingredientId || i.name === ingredientName);
+        if (item) {
+          item.stock = (Number(item.stock) || 0) + num;
+          window.db.set("ingredients", ingredients);
+          window.showToast(`Added ${num} ${item.unit || 'units'} to ${ingredientName}. New stock: ${item.stock}`, "success");
+          this.calculateAndRenderMetrics();
+        }
+        return true;
       }
-    }
+    });
   },
 
   // Modal 6: View Full Bill Receipt

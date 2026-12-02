@@ -2806,7 +2806,7 @@ window.views.reports = {
         <div id="fx-preview-box" style="background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 10px; padding: 10px 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
           <div style="font-size: 12px; font-weight: 700; color: #0369a1;">Monthly Fixed: <strong id="fx-total-lbl">${currency}0</strong></div>
           <div style="font-size: 12px; font-weight: 800; color: #0284c7;">Daily Fixed Burn: <strong id="fx-daily-lbl">${currency}0/day</strong></div>
-          <div style="font-size: 12px; font-weight: 700; color: #475569;">Hourly Burn (15h): <strong id="fx-hourly-lbl">${currency}0/hr</strong></div>
+          <div style="font-size: 12px; font-weight: 700; color: #475569;">Hourly Burn (12h): <strong id="fx-hourly-lbl">${currency}0/hr</strong></div>
           <div style="font-size: 12px; font-weight: 800; color: #059669;">Est. Breakeven Sales: <strong id="fx-breakeven-lbl">${currency}0/day</strong></div>
         </div>
       </div>
@@ -2856,7 +2856,7 @@ window.views.reports = {
     };
     const total = valOf("fx-rent") + valOf("fx-salaries") + valOf("fx-utilities") + valOf("fx-other");
     const daily = total / 30;
-    const hourly = Math.round(daily / 15);
+    const hourly = Math.round(daily / 12);
     const marginRate = (this.currentData && this.currentData.grossMarginPct)
       ? Math.max(0.1, this.currentData.grossMarginPct / 100)
       : 0.65;
