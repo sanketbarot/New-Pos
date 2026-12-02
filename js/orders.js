@@ -934,7 +934,7 @@ window.views.orders = {
       };
     });
 
-    mount.querySelectorAll(".kds-btn-kot").forEach(btn => {
+    mount.querySelectorAll(".kds-btn-kot, .hist-btn-kot").forEach(btn => {
       btn.onclick = () => this.printKotSlip(btn.getAttribute("data-id"));
     });
 
@@ -1270,19 +1270,19 @@ window.views.orders = {
               </div>
             </td>
             <td>
-              <div style="display: flex; gap: 6px; align-items: center;">
-                <button class="btn btn-secondary btn-reprint" data-id="${this.escapeHtml(o.id)}" style="padding: 5px 10px; font-size: 11px; font-weight: 700; border-radius: 8px; border: 1px solid #cbd5e1; background: #f8fafc; color: #1e293b; display: inline-flex; align-items: center; gap: 5px;" title="Print Customer Bill Receipt">
-                  <i class="fa-solid fa-print" style="color: #2563eb;"></i> Bill
+              <div style="display: flex; gap: 6px; align-items: center; flex-wrap: nowrap;">
+                <button class="hist-action-btn hist-action-bill btn-reprint" data-id="${this.escapeHtml(o.id)}" style="height: 30px; padding: 0 11px; font-size: 11.5px; font-weight: 700; border-radius: 999px; border: 1px solid #dbeafe; background: #f8fafc; color: #1e293b; display: inline-flex; align-items: center; justify-content: center; gap: 5px; cursor: pointer; white-space: nowrap; box-shadow: 0 1px 2px rgba(15,23,42,0.04);" title="Print Customer Bill Receipt">
+                  <i class="fa-solid fa-print" style="color: #2563eb; font-size: 11.5px;"></i> Bill
                 </button>
-                <button class="kds-btn-kot" data-id="${this.escapeHtml(o.id)}" style="padding: 5px 10px; font-size: 11px; font-weight: 700; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; color: #1e293b; display: inline-flex; align-items: center; gap: 5px;" title="Print Kitchen KOT Slip">
-                  <i class="fa-solid fa-receipt"></i> KOT
+                <button class="hist-action-btn hist-btn-kot" data-id="${this.escapeHtml(o.id)}" style="height: 30px; padding: 0 11px; font-size: 11.5px; font-weight: 700; border-radius: 999px; border: 1px solid #cbd5e1; background: #ffffff; color: #1e293b; display: inline-flex; align-items: center; justify-content: center; gap: 5px; cursor: pointer; white-space: nowrap; box-shadow: 0 1px 2px rgba(15,23,42,0.04);" title="Print Kitchen KOT Slip">
+                  <i class="fa-solid fa-receipt" style="color: #475569; font-size: 11.5px;"></i> KOT
                 </button>
                 ${o.status === "Completed" ? `
-                  <button class="btn btn-secondary btn-recall-hist" data-id="${this.escapeHtml(o.id)}" style="padding: 5px 8px; font-size: 11px; border-radius: 8px;" title="Recall Back to Kitchen">
-                    <i class="fa-solid fa-arrow-rotate-left" style="color: #2563eb;"></i>
+                  <button class="hist-action-btn btn-recall-hist" data-id="${this.escapeHtml(o.id)}" style="width: 30px; height: 30px; padding: 0; font-size: 11.5px; border-radius: 999px; border: 1px solid #dbeafe; background: #eff6ff; color: #2563eb; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;" title="Recall Back to Kitchen">
+                    <i class="fa-solid fa-arrow-rotate-left"></i>
                   </button>
                 ` : o.status !== "Cancelled" ? `
-                  <button class="btn btn-danger btn-cancel-history" data-id="${this.escapeHtml(o.id)}" style="padding: 5px 8px; font-size: 11px; border-radius: 8px;" title="Cancel Order">
+                  <button class="hist-action-btn btn-cancel-history" data-id="${this.escapeHtml(o.id)}" style="width: 30px; height: 30px; padding: 0; font-size: 11.5px; border-radius: 999px; border: 1px solid #fecaca; background: #fef2f2; color: #dc2626; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;" title="Cancel Order">
                     <i class="fa-solid fa-ban"></i>
                   </button>
                 ` : ""}
@@ -1334,18 +1334,16 @@ window.views.orders = {
     mount.querySelectorAll(".btn-reprint").forEach(btn => {
       btn.onclick = () => {
         const orderId = btn.getAttribute("data-id");
-        if (window.views.counter && window.views.counter.showReceiptModal) {
+        const order = orders.find(o => o.id === orderId);
+        if (order && window.views.pos && typeof window.views.pos.showReceiptModal === "function") {
+          window.views.pos.showReceiptModal(order, false, "bill");
+        } else if (window.views.counter && window.views.counter.showReceiptModal) {
           window.views.counter.showReceiptModal(orderId);
-        } else {
-          const order = orders.find(o => o.id === orderId);
-          if (order && window.views.pos && window.views.pos.showReceiptModal) {
-            window.views.pos.showReceiptModal(order);
-          }
         }
       };
     });
 
-    mount.querySelectorAll(".kds-btn-kot").forEach(btn => {
+    mount.querySelectorAll(".kds-btn-kot, .hist-btn-kot").forEach(btn => {
       btn.onclick = () => this.printKotSlip(btn.getAttribute("data-id"));
     });
 
@@ -1774,21 +1772,24 @@ window.views.orders = {
     const timeStr = new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
     const itemsHtml = (order.items || []).map(item => `
-      <div style="display: flex; justify-content: space-between; font-size: 14px; font-weight: 800; padding: 4px 0; border-bottom: 1px dashed #000;">
-        <span>${this.escapeHtml(item.name)}</span>
-        <span style="font-size: 16px;">x${Number(item.quantity) || 1}</span>
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; font-size: 13px; font-weight: 800; padding: 4px 0; border-bottom: 1px dashed #000;">
+        <div style="flex: 1;">
+          <span>${this.escapeHtml(item.name)}</span>
+          ${item.note ? `<div style="font-size: 11px; font-weight: 700; margin-top: 2px;">* Note: ${this.escapeHtml(item.note)}</div>` : ""}
+        </div>
+        <span style="font-size: 15px; flex-shrink: 0;">x${Number(item.quantity) || 1}</span>
       </div>
     `).join("");
 
     const kotHtml = `
-      <div id="kot-print-area" style="font-family: 'Courier New', monospace; font-size: 13px; color: #000; background: #fff; padding: 16px; line-height: 1.4;">
+      <div id="kot-print-area" style="font-family: 'Courier New', monospace; font-size: 12.5px; color: #000; background: #fff; padding: 14px; line-height: 1.4;">
         <div style="text-align: center; margin-bottom: 8px;">
-          <h2 style="font-size: 18px; font-weight: 900; margin: 0;">*** KITCHEN ORDER TICKET (KOT) ***</h2>
-          <p style="font-size: 12px; margin: 2px 0; font-weight: 700;">${this.escapeHtml(restaurantName.toUpperCase())}</p>
+          <h2 style="font-size: 15px; font-weight: 900; margin: 0;">*** KITCHEN ORDER TICKET (KOT) ***</h2>
+          <p style="font-size: 11.5px; margin: 2px 0; font-weight: 700;">${this.escapeHtml(restaurantName.toUpperCase())}</p>
         </div>
 
-        <div style="border-top: 1.5px dashed #000; border-bottom: 1.5px dashed #000; padding: 6px 0; margin-bottom: 8px; font-size: 13px;">
-          <div style="display: flex; justify-content: space-between; font-size: 18px; font-weight: 900;">
+        <div style="border-top: 1.5px dashed #000; border-bottom: 1.5px dashed #000; padding: 6px 0; margin-bottom: 8px; font-size: 12.5px;">
+          <div style="display: flex; justify-content: space-between; font-size: 16px; font-weight: 900;">
             <span>TOKEN: #${this.escapeHtml(order.tokenNumber || 1)}</span>
             <span>ORDER #${this.escapeHtml(order.orderNumber || order.id)}</span>
           </div>
@@ -1800,20 +1801,32 @@ window.views.orders = {
         </div>
 
         <div style="margin-bottom: 10px;">
-          <div style="font-weight: 800; margin-bottom: 4px;">ITEMS TO PREPARE:</div>
+          <div style="font-weight: 800; margin-bottom: 4px; font-size: 12px;">ITEMS TO PREPARE:</div>
           ${itemsHtml}
         </div>
 
         ${order.notes ? `
-          <div style="border: 1px solid #000; padding: 6px; margin-bottom: 8px; font-weight: 700;">
+          <div style="border: 1px solid #000; padding: 6px; margin-bottom: 8px; font-weight: 700; font-size: 12px;">
             KITCHEN NOTE: ${this.escapeHtml(order.notes)}
           </div>
         ` : ''}
 
-        <div style="text-align: center; margin-top: 14px; font-size: 11px;">
+        <div style="text-align: center; margin-top: 12px; font-size: 11px;">
           Chef Stamp / Cook Initials: _______________
         </div>
       </div>
+      <style>
+        @media print {
+          @page { margin: 0 !important; size: 80mm auto; }
+          html, body { background: #fff !important; color: #000 !important; margin: 0 !important; padding: 0 !important; height: auto !important; min-height: 0 !important; }
+          * { color: #000 !important; text-shadow: none !important; box-shadow: none !important; }
+          #app-container, .main-workspace, .sidebar, .top-header, .toast-container, .modal-header, .modal-footer, .no-print { display: none !important; }
+          #modal-container, .modal-overlay { position: static !important; width: 100% !important; height: auto !important; min-height: 0 !important; background: #fff !important; backdrop-filter: none !important; padding: 0 !important; margin: 0 !important; display: block !important; }
+          #modal-container .modal-content, .modal-content { border: none !important; box-shadow: none !important; background: #fff !important; width: 100% !important; max-width: 100% !important; padding: 0 !important; margin: 0 !important; border-radius: 0 !important; transform: none !important; }
+          #modal-container .modal-body, .modal-body { padding: 0 !important; margin: 0 !important; background: #fff !important; max-height: none !important; overflow: visible !important; }
+          #kot-print-area { width: 72mm !important; max-width: 72mm !important; margin: 0 auto !important; padding: 2mm 3mm !important; box-sizing: border-box !important; border: none !important; }
+        }
+      </style>
     `;
 
     window.customModal.show({

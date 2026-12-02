@@ -14948,3 +14948,55 @@ table:not(.receipt-table) td,
   border-radius: 20px !important;
   box-shadow: 0 24px 60px rgba(15, 23, 42, 0.18) !important;
 }
+
+/* ==========================================================================
+   POS Terminal Executive Pastel UI & Clean Capsule Controls
+   ========================================================================== */
+.pos-header-type-area > div {
+  border-radius: 999px !important;
+  background: #f1f5f9 !important;
+  border: 1px solid #e2e8f0 !important;
+}
+
+.pos-header-btn,
+.payment-btn,
+.cash-chip,
+.btn-hold-cart,
+.btn-clear-cart,
+.btn-held-badge {
+  border-radius: 999px !important;
+  transition: all 0.18s ease !important;
+}
+
+.pos-header-btn.active,
+.payment-btn.active {
+  background: linear-gradient(135deg, #ff7a45 0%, #ff5722 100%) !important;
+  color: #ffffff !important;
+  border-color: transparent !important;
+  box-shadow: 0 4px 12px rgba(255, 107, 53, 0.30) !important;
+}
+
+.cash-chip:hover,
+.cash-chip.active {
+  background: #2563eb !important;
+  color: #ffffff !important;
+  border-color: #2563eb !important;
+}
+
+.pos-product-card,
+.product-card {
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease, border-color 0.18s ease !important;
+}
+
+.pos-product-card:hover,
+.product-card:hover {
+  transform: translateY(-2px);
+  border-color: #fdba74 !important;
+  box-shadow: 0 10px 24px -6px rgba(255, 122, 69, 0.18) !important;
+}
+
+.product-card.selected {
+  border-color: #ff7a45 !important;
+  background: linear-gradient(135deg, #fffaf7 0%, #ffffff 100%) !important;
+  box-shadow: 0 8px 20px -4px rgba(255, 122, 69, 0.22) !important;
+}

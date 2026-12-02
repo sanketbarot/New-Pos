@@ -2847,6 +2847,11 @@ window.views.counter = {
       return;
     }
 
+    if (window.views && window.views.pos && typeof window.views.pos.showReceiptModal === "function") {
+      window.views.pos.showReceiptModal(order, false, "bill");
+      return;
+    }
+
     const settings = (window.db && window.db.get("settings")) || {};
     const currency = settings.currencySymbol || "₹";
     const dateStr = new Date(order.createdAt).toLocaleString("en-IN", {
@@ -2864,6 +2869,33 @@ window.views.counter = {
     `).join("");
 
     const bodyHtml = `
+      <style>
+        @media print {
+          @page { size: 80mm auto; margin: 0; }
+          body * { visibility: hidden !important; }
+          #app-container, .modal-header, .modal-footer, .modal-close-btn { display: none !important; }
+          .modal-overlay, .modal-content, .modal-body {
+            position: static !important;
+            background: transparent !important;
+            box-shadow: none !important;
+            border: none !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            width: 100% !important;
+            max-width: none !important;
+          }
+          #receipt-print-area, #receipt-print-area * { visibility: visible !important; }
+          #receipt-print-area {
+            position: absolute !important;
+            left: 0 !important;
+            top: 0 !important;
+            width: 76mm !important;
+            border: none !important;
+            border-radius: 0 !important;
+            padding: 4mm !important;
+          }
+        }
+      </style>
       <div id="receipt-print-area" style="font-family: 'Courier New', monospace; font-size: 13px; color: #1e293b; background: #fff; padding: 16px; border-radius: 12px; border: 1px solid #e2e8f0; line-height: 1.4;">
         <div style="text-align: center; margin-bottom: 12px;">
           <h2 style="font-size: 18px; font-weight: 900; margin: 0; text-transform: uppercase;">${settings.restaurantName || "Crust & Chilly"}</h2>
