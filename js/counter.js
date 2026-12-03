@@ -1811,7 +1811,7 @@ window.views.counter = {
               <h4 style="margin: 0; font-size: 15px; font-weight: 800; color: var(--text-dark); display: flex; align-items: center; gap: 6px;">
                 <i class="fa-solid fa-chart-column" style="color: #2563eb;"></i> Hourly Store Traffic & Rush Timeline
               </h4>
-              <p style="margin: 2px 0 0 0; font-size: 11.5px; color: var(--text-muted);">Operational rush hours (12 PM – 2 AM): revenue, bills, and dish profit velocity.</p>
+              <p style="margin: 2px 0 0 0; font-size: 11.5px; color: var(--text-muted);">Operational rush hours (1:00 PM – 11:50 PM): revenue, bills, and dish profit velocity.</p>
             </div>
             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
               <div class="dash-chart-toggle-group" id="counter-velocity-mode-toggle">
@@ -1942,8 +1942,8 @@ window.views.counter = {
     const settings = (window.db && window.db.get("settings")) || {};
     const currency = settings.currencySymbol || "₹";
 
-    // Operational hours 12 PM to 2 AM (12..23, 0, 1)
-    const hours = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 0, 1];
+    // Operational hours 1:00 PM to 11:50 PM (13..23)
+    const hours = [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
     const hourCounts = {};
     const hourSales = {};
     const hourCash = {};

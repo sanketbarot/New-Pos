@@ -2022,7 +2022,7 @@ const db = {
     const days = Math.max(1, Number(daysInPeriod) || 1);
     const dailyFixedCost = monthlyFixedTotal / 30;
     const baseDailyFixedRounded = Math.round(dailyFixedCost);
-    const hourlyBurnRate = dailyFixedCost / 12; // ~12-Hr operation (12 PM - 11:50 PM)
+    const hourlyBurnRate = dailyFixedCost / 11; // ~11-Hr operation (1:00 PM - 11:50 PM)
 
     let carryForwardBalance = 0;
     let priorActiveDays = 0;

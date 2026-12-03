@@ -563,7 +563,7 @@ window.views.dashboard = {
     const inspectorEl = document.getElementById("dash-heatmap-inspector");
     if (!heatEl) return;
 
-    const opHours = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+    const opHours = [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
     const bucket = new Map(opHours.map(h => [h, { rev: 0, count: 0 }]));
 
     let sourceOrders = validPeriodOrders || [];
@@ -1291,11 +1291,11 @@ window.views.dashboard = {
             </div>
           </div>
 
-          <!-- 12 PM - 3 AM Hourly Rush Heatmap -->
+          <!-- 1 PM - 11:50 PM Hourly Rush Heatmap -->
           <div class="glass-card" style="padding: 16px 18px; border-radius: 16px; background: #ffffff; border: 1px solid #e2e8f0; display: flex; flex-direction: column; gap: 10px;">
             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
               <h3 style="font-size: 13.5px; font-weight: 850; color: var(--text-dark); margin: 0; display: flex; align-items: center; gap: 7px;">
-                <i class="fa-solid fa-fire" style="color: #ff7a45;"></i> 12 PM – 11:50 PM Rush Heatmap
+                <i class="fa-solid fa-fire" style="color: #ff7a45;"></i> 1 PM – 11:50 PM Rush Heatmap
               </h3>
               <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                 <div class="dash-heat-controls">
@@ -1338,7 +1338,7 @@ window.views.dashboard = {
                   <span id="dash-peak-banner-text">Continuous Service Active • All Shifts Monitored</span>
                 </div>
                 <div style="font-size: 11px; color: var(--text-muted); font-weight: 600; display: flex; align-items: center; gap: 6px; margin-top: 2px; flex-wrap: wrap;">
-                  <span>Store Hours: 12:00 PM – 11:50 PM</span>
+                  <span>Store Hours: 1:00 PM – 11:50 PM</span>
                   <span class="dot-sep">•</span>
                   <span id="dash-items-sold-sub" style="color: #2563eb; font-weight: 750;">0 items served across bills</span>
                 </div>
@@ -1675,22 +1675,22 @@ window.views.dashboard = {
         clockEl.innerHTML = `<i class="fa-regular fa-clock" style="color: #2563eb;"></i> ${now.toLocaleTimeString("en-IN", { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
       }
 
-      // Check shift status (12:00 PM to 11:50 PM operational)
+      // Check shift status (1:00 PM to 11:50 PM operational)
       const currentHour = now.getHours();
       const totalMins = currentHour * 60 + now.getMinutes();
       const shiftEl = document.getElementById("dash-shift-indicator");
       if (shiftEl) {
-        if (totalMins >= 720 && totalMins <= 1430) {
+        if (totalMins >= 780 && totalMins <= 1430) {
           let shiftName = "Live Shift Active";
           if (currentHour >= 19 && currentHour < 22) shiftName = "🔥 Dinner Rush Active";
           else if (currentHour >= 22) shiftName = "🌙 Late Night Rush";
-          else if (currentHour >= 12 && currentHour < 17) shiftName = "☀️ Lunch Shift Active";
+          else if (currentHour >= 13 && currentHour < 17) shiftName = "☀️ Lunch Shift Active";
           
           shiftEl.className = "dash-shift-live-pill shift-open";
-          shiftEl.innerHTML = `<i class="fa-solid fa-circle"></i> <span>${shiftName} (12 PM – 11:50 PM)</span>`;
+          shiftEl.innerHTML = `<i class="fa-solid fa-circle"></i> <span>${shiftName} (1:00 PM – 11:50 PM)</span>`;
         } else {
           shiftEl.className = "dash-shift-live-pill shift-closed";
-          shiftEl.innerHTML = `<i class="fa-solid fa-moon" style="font-size: 10px;"></i> <span>Off-Hours (12 PM – 11:50 PM)</span>`;
+          shiftEl.innerHTML = `<i class="fa-solid fa-moon" style="font-size: 10px;"></i> <span>Off-Hours (1:00 PM – 11:50 PM)</span>`;
         }
       }
     };
@@ -2727,7 +2727,7 @@ window.views.dashboard = {
     if (!container) return;
 
     const shifts = [
-      { name: "12 PM – 5 PM", label: "Lunch Shift", icon: "fa-sun", color: "#f59e0b", orders: 0, sales: 0, match: h => h >= 12 && h < 17 },
+      { name: "1 PM – 5 PM", label: "Lunch Shift", icon: "fa-sun", color: "#f59e0b", orders: 0, sales: 0, match: h => h >= 13 && h < 17 },
       { name: "5 PM – 7 PM", label: "Evening Snacks", icon: "fa-mug-hot", color: "#ff7343", orders: 0, sales: 0, match: h => h >= 17 && h < 19 },
       { name: "7 PM – 10 PM", label: "Dinner Rush", icon: "fa-utensils", color: "#7c3aed", orders: 0, sales: 0, match: h => h >= 19 && h < 22 },
       { name: "10 PM – 11:50 PM", label: "Late Night", icon: "fa-moon", color: "#4f46e5", orders: 0, sales: 0, match: h => h >= 22 && h < 24 }
@@ -3637,14 +3637,14 @@ window.views.dashboard = {
     const cSym = settings.currencySymbol || "₹";
 
     if (this.activeChartMode === "hourlyRush" || this.activeChartMode === "hourlyOrders") {
-      // HOURLY RUSH PATTERN (12 PM - 3 AM)
+      // HOURLY RUSH PATTERN (1 PM - 11:50 PM)
       const isRevenue = this.activeChartMode === "hourlyRush";
       if (titleEl) {
         titleEl.textContent = isRevenue ? "Today's Hourly Revenue Rush (₹)" : "Today's Hourly Bill Count";
       }
 
-      const hours = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 0, 1, 2];
-      const hourLabels = ["12 PM", "1 PM", "2 PM", "3 PM", "4 PM", "5 PM", "6 PM", "7 PM", "8 PM", "9 PM", "10 PM", "11 PM", "12 AM", "1 AM", "2 AM"];
+      const hours = [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+      const hourLabels = ["1 PM", "2 PM", "3 PM", "4 PM", "5 PM", "6 PM", "7 PM", "8 PM", "9 PM", "10 PM", "11 PM"];
       const hourlyBuckets = hours.map(() => []);
 
       const todayValid = orders.filter(o => this.getOrderLocalDateStr(o) === todayStr && o.status !== "Cancelled");
