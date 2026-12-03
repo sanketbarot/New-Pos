@@ -294,7 +294,7 @@ const INITIAL_PRODUCTS = [
   { id: "p29", name: "Peri Peri Tikka Pav", price: 199, ingredientCost: 92.5, packagingCost: 5, costPrice: 97.5, grossProfit: 101.5, category: "cat2", subCategory: "Premium", available: true, veg: true, recipe: {} },
   { id: "p30", name: "Hot & Spicy Chilly Garlic Tikka Pav", price: 199, ingredientCost: 92.5, packagingCost: 5, costPrice: 97.5, grossProfit: 101.5, category: "cat2", subCategory: "Premium", available: true, veg: true, recipe: {} },
   { id: "p31", name: "Afghani Garlic Tikka Pav", price: 209, ingredientCost: 92.5, packagingCost: 5, costPrice: 97.5, grossProfit: 111.5, category: "cat2", subCategory: "Premium", available: true, veg: true, recipe: {} },
-  { id: "p32", name: "Crust & Chilly Special Tikka Pav", price: 229, ingredientCost: 92.5, packagingCost: 5, costPrice: 97.5, grossProfit: 131.5, category: "cat2", subCategory: "Premium", available: true, veg: true, recipe: {} },
+  { id: "p32", name: "Crust & Chilly Special Tikka Pav", price: 229, ingredientCost: 104, packagingCost: 5, costPrice: 109, grossProfit: 120, category: "cat2", subCategory: "Premium", available: true, veg: true, recipe: {} },
 
   // 3. Sandwich (cat3)
   // Classic
@@ -323,15 +323,15 @@ const INITIAL_PRODUCTS = [
 
   // 4. Frankie (cat4)
   // Regular
-  { id: "p53", name: "Veg Delight Frankie", price: 129, ingredientCost: 90, packagingCost: 5, costPrice: 95, grossProfit: 34, category: "cat4", subCategory: "Regular", available: true, veg: true, recipe: {} },
-  { id: "p54", name: "Corn Delight Frankie", price: 139, ingredientCost: 80, packagingCost: 5, costPrice: 85, grossProfit: 54, category: "cat4", subCategory: "Regular", available: true, veg: true, recipe: {} },
-  { id: "p55", name: "Paneer Delight Frankie", price: 149, ingredientCost: 80, packagingCost: 5, costPrice: 85, grossProfit: 64, category: "cat4", subCategory: "Regular", available: true, veg: true, recipe: {} },
-  { id: "p56", name: "Cheese Chilly Paneer Frankie", price: 149, ingredientCost: 80, packagingCost: 5, costPrice: 85, grossProfit: 64, category: "cat4", subCategory: "Regular", available: true, veg: true, recipe: {} },
-  { id: "p57", name: "Cheese Chilly Corn Frankie", price: 149, ingredientCost: 80, packagingCost: 5, costPrice: 85, grossProfit: 64, category: "cat4", subCategory: "Regular", available: true, veg: true, recipe: {} },
+  { id: "p53", name: "Veg Delight Frankie", price: 129, ingredientCost: 76, packagingCost: 5, costPrice: 81, grossProfit: 48, category: "cat4", subCategory: "Regular", available: true, veg: true, recipe: {} },
+  { id: "p54", name: "Corn Delight Frankie", price: 139, ingredientCost: 70, packagingCost: 5, costPrice: 75, grossProfit: 64, category: "cat4", subCategory: "Regular", available: true, veg: true, recipe: {} },
+  { id: "p55", name: "Paneer Delight Frankie", price: 149, ingredientCost: 70, packagingCost: 5, costPrice: 75, grossProfit: 74, category: "cat4", subCategory: "Regular", available: true, veg: true, recipe: {} },
+  { id: "p56", name: "Cheese Chilly Paneer Frankie", price: 149, ingredientCost: 70, packagingCost: 5, costPrice: 75, grossProfit: 74, category: "cat4", subCategory: "Regular", available: true, veg: true, recipe: {} },
+  { id: "p57", name: "Cheese Chilly Corn Frankie", price: 149, ingredientCost: 70, packagingCost: 5, costPrice: 75, grossProfit: 74, category: "cat4", subCategory: "Regular", available: true, veg: true, recipe: {} },
   // Special
-  { id: "p58", name: "Tandoori Frankie", price: 169, ingredientCost: 90, packagingCost: 5, costPrice: 95, grossProfit: 74, category: "cat4", subCategory: "Special", available: true, veg: true, recipe: {} },
-  { id: "p59", name: "Peri Peri Frankie", price: 169, ingredientCost: 90, packagingCost: 5, costPrice: 95, grossProfit: 74, category: "cat4", subCategory: "Special", available: true, veg: true, recipe: {} },
-  { id: "p60", name: "Crust & Chilly Special Frankie", price: 189, ingredientCost: 90, packagingCost: 5, costPrice: 95, grossProfit: 94, category: "cat4", subCategory: "Special", available: true, veg: true, recipe: {} },
+  { id: "p58", name: "Tandoori Frankie", price: 169, ingredientCost: 76, packagingCost: 5, costPrice: 81, grossProfit: 88, category: "cat4", subCategory: "Special", available: true, veg: true, recipe: {} },
+  { id: "p59", name: "Peri Peri Frankie", price: 169, ingredientCost: 76, packagingCost: 5, costPrice: 81, grossProfit: 88, category: "cat4", subCategory: "Special", available: true, veg: true, recipe: {} },
+  { id: "p60", name: "Crust & Chilly Special Frankie", price: 189, ingredientCost: 76, packagingCost: 5, costPrice: 81, grossProfit: 108, category: "cat4", subCategory: "Special", available: true, veg: true, recipe: {} },
 
   // 5. French Fries (cat5)
   // Regular
@@ -352,10 +352,10 @@ const INITIAL_PRODUCTS = [
 
   // 7. Slice (cat7)
   // Regular
-  { id: "p70", name: "Butter Slice", price: 29, ingredientCost: 12, packagingCost: 5, costPrice: 17, grossProfit: 12, category: "cat7", subCategory: "Regular", available: true, veg: true, recipe: {} },
-  { id: "p71", name: "Sing Sev Slice", price: 39, ingredientCost: 14, packagingCost: 5, costPrice: 19, grossProfit: 20, category: "cat7", subCategory: "Regular", available: true, veg: true, recipe: {} },
-  { id: "p72", name: "Jam Slice", price: 39, ingredientCost: 15, packagingCost: 5, costPrice: 20, grossProfit: 19, category: "cat7", subCategory: "Regular", available: true, veg: true, recipe: {} },
-  { id: "p73", name: "Chocolate Slice", price: 39, ingredientCost: 18, packagingCost: 5, costPrice: 23, grossProfit: 16, category: "cat7", subCategory: "Regular", available: true, veg: true, recipe: {} },
+  { id: "p70", name: "Butter Slice", price: 29, ingredientCost: 7, packagingCost: 5, costPrice: 12, grossProfit: 17, category: "cat7", subCategory: "Regular", available: true, veg: true, recipe: {} },
+  { id: "p71", name: "Sing Sev Slice", price: 39, ingredientCost: 10, packagingCost: 5, costPrice: 15, grossProfit: 24, category: "cat7", subCategory: "Regular", available: true, veg: true, recipe: {} },
+  { id: "p72", name: "Jam Slice", price: 39, ingredientCost: 12, packagingCost: 5, costPrice: 17, grossProfit: 22, category: "cat7", subCategory: "Regular", available: true, veg: true, recipe: {} },
+  { id: "p73", name: "Chocolate Slice", price: 39, ingredientCost: 17, packagingCost: 5, costPrice: 22, grossProfit: 17, category: "cat7", subCategory: "Regular", available: true, veg: true, recipe: {} },
   { id: "p74", name: "Cheese Slice", price: 39, ingredientCost: 20, packagingCost: 5, costPrice: 25, grossProfit: 14, category: "cat7", subCategory: "Regular", available: true, veg: true, recipe: {} },
   // Special
   { id: "p75", name: "Cheese Chutney Slice", price: 49, ingredientCost: 22, packagingCost: 5, costPrice: 27, grossProfit: 22, category: "cat7", subCategory: "Special", available: true, veg: true, recipe: {} },
@@ -364,12 +364,12 @@ const INITIAL_PRODUCTS = [
 
   // 8. Mojito (cat8)
   // Regular
-  { id: "p78", name: "Mint Mojito", price: 99, ingredientCost: 40, packagingCost: 5, costPrice: 45, grossProfit: 54, category: "cat8", subCategory: "Regular", available: true, veg: true, recipe: {} },
-  { id: "p79", name: "Blue Lagoon Mojito", price: 99, ingredientCost: 40, packagingCost: 5, costPrice: 45, grossProfit: 54, category: "cat8", subCategory: "Regular", available: true, veg: true, recipe: {} },
-  { id: "p80", name: "Blue Berry Mojito", price: 99, ingredientCost: 40, packagingCost: 5, costPrice: 45, grossProfit: 54, category: "cat8", subCategory: "Regular", available: true, veg: true, recipe: {} },
-  { id: "p81", name: "Green Apple Mojito", price: 99, ingredientCost: 40, packagingCost: 5, costPrice: 45, grossProfit: 54, category: "cat8", subCategory: "Regular", available: true, veg: true, recipe: {} },
+  { id: "p78", name: "Mint Mojito", price: 99, ingredientCost: 30, packagingCost: 5, costPrice: 35, grossProfit: 64, category: "cat8", subCategory: "Regular", available: true, veg: true, recipe: {} },
+  { id: "p79", name: "Blue Lagoon Mojito", price: 99, ingredientCost: 30, packagingCost: 5, costPrice: 35, grossProfit: 64, category: "cat8", subCategory: "Regular", available: true, veg: true, recipe: {} },
+  { id: "p80", name: "Blue Berry Mojito", price: 99, ingredientCost: 30, packagingCost: 5, costPrice: 35, grossProfit: 64, category: "cat8", subCategory: "Regular", available: true, veg: true, recipe: {} },
+  { id: "p81", name: "Green Apple Mojito", price: 99, ingredientCost: 30, packagingCost: 5, costPrice: 35, grossProfit: 64, category: "cat8", subCategory: "Regular", available: true, veg: true, recipe: {} },
   // Special
-  { id: "p82", name: "Cranberry Mojito", price: 99, ingredientCost: 40, packagingCost: 5, costPrice: 45, grossProfit: 54, category: "cat8", subCategory: "Special", available: true, veg: true, recipe: {} },
+  { id: "p82", name: "Cranberry Mojito", price: 99, ingredientCost: 30, packagingCost: 5, costPrice: 35, grossProfit: 64, category: "cat8", subCategory: "Special", available: true, veg: true, recipe: {} },
 
   // 9. Combo (cat9)
   // Burger Combo
@@ -2258,4 +2258,50 @@ if (localStorage.getItem("cc_pos_menu_version") !== TARGET_MENU_VERSION) {
   console.log("Crust & Chilly POS: Version verified (" + TARGET_MENU_VERSION + "). All transactional data preserved.");
 } else {
   db.init(false); // Ordinary non-destructive load
+}
+
+// One-time safe cost sync for updated product costs
+if (localStorage.getItem("cc_pos_cost_sync_v4") !== "1") {
+  const costOverrides = {
+    p32: 109,
+    p53: 81,
+    p58: 81,
+    p59: 81,
+    p60: 81,
+    p54: 75,
+    p55: 75,
+    p56: 75,
+    p57: 75,
+    p70: 12,
+    p71: 15,
+    p72: 17,
+    p73: 22,
+    p78: 35,
+    p79: 35,
+    p80: 35,
+    p81: 35,
+    p82: 35
+  };
+  const existingProducts = db.get("products");
+  if (Array.isArray(existingProducts) && existingProducts.length > 0) {
+    let updated = false;
+    const nextProducts = existingProducts.map(p => {
+      if (p && Object.prototype.hasOwnProperty.call(costOverrides, p.id)) {
+        const newCost = costOverrides[p.id];
+        const pkg = Number(p.packagingCost) || 5;
+        const price = Number(p.price) || 0;
+        updated = true;
+        return {
+          ...p,
+          ingredientCost: Math.max(0, newCost - pkg),
+          packagingCost: pkg,
+          costPrice: newCost,
+          grossProfit: Math.round((price - newCost) * 100) / 100
+        };
+      }
+      return p;
+    });
+    if (updated) db.set("products", nextProducts);
+  }
+  localStorage.setItem("cc_pos_cost_sync_v4", "1");
 }
