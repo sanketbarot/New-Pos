@@ -1,26 +1,26 @@
 // Crust & Chilly - Service Worker for PWA Support
-const CACHE_NAME = "cc-pos-v1.6.1";
+const CACHE_NAME = "cc-pos-v1.6.8";
 const ASSETS_TO_CACHE = [
   "./",
   "./index.html",
-  "./style.css?v=1.6.1",
+  "./style.css?v=1.6.8",
   "./logo.jpg",
-  "./app.js?v=1.6.1",
-  "./js/db.js?v=1.6.1",
-  "./js/business-intel.js?v=1.6.1",
-  "./js/dashboard.js?v=1.6.1",
-  "./js/qrcode.min.js?v=1.6.1",
-  "./js/pos.js?v=1.6.1",
-  "./js/orders.js?v=1.6.1",
-  "./js/menu.js?v=1.6.1",
-  "./js/reports.js?v=1.6.1",
-  "./js/counter.js?v=1.6.1",
+  "./app.js?v=1.6.8",
+  "./js/db.js?v=1.6.8",
+  "./js/business-intel.js?v=1.6.8",
+  "./js/dashboard.js?v=1.6.8",
+  "./js/qrcode.min.js?v=1.6.8",
+  "./js/pos.js?v=1.6.8",
+  "./js/orders.js?v=1.6.8",
+  "./js/menu.js?v=1.6.8",
+  "./js/reports.js?v=1.6.8",
+  "./js/counter.js?v=1.6.8",
   "./manifest.json",
   "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css",
-  "https://cdn.jsdelivr.net/npm/chart.js"
+  "https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"
 ];
 
-// Install Event
+// Install Event - wait for safe activation so active billing carts never reload mid-order
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
@@ -29,7 +29,12 @@ self.addEventListener("install", (event) => {
       });
     })
   );
-  self.skipWaiting();
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
 });
 
 // Activate Event

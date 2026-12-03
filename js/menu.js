@@ -187,11 +187,6 @@ window.views.menu = {
             <button class="subtab-rep-btn ${this.activeTab === 'categories' ? 'active' : ''}" id="menu-sub-categories">
               <i class="fa-solid fa-tags"></i> Food Categories <span class="badge" style="background: rgba(0,0,0,0.06); color: inherit; padding: 2px 7px; border-radius: 8px; font-size: 11px; margin-left: 3px;">${categories.length}</span>
             </button>
-            ${isAdmin ? `
-            <button class="subtab-rep-btn ${this.activeTab === 'permissions' ? 'active' : ''}" id="menu-sub-permissions">
-              <i class="fa-solid fa-user-shield"></i> Role Permissions
-            </button>
-            ` : ""}
           </div>
           
           <!-- Quick Action Buttons -->
@@ -2357,9 +2352,7 @@ window.views.menu = {
     ];
 
     const rolesList = [
-      { id: "admin", name: "Administrator" },
-      { id: "manager", name: "Manager" },
-      { id: "staff", name: "Kitchen / Staff" }
+      { id: "admin", name: "Administrator" }
     ];
 
     let rowsHtml = viewsList.map(v => {
@@ -2410,10 +2403,8 @@ window.views.menu = {
           <table class="premium-table">
             <thead>
               <tr>
-                <th style="width: 45%; padding: 12px 18px;">POS Screen / Feature</th>
+                <th style="width: 70%; padding: 12px 18px;">POS Screen / Feature</th>
                 <th style="text-align: center; padding: 12px 16px;">Administrator</th>
-                <th style="text-align: center; padding: 12px 16px;">Manager</th>
-                <th style="text-align: center; padding: 12px 16px;">Kitchen / Staff</th>
               </tr>
             </thead>
             <tbody>

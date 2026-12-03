@@ -2691,7 +2691,7 @@ window.views.counter = {
       return eDate === targetDate;
     });
 
-    const cashExpenses = periodExpenses.filter(e => (e.paymentMode || "Cash").toLowerCase() === "cash")
+    const cashExpenses = periodExpenses.filter(e => (e.paymentMode || e.paymentMethod || "Cash").toLowerCase() === "cash")
       .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
 
     const openingFloat = this.getOpeningFloat();
@@ -2859,9 +2859,10 @@ window.views.counter = {
       timeStyle: "short"
     });
 
+    const esc = typeof window.escapeHtml === "function" ? window.escapeHtml : (v) => String(v || "");
     const itemsHtml = (order.items || []).map(item => `
       <tr style="border-bottom: 1px dashed #cbd5e1;">
-        <td style="padding: 6px 0; font-weight: 600;">${item.name}</td>
+        <td style="padding: 6px 0; font-weight: 600;">${esc(item.name)}</td>
         <td style="padding: 6px 0; text-align: center;">x${item.quantity}</td>
         <td style="padding: 6px 0; text-align: right;">${currency}${item.price}</td>
         <td style="padding: 6px 0; text-align: right; font-weight: 700;">${currency}${item.lineTotal || (item.price * item.quantity)}</td>

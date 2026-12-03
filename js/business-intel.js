@@ -1254,7 +1254,7 @@
 
     renderBackupTab(snap) {
       const settings = (window.db && window.db.get("settings")) || {};
-      const ntfyTopic = this.escapeHtml(settings.ntfyTopic || "crustchilly_pos_966487");
+      const ntfyTopic = this.escapeHtml(settings.ntfyTopic || "");
       const dbCounts = {
         orders: ((window.db && window.db.get("orders")) || []).length,
         products: ((window.db && window.db.get("products")) || []).length,
@@ -1313,7 +1313,7 @@
 
     sendNtfyNotification(title, message, topicOverride = null) {
       const settings = (window.db && window.db.get("settings")) || {};
-      const topic = (topicOverride !== null ? topicOverride : settings.ntfyTopic || "crustchilly_pos_966487").trim();
+      const topic = (topicOverride !== null ? topicOverride : (settings.ntfyTopic || "")).trim();
       if (!topic) return Promise.resolve(false);
       return fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
         method: "POST",
@@ -1328,7 +1328,7 @@
 
     saveAndTestNtfy() {
       const topicEl = document.getElementById("b360-ntfy-topic");
-      const topic = topicEl ? topicEl.value.trim() : "crustchilly_pos_966487";
+      const topic = topicEl ? topicEl.value.trim() : "";
       if (!topic) {
         if (window.showToast) window.showToast("Please enter an ntfy topic name.", "error");
         return Promise.resolve(false);

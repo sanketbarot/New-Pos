@@ -1,0 +1,38 @@
+// ============================================================================
+// IMPORTANT: DO NOT DEPLOY THESE RULES YET until you:
+// 1. Enable Email/Password Sign-In in Firebase Console -> Authentication
+// 2. Create your Admin user account in Firebase Authentication
+//    (and set custom claim `role: 'admin'` or add their UID in `new_pos_roles/{uid}`)
+// 3. Log in with Admin Email/Password in the POS app
+// Deploying before enabling Firebase Auth will block sync.
+// ============================================================================
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null && (
+        request.auth.token.role == 'admin' ||
+        (exists(/databases/$(database)/documents/new_pos_roles/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/new_pos_roles/$(request.auth.uid)).data.role == 'admin')
+      );
+    }
+
+    match /new_pos_roles/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false; // Manage Admin UIDs only in Firebase Console
+    }
+
+    match /new_pos/{docId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /new_pos_orders/{orderId} {
+      allow read, create, update, delete: if isAdmin();
+    }
+
+    // Deny everything else by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

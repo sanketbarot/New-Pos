@@ -275,13 +275,15 @@ const app = {
     if (passField) passField.oninput = clearError;
 
     if (loginForm) {
-      loginForm.onsubmit = (e) => {
+      loginForm.onsubmit = async (e) => {
         e.preventDefault();
         clearError();
         const uVal = userField ? userField.value : "";
         const pVal = passField ? passField.value : "";
 
-        const authResult = window.db.login(uVal, pVal);
+        const authResult = (typeof window.db.loginAsync === "function")
+          ? await window.db.loginAsync(uVal, pVal)
+          : window.db.login(uVal, pVal);
         if (authResult.success) {
           this.runAppSession();
         } else {
@@ -934,9 +936,7 @@ const app = {
 
       // Ensure admin always has unrestricted full permissions across all views
       let permissions = window.db.get("permissions") || {
-        admin: ["dashboard", "reports", "counter", "pos", "orders", "menu"],
-        manager: ["dashboard", "reports", "counter", "pos", "orders", "menu"],
-        staff: ["pos", "orders"]
+        admin: ["dashboard", "reports", "counter", "pos", "orders", "menu"]
       };
 
       const allAppViews = ["dashboard", "reports", "counter", "pos", "orders", "menu"];
@@ -945,16 +945,17 @@ const app = {
       allAppViews.forEach(v => {
         if (!permissions.admin.includes(v)) { permissions.admin.push(v); permsChanged = true; }
       });
-      if (permissions.manager && !permissions.manager.includes("counter")) {
-        permissions.manager.push("counter");
+      if (permissions.manager || permissions.staff) {
+        delete permissions.manager;
+        delete permissions.staff;
         permsChanged = true;
       }
       if (this.currentUser.role === "admin" && permsChanged) {
         window.db.set("permissions", permissions);
       }
 
-      const role = this.currentUser.role;
-      const allowedViews = (role === "admin") ? allAppViews : (permissions[role] || ["pos", "orders"]);
+      const role = this.currentUser.role || "admin";
+      const allowedViews = allAppViews;
 
       document.querySelectorAll('.nav-menu .nav-item').forEach(el => {
         const view = el.getAttribute("data-view");
@@ -997,16 +998,9 @@ const app = {
     const role = this.currentUser.role;
     let hash = window.location.hash.replace("#", "");
 
-    // Read dynamic permissions matrix
+    // Read dynamic permissions matrix (Admin only)
     const allAppViews = ["dashboard", "reports", "counter", "pos", "orders", "menu"];
-    const permissions = window.db.get("permissions") || {
-      admin: allAppViews,
-      manager: allAppViews,
-      staff: ["pos", "orders"]
-    };
-
-    // Admin role has unconditional 100% full access to all sections
-    const allowedViews = (role === "admin") ? allAppViews : (permissions[role] || ["pos", "orders"]);
+    const allowedViews = allAppViews;
 
     // Landing fallback defaults to first allowed view
     const defaultHash = allowedViews.includes("dashboard") ? "dashboard" : allowedViews[0];

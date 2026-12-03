@@ -188,10 +188,9 @@ function signSessionPayload(payload) {
 }
 
 function getDefaultUsers() {
+  // Store only precomputed SHA-256 hash for Admin (no plaintext passwords in source code)
   return [
-    { id: "u1", username: "sanketadmin", passwordHash: hashPassword("sanketadmin", "Sanket@3901"), role: "admin", name: "Sanket Barot (Admin)" },
-    { id: "u2", username: "manager", passwordHash: hashPassword("manager", "Crust&Chilly@2"), role: "manager", name: "Crust & Chilly Manager" },
-    { id: "u3", username: "staff", passwordHash: hashPassword("staff", "Crust&Chilly@1"), role: "staff", name: "Crust & Chilly Staff" }
+    { id: "u1", username: "sanketadmin", passwordHash: "8263675fbaa98166e169a2cb2c4f04baae5a8d21697348125f7966e475d631c2", role: "admin", name: "Sanket Barot (Admin)" }
   ];
 }
 
@@ -199,12 +198,18 @@ function sanitizeUsersList(usersList) {
   if (!Array.isArray(usersList)) return { updated: false, list: getDefaultUsers() };
   let updated = false;
   const cleaned = usersList
-    .filter(u => u && u.username && u.role)
+    .filter(u => {
+      if (!u || !u.username || u.role !== "admin") {
+        if (u && (u.role === "manager" || u.role === "staff")) updated = true;
+        return false;
+      }
+      return true;
+    })
     .map(u => {
       const copy = {
         id: u.id || `u_${u.username}`,
         username: String(u.username).trim(),
-        role: ["admin", "manager", "staff"].includes(u.role) ? u.role : "staff",
+        role: "admin",
         name: String(u.name || u.username),
         passwordHash: u.passwordHash || ""
       };
@@ -407,11 +412,8 @@ const db = {
       return null;
     }
     if (key === "products" && Array.isArray(parsed)) {
-      const norm = this.normalizeProducts(parsed);
-      if (norm.updated) {
-        try { localStorage.setItem(DB_PREFIX + "products", JSON.stringify(norm.list)); } catch (e) {}
-        return norm.list;
-      }
+      // Preserve user edits to price, cost, name, and newly added items without seed overrides
+      return parsed;
     }
     if (key === "users" && Array.isArray(parsed)) {
       const normUsers = sanitizeUsersList(parsed);
@@ -428,6 +430,27 @@ const db = {
     if (key === "users" && Array.isArray(val)) {
       storedVal = sanitizeUsersList(val).list;
     }
+
+    // Diff changed/added orders BEFORE saving so edits (payment mode, phone, status) sync per-order to new_pos_orders
+    const changedOrders = [];
+    if (key === "orders" && Array.isArray(storedVal)) {
+      const prevOrders = this.get("orders") || [];
+      const prevMap = new Map();
+      prevOrders.forEach(o => { if (o && o.id) prevMap.set(o.id, JSON.stringify(o)); });
+      const nowIso = new Date().toISOString();
+      storedVal = storedVal.map(o => {
+        if (!o || !o.id) return o;
+        const prevJson = prevMap.get(o.id);
+        const curJson = JSON.stringify(o);
+        if (prevJson !== curJson) {
+          const updatedOrder = { ...o, updatedAt: nowIso };
+          changedOrders.push(updatedOrder);
+          return updatedOrder;
+        }
+        return o;
+      });
+    }
+
     try {
       localStorage.setItem(DB_PREFIX + key, JSON.stringify(storedVal));
     } catch (e) {
@@ -443,123 +466,65 @@ const db = {
     try {
       window.dispatchEvent(new CustomEvent("db-update", { detail: { key, val: storedVal, source: "local" } }));
     } catch (e) {}
-    this.syncToFirebase(key, storedVal);
+    if (key === "orders") {
+      changedOrders.forEach(ord => this.syncSingleOrderToFirebase(ord));
+    } else {
+      this.syncToFirebase(key, storedVal);
+    }
   },
 
-  // Normalize catalog items - ensure clean catalog without BOGO, correct category suffixes, and accurate food costing & latest pricing
+  // Normalize catalog items - remove invalid/BOGO entries and compute missing costPrice/grossProfit WITHOUT overriding user edits
   normalizeProducts(productsList) {
     if (!Array.isArray(productsList)) {
       return { updated: false, list: [] };
     }
     let updated = false;
 
-    // Filter out invalid items or deprecated BOGO promo duplicates
     let list = productsList.filter(p => {
-      if (!p || !p.id || !p.name) return false;
+      if (!p || !p.id || !p.name) {
+        updated = true;
+        return false;
+      }
       const lower = p.name.toLowerCase();
       if (lower.includes("buy 1 get 1") || lower.includes("bogo")) {
         updated = true;
         return false;
       }
       return true;
+    }).map(p => {
+      const copy = { ...p };
+      const pPrice = Number(copy.price) || 0;
+      const ingCost = Number(copy.ingredientCost) || 0;
+      const pkgCost = Number(copy.packagingCost) || 0;
+      if (copy.costPrice === undefined || copy.costPrice === null || isNaN(Number(copy.costPrice))) {
+        copy.costPrice = (ingCost + pkgCost > 0) ? (ingCost + pkgCost) : Math.round(pPrice * 0.32 * 10) / 10;
+        updated = true;
+      }
+      if (copy.grossProfit === undefined || copy.grossProfit === null || isNaN(Number(copy.grossProfit))) {
+        copy.grossProfit = Math.max(0, Math.round((pPrice - Number(copy.costPrice)) * 100) / 100);
+        updated = true;
+      }
+      return copy;
     });
 
-    list = list.map(p => {
-      // Suffix cleanup for category 2, 3, 4, 6
-      if (p.category === "cat2" && !p.name.endsWith("Tikka Pav")) {
-        const base = p.name.replace(/\s*(tikka\s*pav|sandwich|burger|frankie)/gi, "").trim();
-        p.name = `${base} Tikka Pav`;
-        updated = true;
-      }
-      if (p.category === "cat3" && !p.name.endsWith("Sandwich")) {
-        const base = p.name.replace(/\s*(tikka\s*pav|sandwich|burger|frankie)/gi, "").trim();
-        p.name = `${base} Sandwich`;
-        updated = true;
-      }
-      if (p.category === "cat4" && !p.name.endsWith("Frankie")) {
-        const base = p.name.replace(/\s*(tikka\s*pav|sandwich|burger|frankie)/gi, "").trim();
-        p.name = `${base} Frankie`;
-        updated = true;
-      }
-      if (p.category === "cat6" && !p.name.endsWith("Maggi")) {
-        const base = p.name.replace(/\s*(tikka\s*pav|sandwich|burger|frankie)/gi, "").trim();
-        p.name = `${base} Maggi`;
-        updated = true;
-      }
-
-      // Match with master catalog INITIAL_PRODUCTS to enforce 1-to-88 numbering, revised prices, costing, and margins
-      const normalizeNameKey = (str) => (str || "")
-        .replace(/\s*(Tikka Pav|Sandwich|Frankie|Maggi|Burger)/gi, "")
-        .replace(/\bcheezy\b/gi, "cheese")
-        .replace(/\bchilly\b/gi, "chilli")
-        .replace(/\bclassic\s+masala\b/gi, "masala")
-        .replace(/veg\./gi, "veg")
-        .replace(/\s+/g, " ")
-        .trim()
-        .toLowerCase();
-
-      const seedMatch = INITIAL_PRODUCTS.find(sp => {
-        if (sp.category === p.category) {
-          if (sp.category === "cat9") {
-            return sp.name.toLowerCase().trim() === (p.name || "").toLowerCase().trim();
-          }
-          return normalizeNameKey(sp.name) === normalizeNameKey(p.name);
-        }
-        return (sp.name || "").toLowerCase() === (p.name || "").toLowerCase();
-      }) || INITIAL_PRODUCTS.find(sp => sp.id === p.id);
-
-      if (seedMatch) {
-        if (p.id !== seedMatch.id) {
-          p.id = seedMatch.id;
-          updated = true;
-        }
-        if (p.name !== seedMatch.name) {
-          p.name = seedMatch.name;
-          updated = true;
-        }
-        if (p.price !== seedMatch.price) {
-          p.price = seedMatch.price;
-          updated = true;
-        }
-        if (p.subCategory !== seedMatch.subCategory) {
-          p.subCategory = seedMatch.subCategory;
-          updated = true;
-        }
-        if (p.costPrice !== seedMatch.costPrice || p.ingredientCost !== seedMatch.ingredientCost || p.packagingCost !== seedMatch.packagingCost) {
-          p.costPrice = seedMatch.costPrice;
-          p.ingredientCost = seedMatch.ingredientCost;
-          p.packagingCost = seedMatch.packagingCost;
-          updated = true;
-        }
-        const expectedProfit = Math.round((p.price - (p.costPrice || 0)) * 10) / 10;
-        if (p.grossProfit !== expectedProfit) {
-          p.grossProfit = expectedProfit;
-          updated = true;
-        }
-      } else {
-        const pPrice = Number(p.price) || 0;
-        const ingCost = Number(p.ingredientCost) || 0;
-        const pkgCost = Number(p.packagingCost) || 0;
-        if (ingCost + pkgCost > 0) {
-          p.costPrice = ingCost + pkgCost;
-        } else {
-          p.costPrice = Math.round(pPrice * 0.32 * 10) / 10;
-        }
-        p.grossProfit = Math.max(0, pPrice - p.costPrice);
-        updated = true;
-      }
-
-      return p;
-    });
-
-    // Ensure list is strictly ordered by item numeric ID (p1, p2, ... p88)
     list.sort((a, b) => {
-      const numA = parseInt((a.id || "").replace(/\D/g, "")) || 0;
-      const numB = parseInt((b.id || "").replace(/\D/g, "")) || 0;
+      const numA = parseInt((a.id || "").replace(/\D/g, ""), 10) || 0;
+      const numB = parseInt((b.id || "").replace(/\D/g, ""), 10) || 0;
       return numA - numB;
     });
 
     return { updated, list };
+  },
+
+  generateSecureNtfyTopic() {
+    try {
+      const bytes = new Uint8Array(8);
+      if (window.crypto && window.crypto.getRandomValues) {
+        window.crypto.getRandomValues(bytes);
+        return "cc_pos_" + Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+      }
+    } catch (e) {}
+    return "cc_pos_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
   },
 
   // Initialize Database with Demo Data
@@ -585,7 +550,7 @@ const db = {
       if (!currentSettings.owner) { currentSettings.owner = "Sanket Brahmbhatt"; settingsChanged = true; }
       if (!currentSettings.instagram) { currentSettings.instagram = "crustandchillyindia"; settingsChanged = true; }
       if (!currentSettings.upiId) { currentSettings.upiId = "7487980840@okbizaxis"; settingsChanged = true; }
-      if (!currentSettings.ntfyTopic) { currentSettings.ntfyTopic = "crustchilly_pos_966487"; settingsChanged = true; }
+      if (!currentSettings.ntfyTopic || currentSettings.ntfyTopic === "crustchilly_pos_966487") { currentSettings.ntfyTopic = this.generateSecureNtfyTopic(); settingsChanged = true; }
       if (!currentSettings.targetPrepMinutes) { currentSettings.targetPrepMinutes = 15; settingsChanged = true; }
       if (settingsChanged) {
         localStorage.setItem(DB_PREFIX + "settings", JSON.stringify(currentSettings));
@@ -670,8 +635,14 @@ const db = {
         // Recover any missing orders from IndexedDB vault before cloud sync
         this.restoreOrdersFromIndexedDbIfMissing();
 
-        // Listen to individual order documents collection (new_pos_orders) so no single-doc overwrite can ever lose an order!
-        this.fs.collection("new_pos_orders").onSnapshot(
+        this._firestoreUnsubs = this._firestoreUnsubs || [];
+        const attachAllListeners = () => {
+          // Detach any old listeners before re-attaching (e.g., right after Firebase Auth login)
+          this._firestoreUnsubs.forEach(unsub => { try { if (typeof unsub === "function") unsub(); } catch (e) {} });
+          this._firestoreUnsubs = [];
+
+          // Listen to individual order documents collection (new_pos_orders) so no single-doc overwrite can ever lose an order!
+          const unsubOrders = this.fs.collection("new_pos_orders").onSnapshot(
           (snap) => {
             const isFromCache = Boolean(snap.metadata && snap.metadata.fromCache);
             if (snap.empty) return;
@@ -709,14 +680,10 @@ const db = {
           (err) => console.warn("Individual orders collection sync warning:", err)
         );
 
-        // Ensure Firestore cloud immediately receives and persists the latest 10 categories & 93 menu items
-        this.syncToFirebase("categories", INITIAL_CATEGORIES);
-        this.syncToFirebase("products", INITIAL_PRODUCTS);
-
         // Real-time synchronization of local keys with Firestore documents
-        const SYNC_KEYS = ["users", "categories", "ingredients", "products", "settings", "permissions", "orders", "expenses", "purchases", "orderCounter"];
+        const SYNC_KEYS = ["users", "categories", "ingredients", "products", "settings", "permissions", "orders", "expenses", "deletedExpenseIds", "purchases", "orderCounter"];
         SYNC_KEYS.forEach(key => {
-          this.fs.collection("new_pos").doc(key).onSnapshot(
+          const unsubKey = this.fs.collection("new_pos").doc(key).onSnapshot(
             (doc) => {
               const isFromCache = Boolean(doc.metadata && doc.metadata.fromCache);
               updateSyncStatus(isFromCache ? "connecting" : "connected", isFromCache ? "Syncing with Cloud..." : "Live Synced with Cloud");
@@ -771,14 +738,29 @@ const db = {
                     }
                   }
 
-                  // --- BI-DIRECTIONAL MERGE FOR EXPENSES & PURCHASES ---
+                  // --- UNION MERGE FOR DELETED EXPENSE TOMBSTONES ---
+                  if (key === "deletedExpenseIds" && Array.isArray(val)) {
+                    const localDel = this.get("deletedExpenseIds") || [];
+                    const unionSet = new Set([...val, ...localDel].filter(Boolean));
+                    val = Array.from(unionSet).slice(-500);
+                    const localExpenses = this.get("expenses") || [];
+                    const cleanedExpenses = localExpenses.filter(e => e && !unionSet.has(e.id));
+                    if (cleanedExpenses.length !== localExpenses.length) {
+                      this.set("expenses", cleanedExpenses);
+                    }
+                  }
+
+                  // --- BI-DIRECTIONAL MERGE FOR EXPENSES & PURCHASES (with Tombstone filter) ---
                   if ((key === "expenses" || key === "purchases") && Array.isArray(val)) {
+                    const deletedSet = key === "expenses" ? new Set(this.get("deletedExpenseIds") || []) : new Set();
                     const localList = this.get(key) || [];
                     const mergedMap = new Map();
-                    val.forEach(item => { if (item && item.id) mergedMap.set(item.id, item); });
+                    val.forEach(item => {
+                      if (item && item.id && !deletedSet.has(item.id)) mergedMap.set(item.id, item);
+                    });
                     let hasLocalAdditions = false;
                     localList.forEach(localItem => {
-                      if (!localItem || !localItem.id) return;
+                      if (!localItem || !localItem.id || deletedSet.has(localItem.id)) return;
                       if (!mergedMap.has(localItem.id)) {
                         mergedMap.set(localItem.id, localItem);
                         hasLocalAdditions = true;
@@ -810,19 +792,17 @@ const db = {
                     }
                   }
 
-                  // Normalize products if fetched from cloud to keep 1-to-93 numbering & printed menu serial order up-to-date
+                  // Normalize products from cloud without overwriting user edits or newly added items
                   if (key === "products" && Array.isArray(val)) {
-                    const normCloud = this.normalizeProducts(val);
-                    val = normCloud.list;
-                    const isV8Valid = val.length === 93 &&
-                      val[0] && val[0].id === "p1" && val[0].price === 49 &&
-                      val[4] && val[4].id === "p5" && val[4].name === "Peri Peri Burger" &&
-                      val[63] && val[63].id === "p64" && val[63].name === "Masala Maggi" && val[63].price === 59 &&
-                      val[84] && val[84].id === "p85" && val[84].name === "Signature Sandwich + Fries + Cold Drink" &&
-                      val[88] && val[88].id === "p89" && val[88].name === "Cold Drink (Small)" && val[88].price === 10;
-                    if (normCloud.updated || !isV8Valid) {
+                    if (val.length === 0) {
                       val = INITIAL_PRODUCTS;
                       if (!isFromCache) this.syncToFirebase("products", val);
+                    } else {
+                      const normCloud = this.normalizeProducts(val);
+                      val = normCloud.list;
+                      if (normCloud.updated && !isFromCache) {
+                        this.syncToFirebase("products", val);
+                      }
                     }
                   }
 
@@ -875,7 +855,21 @@ const db = {
               }
             }
           );
+          this._firestoreUnsubs.push(unsubKey);
         });
+          this._firestoreUnsubs.push(unsubOrders);
+        };
+
+        attachAllListeners();
+
+        // Automatically re-attach Firestore listeners after Firebase Auth login (no page reload needed)
+        if (typeof firebase.auth === "function") {
+          firebase.auth().onAuthStateChanged((fbUser) => {
+            if (fbUser) {
+              attachAllListeners();
+            }
+          });
+        }
       } else {
         updateSyncStatus("offline", "Firebase SDK not loaded");
       }
@@ -888,6 +882,9 @@ const db = {
   // Asynchronous backup sync to Cloud Firestore
   syncToFirebase(key, val) {
     if (!this.fs) return;
+    // Skip writing the monolithic 'orders' array doc (1 MiB Firestore limit risk);
+    // every order is synced individually to the 'new_pos_orders' collection via syncSingleOrderToFirebase().
+    if (key === "orders") return;
     const isLocalhost = window.location.hostname === "localhost" || 
                         window.location.hostname === "127.0.0.1" || 
                         window.location.protocol === "file:";
@@ -932,6 +929,62 @@ const db = {
       this.fs.collection("new_pos_orders").doc(String(order.id)).set(cleanOrder, { merge: true })
         .catch(err => console.warn(`Single order sync warning (${order.id}):`, err));
     } catch (e) {}
+  },
+
+  // Atomic Firestore transaction BEFORE order creation & print so orderNumber/tokenNumber never change after printing
+  reserveOrderNumbersBeforeCreate() {
+    const orders = this.get("orders") || [];
+    const currentCounter = this.get("orderCounter") || 1000;
+    const maxOrderNum = orders.reduce((max, o) => Math.max(max, Number(o.orderNumber) || 0), currentCounter);
+    const localOrderNo = maxOrderNum + 1;
+
+    const getIstDateString = (dateObj) => {
+      const date = (dateObj instanceof Date && !isNaN(dateObj.getTime())) ? dateObj : new Date();
+      const istDate = new Date(date.getTime() + (5.5 * 60 * 60 * 1000));
+      return `${istDate.getUTCFullYear()}-${String(istDate.getUTCMonth() + 1).padStart(2, "0")}-${String(istDate.getUTCDate()).padStart(2, "0")}`;
+    };
+    const todayIstStr = getIstDateString(new Date());
+    let maxTokenToday = 0;
+    orders.forEach(o => {
+      if (o && o.createdAt && getIstDateString(new Date(o.createdAt)) === todayIstStr && o.tokenNumber > maxTokenToday) {
+        maxTokenToday = o.tokenNumber;
+      }
+    });
+    const localTokenNo = maxTokenToday + 1;
+    const fallback = { orderNumber: localOrderNo, tokenNumber: localTokenNo };
+
+    const isLocalhost = window.location.hostname === "localhost" ||
+                        window.location.hostname === "127.0.0.1" ||
+                        window.location.protocol === "file:";
+    if (!this.fs || isLocalhost || typeof this.fs.runTransaction !== "function") {
+      return Promise.resolve(fallback);
+    }
+
+    const counterRef = this.fs.collection("new_pos").doc("atomic_counters");
+    const txPromise = this.fs.runTransaction((tx) => {
+      return tx.get(counterRef).then((snap) => {
+        const data = snap.exists ? (snap.data() || {}) : {};
+        const prevOrder = Number(data.orderNumber) || 1000;
+        const nextOrderNo = Math.max(prevOrder + 1, localOrderNo);
+        const prevTokenDate = data.tokenDate || "";
+        const prevToken = (prevTokenDate === todayIstStr) ? (Number(data.tokenNumber) || 0) : 0;
+        const nextTokenNo = (prevTokenDate === todayIstStr)
+          ? Math.max(prevToken + 1, localTokenNo)
+          : localTokenNo;
+
+        tx.set(counterRef, {
+          orderNumber: nextOrderNo,
+          tokenDate: todayIstStr,
+          tokenNumber: nextTokenNo,
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+
+        return { orderNumber: nextOrderNo, tokenNumber: nextTokenNo };
+      });
+    }).catch(() => fallback);
+
+    const timeoutPromise = new Promise(resolve => setTimeout(() => resolve(fallback), 1500));
+    return Promise.race([txPromise, timeoutPromise]);
   },
 
   // IndexedDB Local Vault Mirror (survives large data & accidental localStorage wipes)
@@ -1076,7 +1129,7 @@ const db = {
       address: "Shop No. 09, Shree Sanidhya Flora, Near Turquoise BLU Road, Shela, Ahmedabad - 380057, Gujarat",
       instagram: "crustandchillyindia",
       upiId: "7487980840@okbizaxis",
-      ntfyTopic: "crustchilly_pos_966487",
+      ntfyTopic: this.generateSecureNtfyTopic(),
       gstPercentage: 5,
       enableGst: false,
       serviceCharge: 0,
@@ -1091,11 +1144,9 @@ const db = {
     if (!this.get("purchases")) localStorage.setItem(DB_PREFIX + "purchases", JSON.stringify([]));
     if (!this.get("orderCounter")) localStorage.setItem(DB_PREFIX + "orderCounter", JSON.stringify(1000));
 
-    // 7. Initialize default permissions matrix
+    // 7. Initialize default permissions matrix (Admin only)
     const defaultPerms = {
-      admin: ["dashboard", "reports", "counter", "pos", "orders", "menu"],
-      manager: ["dashboard", "reports", "counter", "pos", "orders", "menu"],
-      staff: ["pos", "orders"]
+      admin: ["dashboard", "reports", "counter", "pos", "orders", "menu"]
     };
     const currentPerms = this.get("permissions");
     if (!currentPerms) {
@@ -1107,8 +1158,9 @@ const db = {
       allAdminViews.forEach(v => {
         if (!currentPerms.admin.includes(v)) { currentPerms.admin.push(v); updated = true; }
       });
-      if (currentPerms.manager && !currentPerms.manager.includes("counter")) {
-        currentPerms.manager.push("counter");
+      if (currentPerms.manager || currentPerms.staff) {
+        delete currentPerms.manager;
+        delete currentPerms.staff;
         updated = true;
       }
       if (updated) this.set("permissions", currentPerms);
@@ -1271,6 +1323,52 @@ const db = {
   logout() {
     try { sessionStorage.removeItem("cc_session_user"); } catch (e) {}
     try { localStorage.removeItem("cc_session_user"); } catch (e) {}
+    try {
+      if (typeof firebase !== "undefined" && firebase.auth) {
+        firebase.auth().signOut().catch(() => {});
+      }
+    } catch (e) {}
+  },
+
+  // Hybrid login: if Firebase Auth Email/Password is used (or configured), authenticates with Firebase Auth first
+  async loginAsync(usernameOrEmail, password) {
+    const cleanInput = String(usernameOrEmail || "").trim();
+    if (cleanInput.includes("@") && typeof firebase !== "undefined" && firebase.auth) {
+      try {
+        const cred = await firebase.auth().signInWithEmailAndPassword(cleanInput, password);
+        const fbUser = cred && cred.user;
+        if (fbUser) {
+          const emailPrefix = cleanInput.split("@")[0].toLowerCase();
+          const users = sanitizeUsersList(this.get("users")).list;
+          const matched = users.find(u => u.username.toLowerCase() === emailPrefix && u.role === "admin");
+          if (!matched) {
+            try { firebase.auth().signOut(); } catch (e) {}
+            return { success: false, message: "Unauthorized: Only Admin accounts can access this POS." };
+          }
+          const realNowMs = (window.testClock && typeof window.testClock.realNow === "function") ? window.testClock.realNow() : Date.now();
+          const issuedAt = realNowMs;
+          const expiresAt = issuedAt + SESSION_TTL_MS;
+          const safeUser = {
+            id: matched.id,
+            username: matched.username,
+            role: matched.role,
+            name: matched.name,
+            issuedAt,
+            expiresAt
+          };
+          safeUser.sig = signSessionPayload(safeUser);
+          const serialized = JSON.stringify(safeUser);
+          try {
+            sessionStorage.setItem("cc_session_user", serialized);
+            localStorage.setItem("cc_session_user", serialized);
+          } catch (e) {}
+          return { success: true, user: safeUser };
+        }
+      } catch (err) {
+        return { success: false, message: (err && err.message) || "Firebase authentication failed." };
+      }
+    }
+    return this.login(usernameOrEmail, password);
   },
 
   // Recipe Stock checks
@@ -1345,7 +1443,7 @@ const db = {
     const orders = this.get("orders") || [];
     const currentCounter = this.get("orderCounter") || 1000;
     const maxOrderNum = orders.reduce((max, o) => Math.max(max, Number(o.orderNumber) || 0), currentCounter);
-    const nextCounter = maxOrderNum + 1;
+    const nextCounter = Number(orderData.reservedOrderNumber) || (maxOrderNum + 1);
     this.set("orderCounter", nextCounter);
 
     // Calculate daily token number (starts from 1, resets daily based on IST)
@@ -1375,7 +1473,7 @@ const db = {
         maxTokenToday = o.tokenNumber;
       }
     });
-    const nextTokenNumber = maxTokenToday + 1;
+    const nextTokenNumber = Number(orderData.reservedTokenNumber) || (maxTokenToday + 1);
 
     // Enrich order items with exact costPrice, lineCost, lineProfit using getProductCostMap()
     const costMap = typeof this.getProductCostMap === "function" ? this.getProductCostMap() : {};
@@ -1420,7 +1518,8 @@ const db = {
       type: orderData.type || "Dine-in", // Dine-in or Takeaway
       tableNumber: orderData.tableNumber || "",
       notes: orderData.notes || "",
-      paymentMethod: orderData.paymentMethod || "Cash", // Cash, UPI, Card
+      paymentMethod: orderData.paymentMethod || "Cash", // Cash, UPI, Card, Split
+      splitDetails: orderData.splitDetails || null,
       status: "Pending", // Pending, Preparing, Ready, Completed, Cancelled
       createdAt: now.toISOString(),
       updatedAt: now.toISOString()
@@ -1428,7 +1527,6 @@ const db = {
 
     orders.unshift(newOrder); // Add to top
     this.set("orders", orders);
-    this.syncSingleOrderToFirebase(newOrder);
     if (window.updateSidebarSummary) window.updateSidebarSummary();
 
     return {
@@ -1595,11 +1693,14 @@ const db = {
 
   createExpense(expenseData) {
     const expenses = this.get("expenses") || [];
+    const mode = expenseData.paymentMode || expenseData.paymentMethod || "Cash";
     const newExpense = {
-      id: `EXP-${1000 + expenses.length + 1}`,
+      id: `EXP-${1000 + expenses.length + 1}-${Date.now().toString(36).slice(-3)}`,
       category: expenseData.category || "Other expenses",
       amount: Number(expenseData.amount),
       description: expenseData.description || "",
+      paymentMode: mode,
+      paymentMethod: mode,
       createdAt: new Date().toISOString()
     };
     expenses.unshift(newExpense);
@@ -1610,6 +1711,11 @@ const db = {
   deleteExpense(expenseId) {
     const expenses = this.get("expenses") || [];
     const filtered = expenses.filter(e => e.id !== expenseId);
+    const deletedIds = this.get("deletedExpenseIds") || [];
+    if (expenseId && !deletedIds.includes(expenseId)) {
+      deletedIds.push(expenseId);
+      this.set("deletedExpenseIds", deletedIds.slice(-500));
+    }
     this.set("expenses", filtered);
     return { success: true };
   },

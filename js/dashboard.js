@@ -2228,7 +2228,7 @@ window.views.dashboard = {
     });
 
     const totalPeriodExpense = periodExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
-    const cashExpenses = periodExpenses.filter(e => e.paymentMethod === "Cash").reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+    const cashExpenses = periodExpenses.filter(e => (e.paymentMode || e.paymentMethod || "Cash").toLowerCase() === "cash").reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
     
     // Dynamic item-level COGS based on exact dish cost prices from Menu Management
     const fin = (window.db && window.db.calculateOrdersFinancials)
@@ -2861,15 +2861,19 @@ window.views.dashboard = {
       if (periodExpenses.length === 0) {
         expensesList.innerHTML = `<div style="text-align: center; color: var(--text-muted); padding: 12px; font-size: 11.5px;">No overhead expenses recorded for this period.</div>`;
       } else {
-        expensesList.innerHTML = periodExpenses.slice(0, 6).map(e => `
+        expensesList.innerHTML = periodExpenses.slice(0, 6).map(e => {
+          const esc = typeof window.escapeHtml === "function" ? window.escapeHtml : (v) => String(v || "");
+          const payMode = e.paymentMode || e.paymentMethod || "Cash";
+          return `
           <div style="padding: 9px 12px; background: #ffffff; border: 1px solid #f0f3f9; border-radius: 12px; display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; box-shadow: 0 2px 6px rgba(22, 27, 46, 0.02);">
             <div>
-              <span style="font-weight: 800; color: var(--text-dark);">${e.description}</span>
-              <span style="color: var(--text-muted); margin-left: 6px; font-size: 11px;">(${e.category || 'General'}) • ${e.paymentMethod || 'Cash'}</span>
+              <span style="font-weight: 800; color: var(--text-dark);">${esc(e.description)}</span>
+              <span style="color: var(--text-muted); margin-left: 6px; font-size: 11px;">(${esc(e.category || 'General')}) • ${esc(payMode)}</span>
             </div>
             <span style="font-weight: 850; color: #dc2626;">-${currencySymbol}${Math.round(e.amount)}</span>
           </div>
-        `).join("");
+        `;
+        }).join("");
       }
     }
   },
@@ -2929,7 +2933,7 @@ window.views.dashboard = {
       .reduce((sum, o) => sum + (Number(o.total) || 0), 0);
 
     const cashExpenses = expenses
-      .filter(e => this.getOrderLocalDateStr(e) === todayStr && e.paymentMethod === "Cash")
+      .filter(e => this.getOrderLocalDateStr(e) === todayStr && (e.paymentMode || e.paymentMethod || "Cash").toLowerCase() === "cash")
       .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
 
     const expectedCash = Math.max(0, cashSales - cashExpenses);
@@ -2975,7 +2979,7 @@ window.views.dashboard = {
       .reduce((sum, o) => sum + (Number(o.total) || 0), 0);
 
     const cashExpenses = expenses
-      .filter(e => this.getOrderLocalDateStr(e) === todayStr && e.paymentMethod === "Cash")
+      .filter(e => this.getOrderLocalDateStr(e) === todayStr && (e.paymentMode || e.paymentMethod || "Cash").toLowerCase() === "cash")
       .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
 
     const expectedCash = Math.max(0, cashSales - cashExpenses);
@@ -3288,22 +3292,27 @@ window.views.dashboard = {
       return;
     }
 
+    const esc = typeof window.escapeHtml === "function" ? window.escapeHtml : (v) => String(v || "");
     container.innerHTML = lowItems.slice(0, 4).map(item => `
       <div style="display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; background: #ffffff; border: 1px solid #f0f3f9; border-radius: 12px; font-size: 11.5px; box-shadow: 0 2px 6px rgba(22, 27, 46, 0.02);">
         <div style="min-width: 0; flex: 1;">
-          <div style="font-weight: 800; color: var(--text-dark); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${item.name}</div>
-          <div style="font-size: 10.5px; color: var(--text-muted); margin-top: 1px;">Reorder Min: ${item.minStock || 5} ${item.unit || 'units'}</div>
+          <div style="font-weight: 800; color: var(--text-dark); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(item.name)}</div>
+          <div style="font-size: 10.5px; color: var(--text-muted); margin-top: 1px;">Reorder Min: ${item.minStock || 5} ${esc(item.unit || 'units')}</div>
         </div>
         <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
           <span style="background: #fee2e2; color: #dc2626; border: 1px solid #fca5a5; font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 6px;">
-            ${item.stock} ${item.unit || ''}
+            ${item.stock} ${esc(item.unit || '')}
           </span>
-          <button type="button" onclick="views.dashboard.openQuickRestockModal('${item.id}', '${item.name}')" style="background: #eff6ff; border: 1px solid #bfdbfe; color: #2563eb; border-radius: 8px; padding: 4px 9px; font-size: 11px; font-weight: 800; cursor: pointer;">
+          <button type="button" class="dash-quick-restock-btn" data-restock-id="${esc(item.id)}" data-restock-name="${esc(item.name)}" style="background: #eff6ff; border: 1px solid #bfdbfe; color: #2563eb; border-radius: 8px; padding: 4px 9px; font-size: 11px; font-weight: 800; cursor: pointer;">
             + Restock
           </button>
         </div>
       </div>
     `).join("");
+
+    container.querySelectorAll(".dash-quick-restock-btn").forEach(btn => {
+      btn.onclick = () => this.openQuickRestockModal(btn.getAttribute("data-restock-id"), btn.getAttribute("data-restock-name"));
+    });
   },
 
   // Customer Loyalty & Regular Guests
@@ -4214,6 +4223,12 @@ window.views.dashboard = {
     if (!window.db) return;
     const todayStr = this.getLocalDateStr();
     const expenses = window.db.get("expenses") || [];
+    const removedIds = expenses.filter(e => this.getOrderLocalDateStr(e) === todayStr && e.id).map(e => e.id);
+    if (removedIds.length > 0) {
+      const existingDel = window.db.get("deletedExpenseIds") || [];
+      const mergedDel = Array.from(new Set([...existingDel, ...removedIds])).slice(-500);
+      window.db.set("deletedExpenseIds", mergedDel);
+    }
     const remaining = expenses.filter(e => this.getOrderLocalDateStr(e) !== todayStr);
     window.db.set("expenses", remaining);
     window.showToast("Today's expenses cleared (₹0).", "success");
@@ -4332,6 +4347,7 @@ window.views.dashboard = {
           description: desc,
           amount: amt,
           category: cat,
+          paymentMode: mode,
           paymentMethod: mode,
           date: date,
           createdAt: new Date().toISOString()
@@ -4354,7 +4370,7 @@ window.views.dashboard = {
       .reduce((sum, o) => sum + (Number(o.total) || 0), 0);
 
     const cashExpenses = expenses
-      .filter(e => this.getOrderLocalDateStr(e) === todayStr && e.paymentMethod === "Cash")
+      .filter(e => this.getOrderLocalDateStr(e) === todayStr && (e.paymentMode || e.paymentMethod || "Cash").toLowerCase() === "cash")
       .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
 
     const expectedCash = Math.max(0, cashSales - cashExpenses);
@@ -4505,7 +4521,7 @@ window.views.dashboard = {
     });
 
     const cashExpenses = expenses
-      .filter(e => this.getOrderLocalDateStr(e) === todayStr && e.paymentMethod === "Cash")
+      .filter(e => this.getOrderLocalDateStr(e) === todayStr && (e.paymentMode || e.paymentMethod || "Cash").toLowerCase() === "cash")
       .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
 
     const expectedClosingCash = Math.max(0, cash - cashExpenses);

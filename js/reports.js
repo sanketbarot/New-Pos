@@ -2586,10 +2586,11 @@ window.views.reports = {
     } else {
       tbody.innerHTML = unsoldItems.slice(0, 6).map(p => {
         const cat = categories.find(c => c.id === p.category);
+        const esc = typeof window.escapeHtml === "function" ? window.escapeHtml : (v) => String(v || "");
         return `
           <tr>
-            <td style="font-weight: 700; color: var(--text-dark);">${p.name}</td>
-            <td style="color: var(--text-muted); font-size: 11.5px;">${cat ? cat.name : '--'}</td>
+            <td style="font-weight: 700; color: var(--text-dark);">${esc(p.name)}</td>
+            <td style="color: var(--text-muted); font-size: 11.5px;">${cat ? esc(cat.name) : '--'}</td>
             <td style="font-weight: 700; color: var(--text-dark);">${currencySymbol}${p.price}</td>
             <td style="text-align: right;"><span style="font-size: 10.5px; font-weight: 800; color: #dc2626; background: #fef2f2; border: 1px solid #fecaca; padding: 2px 7px; border-radius: 6px;">0 Sold</span></td>
           </tr>

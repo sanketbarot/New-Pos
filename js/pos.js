@@ -1235,8 +1235,8 @@ window.views.pos = {
 
           <!-- Middle: Crisp High-Contrast Product Name -->
           <div class="card-title-wrap">
-            <h4 class="product-name" title="${p.name}">
-              ${p.name}
+            <h4 class="product-name" title="${window.escapeHtml(p.name)}">
+              ${window.escapeHtml(p.name)}
             </h4>
           </div>
 
@@ -2794,11 +2794,20 @@ window.views.pos = {
     });
   },
 
-  processCheckout(skipPrint = false, bypassStockCheck = false, bypassMarginGuard = false) {
+  async processCheckout(skipPrint = false, bypassStockCheck = false, bypassMarginGuard = false) {
+    if (this._checkoutBusy) return;
     if (this.cart.length === 0) {
       window.showToast("Cannot place order. The cart is empty.", "error");
       return;
     }
+
+    this._checkoutBusy = true;
+    const checkoutBtnEl = document.getElementById("btn-checkout-trigger");
+    const saveBtnEl = document.getElementById("btn-save-order-trigger");
+    if (checkoutBtnEl) checkoutBtnEl.disabled = true;
+    if (saveBtnEl) saveBtnEl.disabled = true;
+
+    try {
 
     const customerName = document.getElementById("cust-name").value.trim() || "Walk-in Customer";
     const customerPhone = document.getElementById("cust-phone").value.trim() || "";
@@ -2918,6 +2927,11 @@ window.views.pos = {
       }
     }
 
+    // Reserve atomic Order & Token number BEFORE creating & printing so printed numbers never change
+    const reserved = (typeof window.db.reserveOrderNumbersBeforeCreate === "function")
+      ? await window.db.reserveOrderNumbersBeforeCreate()
+      : { orderNumber: undefined, tokenNumber: undefined };
+
     // Call database create transaction
     const response = window.db.createOrder({
       customerName: customerName,
@@ -2933,7 +2947,9 @@ window.views.pos = {
       tableNumber: this.orderType === "Dine-in" ? tableNoVal : "",
       notes: kitchenNoteVal,
       paymentMethod: this.selectedPayment,
-      splitDetails: this.selectedPayment === "Split" ? this.splitDetails : null
+      splitDetails: this.selectedPayment === "Split" ? this.splitDetails : null,
+      reservedOrderNumber: reserved && reserved.orderNumber,
+      reservedTokenNumber: reserved && reserved.tokenNumber
     }, bypassStockCheck);
 
     if (response.success) {
@@ -2996,6 +3012,11 @@ window.views.pos = {
           this.processCheckout(skipPrint, true);
         }
       });
+    }
+    } finally {
+      this._checkoutBusy = false;
+      if (checkoutBtnEl) checkoutBtnEl.disabled = false;
+      if (saveBtnEl) saveBtnEl.disabled = false;
     }
   },
 
