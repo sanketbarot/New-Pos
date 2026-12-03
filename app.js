@@ -1309,7 +1309,20 @@ const app = {
       isPositive = true;
     }
 
-    const mode = this._sidebarPulseMode || "sales";
+    let storedPulseMode = this._sidebarPulseMode;
+    if (!storedPulseMode) {
+      try { storedPulseMode = localStorage.getItem("crust_sidebar_pulse_mode"); } catch (e) {}
+    }
+    const mode = (storedPulseMode === "profit") ? "profit" : "sales";
+    this._sidebarPulseMode = mode;
+    const pulseTabsWrap = document.getElementById("sidebar-pulse-tabs");
+    if (pulseTabsWrap) {
+      pulseTabsWrap.querySelectorAll(".sidebar-pulse-tab").forEach((b) => {
+        if (b && b.classList) {
+          b.classList.toggle("active", b.dataset && b.dataset.pmode === mode);
+        }
+      });
+    }
     const heroLblEl = document.getElementById("sidebar-pulse-hero-lbl");
     const ordersEl = document.getElementById("sidebar-summary-orders");
     const salesEl = document.getElementById("sidebar-summary-sales");
