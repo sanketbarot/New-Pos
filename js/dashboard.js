@@ -4664,6 +4664,11 @@ window.views.dashboard = {
       return;
     }
 
+    if (window.views && window.views.pos && typeof window.views.pos.showReceiptModal === "function") {
+      window.views.pos.showReceiptModal(order, false, "bill");
+      return;
+    }
+
     const settings = window.db.get("settings") || {};
     const currencySymbol = settings.currencySymbol || "₹";
     const dateFormatted = new Date(order.createdAt).toLocaleString("en-IN");
@@ -4676,7 +4681,35 @@ window.views.dashboard = {
     `).join("") : "";
 
     const bodyHtml = `
-      <div style="font-family: 'Courier New', monospace; font-size: 13px; color: #000; background: #fff; padding: 14px; border: 1px dashed #cbd5e1; border-radius: 12px; line-height: 1.4; max-width: 320px; margin: 0 auto;">
+      <style>
+        @media print {
+          @page { size: 80mm auto; margin: 0; }
+          body * { visibility: hidden !important; }
+          #app-container, .modal-header, .modal-footer, .modal-close-btn { display: none !important; }
+          .modal-overlay, .modal-content, .modal-body {
+            position: static !important;
+            background: transparent !important;
+            box-shadow: none !important;
+            border: none !important;
+            padding: 0 !important;
+            margin: 0 !important;
+            width: 100% !important;
+            max-width: none !important;
+          }
+          #dashboard-receipt-print-area, #dashboard-receipt-print-area * { visibility: visible !important; }
+          #dashboard-receipt-print-area {
+            position: absolute !important;
+            left: 0 !important;
+            top: 0 !important;
+            width: 76mm !important;
+            max-width: 76mm !important;
+            border: none !important;
+            border-radius: 0 !important;
+            padding: 4mm !important;
+          }
+        }
+      </style>
+      <div id="dashboard-receipt-print-area" style="font-family: 'Courier New', monospace; font-size: 13px; color: #000; background: #fff; padding: 14px; border: 1px dashed #cbd5e1; border-radius: 12px; line-height: 1.4; max-width: 320px; margin: 0 auto;">
         <div style="text-align: center; border-bottom: 1px dashed #000; padding-bottom: 8px; margin-bottom: 8px;">
           <h3 style="margin: 0; font-size: 16px; font-weight: 900;">CRUST & CHILLY</h3>
           <div style="font-size: 11px;">Bill #${order.orderNumber || "N/A"}</div>

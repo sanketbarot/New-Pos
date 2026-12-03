@@ -1085,6 +1085,15 @@ const app = {
 
     // Clear viewport, fade-in and render
     const viewport = document.getElementById("view-viewport");
+    const resetScrollToTop = () => {
+      try { window.scrollTo(0, 0); } catch (e) { }
+      if (document.documentElement) document.documentElement.scrollTop = 0;
+      if (document.body) document.body.scrollTop = 0;
+      if (viewport) viewport.scrollTop = 0;
+      const mainContent = document.querySelector(".main-content");
+      if (mainContent) mainContent.scrollTop = 0;
+    };
+    resetScrollToTop();
     viewport.innerHTML = "";
     if (hash === "pos") {
       viewport.classList.add("pos-viewport-mode");
@@ -1114,6 +1123,9 @@ const app = {
     if (window.soundAlerts) {
       window.soundAlerts.updateAllSoundUI();
     }
+
+    resetScrollToTop();
+    requestAnimationFrame(resetScrollToTop);
   },
 
 
