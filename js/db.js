@@ -643,6 +643,7 @@ const db = {
 
           // Listen to individual order documents collection (new_pos_orders) so no single-doc overwrite can ever lose an order!
           const unsubOrders = this.fs.collection("new_pos_orders").onSnapshot(
+          { includeMetadataChanges: true },
           (snap) => {
             const isFromCache = Boolean(snap.metadata && snap.metadata.fromCache);
             if (snap.empty) return;
@@ -684,9 +685,14 @@ const db = {
         const SYNC_KEYS = ["users", "categories", "ingredients", "products", "settings", "permissions", "orders", "expenses", "deletedExpenseIds", "purchases", "orderCounter"];
         SYNC_KEYS.forEach(key => {
           const unsubKey = this.fs.collection("new_pos").doc(key).onSnapshot(
+            { includeMetadataChanges: true },
             (doc) => {
               const isFromCache = Boolean(doc.metadata && doc.metadata.fromCache);
-              updateSyncStatus(isFromCache ? "connecting" : "connected", isFromCache ? "Syncing with Cloud..." : "Live Synced with Cloud");
+              if (!isFromCache) {
+                updateSyncStatus("connected", "Live Synced with Cloud");
+              } else if (window.cloudSyncStatus !== "connected") {
+                updateSyncStatus("connecting", "Syncing with Cloud...");
+              }
               if (doc.exists) {
                 const dataObj = doc.data() || {};
                 let val = null;
