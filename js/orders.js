@@ -1552,6 +1552,15 @@ window.views.orders = {
             </div>
           ` : ''}
 
+          <div style="display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; margin-bottom: 6px; border-radius: 10px; background: #f8fafc; border: 1px solid #e2e8f0; font-size: 12px;">
+            <span style="color: #64748b; font-weight: 700;">
+              <i class="fa-solid fa-receipt" style="color: #2563eb; margin-right: 4px;"></i>Bill Amount (${this.escapeHtml(order.paymentMethod || "UPI")})
+            </span>
+            <span style="font-weight: 900; color: #0f172a; font-size: 13.5px;">
+              ₹${Math.round(Number(order.total) || 0).toLocaleString("en-IN")}
+            </span>
+          </div>
+
           <div class="${containerClass}" data-timer-id="${this.escapeHtml(order.id)}">
             <span class="kds-timer-label">${timerLabelHtml}</span>
             <span class="${timerClass}" data-timer-val="${this.escapeHtml(order.id)}" data-lane="${lane}" data-created="${this.escapeHtml(order.createdAt)}" data-started="${this.escapeHtml(order.preparingStartedAt || '')}">${timerText}</span>
