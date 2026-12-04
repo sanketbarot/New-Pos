@@ -292,8 +292,8 @@ window.views.dashboard = {
             </div>
             <div style="display:flex; flex-direction:column; gap:6px; max-height:280px; overflow-y:auto; padding-right:2px;">
               ${f.topItems.length > 0 ? f.topItems.map((it, i) => {
-                const pct = Math.min(100, Math.round((it.qty / maxDishQty) * 100));
-                return `
+      const pct = Math.min(100, Math.round((it.qty / maxDishQty) * 100));
+      return `
                   <div class="fm-dish-row" data-name="${window.escapeHtml(it.name)}" style="display:flex; flex-direction:column; gap:4px; padding:7px 10px; border-radius:10px; background:#f8fafc; border:1px solid #e2e8f0;">
                     <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px;">
                       <span style="font-weight:750; color:#1e293b;">#${i + 1} ${window.escapeHtml(it.name)}</span>
@@ -304,7 +304,7 @@ window.views.dashboard = {
                     </div>
                   </div>
                 `;
-              }).join("") : `<div style="font-size:12px; color:#64748b; text-align:center; padding:18px;">Place bills in POS to unlock dish-level forecasts.</div>`}
+    }).join("") : `<div style="font-size:12px; color:#64748b; text-align:center; padding:18px;">Place bills in POS to unlock dish-level forecasts.</div>`}
             </div>
           </div>
         </div>
@@ -446,115 +446,138 @@ window.views.dashboard = {
 
   renderBusinessCoachOnly(allOrders, validPeriodOrders, products, beMetrics, currencySymbol = "₹") {
     const coachEl = document.getElementById("dash-coach-list");
-    if (!coachEl) return;
-    const tips = [];
+    const statusPill = document.getElementById("dash-recovery-status-pill");
+    if (!coachEl || !window.db) return;
 
-    // Tip A: Profit & Breakeven
-    const scopePhrase = this.selectedTimeframe === "today" ? "today" : "in this period";
-    if (beMetrics && beMetrics.status === "SURPLUS") {
-      const netSurplus = Math.max(0, Math.round(beMetrics.netProfit || 0));
-      tips.push({
-        cat: "profit",
-        icon: "fa-circle-check",
-        color: "#059669",
-        bg: "#ecfdf5",
-        border: "#a7f3d0",
-        title: `Breakeven Crossed (+${currencySymbol}${netSurplus.toLocaleString("en-IN")} Pure Profit)`,
-        desc: `All rent, staff & food costs paid! Every extra ₹100 bill adds ~₹${Math.round((beMetrics.grossMarginRate || 0.62) * 100)} profit.`,
-        actionHtml: `<button type="button" class="dash-coach-act-btn" onclick="views.dashboard.setBreakevenViewMode('simulator'); document.getElementById('dash-breakeven-card') && document.getElementById('dash-breakeven-card').scrollIntoView({behavior:'smooth', block:'center'})">Calculator →</button>`
-      });
-    } else if (beMetrics && beMetrics.remainingToBreakeven > 0) {
-      const billsNeed = Math.max(1, Number(beMetrics.ordersLeftToBreakeven) || 1);
-      tips.push({
-        cat: "profit",
-        icon: "fa-scale-balanced",
-        color: "#2563eb",
-        bg: "#eff6ff",
-        border: "#bfdbfe",
-        title: `~${billsNeed} More Bills Needed for Zero-Loss`,
-        desc: `Need ${currencySymbol}${Math.round(beMetrics.remainingToBreakeven).toLocaleString("en-IN")} more sales ${scopePhrase}. Suggest Combo/Cold Drinks at checkout.`,
-        actionHtml: `<button type="button" class="dash-coach-act-btn" onclick="views.dashboard.setBreakevenViewMode('simulator'); document.getElementById('dash-breakeven-card') && document.getElementById('dash-breakeven-card').scrollIntoView({behavior:'smooth', block:'center'})">Simulate →</button>`
-      });
-    }
+    const settings = window.db.get("settings") || {};
+    const cfg = settings.fixedMonthlyOverheads || {};
+    const rent = Number(cfg.rent) || 0;
+    const salaries = Number(cfg.salaries) || 0;
+    const utilities = Number(cfg.utilities) || 0;
+    const other = Number(cfg.other) || 0;
+    const monthlyFixedTotal = rent + salaries + utilities + other;
 
-    // Tip B: High-Cost / Top-Margin Menu Insight
-    const priced = (products || []).filter(p => Number(p.price) > 0 && Number(p.costPrice) > 0);
-    if (priced.length > 0) {
-      const highestCost = [...priced].sort((a, b) => (b.costPrice / b.price) - (a.costPrice / a.price))[0];
-      const costPct = Math.round((highestCost.costPrice / highestCost.price) * 100);
-      const bestMargin = [...priced].sort((a, b) => (b.price - b.costPrice) - (a.price - a.costPrice))[0];
-      tips.push({
-        cat: "menu",
-        icon: "fa-tags",
-        color: "#d97706",
-        bg: "#fffbeb",
-        border: "#fde68a",
-        title: `Margin Watch: ${window.escapeHtml(highestCost.name)} (${costPct}% Cost)`,
-        desc: `Promote ${window.escapeHtml(bestMargin.name)} (+${currencySymbol}${Math.round(bestMargin.price - bestMargin.costPrice)} profit/pc) or bundle with combos.`,
-        actionHtml: `<button type="button" class="dash-coach-act-btn" onclick="window.businessIntel && window.businessIntel.openBusiness360Modal('today', 'categories')">Margins →</button>`
-      });
-    }
+    const refNow = this.getReferenceNow();
+    const todayStr = this.getLocalDateStr(refNow);
+    const monthStartStr = `${refNow.getFullYear()}-${String(refNow.getMonth() + 1).padStart(2, "0")}-01`;
+    const monthName = refNow.toLocaleDateString("en-IN", { month: "short", year: "numeric" });
 
-    // Tip C: Dormant VIP Win-Back or Tomorrow Prep
-    const custMap = new Map();
-    (allOrders || []).forEach(o => {
-      if (!o || o.status === "Cancelled") return;
-      const ph = (o.customerPhone || "").replace(/\D/g, "");
-      if (ph.length < 10) return;
-      const cur = custMap.get(ph) || { name: o.customerName || "Guest", phone: ph, visits: 0, last: 0 };
-      cur.visits += 1;
-      const ts = new Date(o.createdAt || o.date).getTime();
-      if (ts > cur.last) cur.last = ts;
-      custMap.set(ph, cur);
+    const monthOrders = (allOrders || []).filter(o => {
+      if (!o || o.status === "Cancelled") return false;
+      const dStr = this.getOrderLocalDateStr(o);
+      return dStr && dStr >= monthStartStr && dStr <= todayStr;
     });
-    const cutoff14 = Date.now() - 14 * 86400000;
-    const dormantVips = Array.from(custMap.values()).filter(c => c.visits >= 2 && c.last > 0 && c.last < cutoff14);
-    if (dormantVips.length > 0) {
-      const target = dormantVips[0];
-      const waMsg = `Hi ${target.name}, we miss you at Crust & Chilly! Drop by today for fresh Burgers & Sandwiches.`;
-      tips.push({
-        cat: "prep",
-        icon: "fa-user-clock",
-        color: "#7c3aed",
-        bg: "#f5f3ff",
-        border: "#ddd6fe",
-        title: `${dormantVips.length} Repeat VIPs Inactive 14+ Days`,
-        desc: `Top dormant: ${window.escapeHtml(target.name)} (${target.visits} visits).`,
-        actionHtml: `<button type="button" onclick="window.open('https://wa.me/91${target.phone.slice(-10)}?text=${encodeURIComponent(waMsg)}','_blank')" style="border:none; background:#16a34a; color:#fff; font-size:10.5px; font-weight:800; padding:5px 10px; border-radius:8px; cursor:pointer; flex-shrink:0;">WA Offer</button>`
-      });
-    } else if (window.db && typeof window.db.getTomorrowStockForecast === "function") {
-      const f = window.db.getTomorrowStockForecast(this.forecastBufferPct || 10);
-      tips.push({
-        cat: "prep",
-        icon: "fa-wand-magic-sparkles",
-        color: "#0284c7",
-        bg: "#f0f9ff",
-        border: "#bae6fd",
-        title: `Prep Ready for ${f.tomorrowDayName} (~${f.estOrders} Bills)`,
-        desc: `Peak rush expected around ${f.peakPrepWindow}. Check stock list before prep.`,
-        actionHtml: `<button type="button" class="dash-coach-act-btn" onclick="views.dashboard.openTomorrowForecastModal()">Prep List →</button>`
-      });
+    const expenses = window.db.get("expenses") || [];
+    const monthExpenses = expenses.filter(e => {
+      if (!e) return false;
+      const dStr = this.getOrderLocalDateStr(e);
+      return dStr && dStr >= monthStartStr && dStr <= todayStr;
+    });
+
+    const fin = window.db.calculateOrdersFinancials(monthOrders);
+    const mtdGrossProfit = Math.max(0, Math.round(fin.netSales - fin.totalCOGS));
+    const mtdLoggedExp = Math.round(monthExpenses.reduce((s, e) => s + (Number(e.amount) || 0), 0));
+    const mtdNetBeforeFixed = mtdGrossProfit - mtdLoggedExp;
+
+    const recoveredAmt = Math.max(0, mtdNetBeforeFixed);
+    const recoveryPct = monthlyFixedTotal > 0 ? Math.min(100, Math.round((recoveredAmt / monthlyFixedTotal) * 100)) : 100;
+    const remainingToRecover = Math.max(0, monthlyFixedTotal - mtdNetBeforeFixed);
+    const pureProfitEarned = Math.max(0, mtdNetBeforeFixed - monthlyFixedTotal);
+    const isRecovered = monthlyFixedTotal > 0 && mtdNetBeforeFixed >= monthlyFixedTotal;
+
+    const dayOfMonth = Math.max(1, refNow.getDate());
+    const avgDailyNet = mtdNetBeforeFixed > 0 ? (mtdNetBeforeFixed / dayOfMonth) : 0;
+    const estDaysLeft = (remainingToRecover > 0 && avgDailyNet > 0) ? Math.ceil(remainingToRecover / avgDailyNet) : null;
+
+    if (statusPill) {
+      if (monthlyFixedTotal <= 0) {
+        statusPill.textContent = "Not Configured";
+        statusPill.className = "dash-tag tag-neutral";
+      } else if (isRecovered) {
+        statusPill.textContent = "100% • Pure Profit";
+        statusPill.className = "dash-tag tag-green";
+      } else {
+        statusPill.textContent = `${recoveryPct}% Recovered`;
+        statusPill.className = recoveryPct >= 65 ? "dash-tag tag-blue" : "dash-tag tag-orange";
+      }
     }
 
-    const filterCat = this.coachCategoryFilter || "all";
-    const visibleTips = filterCat === "all" ? tips : tips.filter(t => t.cat === filterCat);
-    if (visibleTips.length === 0) {
-      coachEl.innerHTML = `<div style="padding:14px; text-align:center; font-size:11.5px; color:#64748b; background:#f8fafc; border-radius:10px;">No tips under this filter right now.</div>`;
+    if (monthlyFixedTotal <= 0) {
+      coachEl.innerHTML = `
+        <div style="padding: 18px; text-align: center; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 12px;">
+          <div style="font-weight: 800; font-size: 13px; color: #0f172a; margin-bottom: 4px;">Set Monthly Rent, Salaries &amp; Utilities</div>
+          <div style="font-size: 11.5px; color: #64748b; margin-bottom: 10px;">Track how much of your monthly fixed overhead is recovered by ${monthName} profit.</div>
+          <button type="button" onclick="views.reports && views.reports.openFixedOverheadModal()" class="btn btn-primary" style="height: 32px; font-size: 11.5px; border-radius: 999px;">
+            <i class="fa-solid fa-sliders"></i> Configure Monthly Costs
+          </button>
+        </div>
+      `;
       return;
     }
 
-    coachEl.innerHTML = visibleTips.slice(0, 3).map(t => `
-      <div class="dash-coach-item" style="background:${t.bg}; border:1px solid ${t.border}; border-left: 3.5px solid ${t.color};">
-        <div style="display:flex; align-items:flex-start; gap:9px; min-width:0;">
-          <i class="fa-solid ${t.icon}" style="color:${t.color}; margin-top:2px; font-size:13.5px;"></i>
-          <div style="min-width:0;">
-            <div style="font-size:12px; font-weight:850; color:#0f172a;">${t.title}</div>
-            <div style="font-size:10.8px; color:#475569; font-weight:600; margin-top:1px;">${t.desc}</div>
+    let pool = recoveredAmt;
+    const buckets = [
+      { label: "Shop Rent", icon: "fa-store", total: rent, color: "#4f46e5" },
+      { label: "Staff Salaries", icon: "fa-users", total: salaries, color: "#2563eb" },
+      { label: "Utilities / Gas", icon: "fa-bolt", total: utilities, color: "#d97706" },
+      { label: "Other Fixed", icon: "fa-receipt", total: other, color: "#64748b" }
+    ].filter(b => b.total > 0).map(b => {
+      const covered = Math.min(b.total, pool);
+      pool = Math.max(0, pool - covered);
+      const pct = Math.round((covered / b.total) * 100);
+      return { ...b, covered, pct };
+    });
+
+    const barColor = isRecovered
+      ? "linear-gradient(90deg, #10b981, #059669)"
+      : recoveryPct >= 60
+        ? "linear-gradient(90deg, #3b82f6, #2563eb)"
+        : "linear-gradient(90deg, #f97316, #ea580c)";
+
+    coachEl.innerHTML = `
+      <div style="background: ${isRecovered ? "#ecfdf5" : "#f8fafc"}; border: 1px solid ${isRecovered ? "#a7f3d0" : "#e2e8f0"}; border-radius: 12px; padding: 12px 14px;">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap;">
+          <div>
+            <div style="font-size: 10.5px; font-weight: 800; color: #64748b; text-transform: uppercase;">${monthName} Profit Toward Fixed Costs</div>
+            <div style="font-size: 20px; font-weight: 900; color: ${isRecovered ? "#059669" : "#0f172a"}; margin-top: 2px;">
+              ${currencySymbol}${recoveredAmt.toLocaleString("en-IN")}
+              <span style="font-size: 12px; font-weight: 700; color: #64748b;">/ ${currencySymbol}${monthlyFixedTotal.toLocaleString("en-IN")}</span>
+            </div>
+          </div>
+          <div style="text-align: right;">
+            ${isRecovered ? `
+              <span style="display:inline-block; background:#059669; color:#fff; font-size:11px; font-weight:800; padding:4px 10px; border-radius:999px;">
+                +${currencySymbol}${pureProfitEarned.toLocaleString("en-IN")} Pure Profit
+              </span>
+            ` : `
+              <div style="font-size: 12px; font-weight: 800; color: #dc2626;">${currencySymbol}${remainingToRecover.toLocaleString("en-IN")} left</div>
+              <div style="font-size: 10.5px; color: #64748b; font-weight: 600;">${estDaysLeft ? `~${estDaysLeft}d at current pace` : "Need more sales"}</div>
+            `}
           </div>
         </div>
-        ${t.actionHtml || ""}
+        <div style="width: 100%; height: 9px; background: rgba(148, 163, 184, 0.25); border-radius: 999px; overflow: hidden; margin-top: 9px;">
+          <div style="width: ${recoveryPct}%; height: 100%; background: ${barColor}; border-radius: 999px; transition: width 0.35s ease;"></div>
+        </div>
+        <div style="display: flex; justify-content: space-between; font-size: 10.5px; color: #64748b; font-weight: 700; margin-top: 5px;">
+          <span>Dish Profit: ${currencySymbol}${mtdGrossProfit.toLocaleString("en-IN")}</span>
+          <span>Shop Exp: -${currencySymbol}${mtdLoggedExp.toLocaleString("en-IN")}</span>
+        </div>
       </div>
-    `).join("");
+
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;">
+        ${buckets.map(b => `
+          <div style="padding: 8px 10px; border-radius: 10px; border: 1px solid #e2e8f0; background: #ffffff;">
+            <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; font-weight:800; color:#334155;">
+              <span><i class="fa-solid ${b.icon}" style="color:${b.color}; margin-right:4px;"></i>${b.label}</span>
+              <span style="color:${b.pct >= 100 ? "#059669" : "#64748b"};">${b.pct >= 100 ? "✓ Paid" : `${b.pct}%`}</span>
+            </div>
+            <div style="font-size: 11.5px; font-weight: 800; color: #0f172a; margin-top: 3px;">
+              ${currencySymbol}${Math.round(b.covered).toLocaleString("en-IN")} <span style="color:#94a3b8; font-weight:600;">/ ${currencySymbol}${b.total.toLocaleString("en-IN")}</span>
+            </div>
+          </div>
+        `).join("")}
+      </div>
+    `;
   },
 
   renderHeatmapOnly(allOrders, validPeriodOrders, currencySymbol = "₹") {
@@ -693,9 +716,9 @@ window.views.dashboard = {
 
       catStripEl.innerHTML = topCats.length > 0
         ? topCats.map(([name, d]) => {
-            const mPct = d.rev > 0 ? Math.round(((d.rev - d.cost) / d.rev) * 100) : 0;
-            return `<span style="font-size:10.5px; font-weight:800; padding:3px 9px; border-radius:99px; background:#f8fafc; border:1px solid #e2e8f0; color:#1e293b;">${window.escapeHtml(name)}: <strong style="color:#2563eb;">${currencySymbol}${Math.round(d.rev)}</strong> <span style="color:#059669;">(${mPct}%)</span></span>`;
-          }).join("")
+          const mPct = d.rev > 0 ? Math.round(((d.rev - d.cost) / d.rev) * 100) : 0;
+          return `<span style="font-size:10.5px; font-weight:800; padding:3px 9px; border-radius:99px; background:#f8fafc; border:1px solid #e2e8f0; color:#1e293b;">${window.escapeHtml(name)}: <strong style="color:#2563eb;">${currencySymbol}${Math.round(d.rev)}</strong> <span style="color:#059669;">(${mPct}%)</span></span>`;
+        }).join("")
         : `<span style="font-size:11px; color:#94a3b8;">No category sales in this period yet.</span>`;
     }
   },
@@ -800,43 +823,90 @@ window.views.dashboard = {
 
   renderFloorTableMatrix(orders) {
     const container = document.getElementById("dash-floor-table-matrix");
-    if (!container) return;
-    const tables = ["T1", "T2"];
-    const activeMap = new Map();
-    orders.forEach(o => {
-      if (o.type === "Dine-in" && o.status !== "Completed" && o.status !== "Cancelled" && o.tableNumber) {
-        const key = o.tableNumber.trim().toUpperCase().replace("-", "");
-        if (!activeMap.has(key)) activeMap.set(key, o);
-      }
+    const subEl = document.getElementById("dash-month-proj-sub");
+    if (!container || !window.db) return;
+
+    const settings = window.db.get("settings") || {};
+    const currency = settings.currencySymbol || "₹";
+    const cfg = settings.fixedMonthlyOverheads || {};
+    const monthlyFixedTotal = (Number(cfg.rent) || 0) + (Number(cfg.salaries) || 0) + (Number(cfg.utilities) || 0) + (Number(cfg.other) || 0);
+
+    const refNow = this.getReferenceNow();
+    const year = refNow.getFullYear();
+    const month = refNow.getMonth();
+    const dayOfMonth = Math.max(1, refNow.getDate());
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const daysLeft = Math.max(0, daysInMonth - dayOfMonth);
+    const monthStartStr = `${year}-${String(month + 1).padStart(2, "0")}-01`;
+    const todayStr = this.getLocalDateStr(refNow);
+    const monthLabel = refNow.toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+
+    const monthOrders = (orders || []).filter(o => {
+      if (!o || o.status === "Cancelled") return false;
+      const dStr = this.getOrderLocalDateStr(o);
+      return dStr && dStr >= monthStartStr && dStr <= todayStr;
+    });
+    const expenses = window.db.get("expenses") || [];
+    const monthExpenses = expenses.filter(e => {
+      if (!e) return false;
+      const dStr = this.getOrderLocalDateStr(e);
+      return dStr && dStr >= monthStartStr && dStr <= todayStr;
     });
 
-    container.innerHTML = tables.map(t => {
-      const ord = activeMap.get(t);
-      if (ord) {
-        const mins = Math.max(0, Math.floor((Date.now() - new Date(ord.createdAt || Date.now()).getTime()) / 60000));
-        const isLate = mins >= 15;
-        return `
-          <div class="dash-table-tile occupied" onclick="app.switchView('orders')" style="${isLate ? 'border-color:#fca5a5; background:#fef2f2;' : ''}" title="Active Order #${ord.orderNumber || ord.id} (${ord.status} · ${mins}m) — Click to view in KDS">
-            <div class="dash-table-top">
-              <span class="dash-table-num">${t}</span>
-              <span class="dash-table-dot busy" style="${isLate ? 'background:#dc2626;' : ''}"></span>
-            </div>
-            <div class="dash-table-amt">₹${Math.round(Number(ord.total) || 0)}</div>
-            <div class="dash-table-sub" style="${isLate ? 'color:#dc2626; font-weight:800;' : ''}">${ord.status} · ${mins}m</div>
-          </div>
-        `;
-      }
-      return `
-        <div class="dash-table-tile free" onclick="app.switchView('pos')" title="Table ${t} Available — Click to start Dine-in order">
-          <div class="dash-table-top">
-            <span class="dash-table-num">${t}</span>
-            <span class="dash-table-dot free"></span>
-          </div>
-          <div class="dash-table-amt" style="color:#059669;">Free</div>
-          <div class="dash-table-sub">Ready</div>
-        </div>
-      `;
-    }).join("");
+    const fin = window.db.calculateOrdersFinancials(monthOrders);
+    const mtdSales = Math.round(fin.netSales || 0);
+    const mtdBills = monthOrders.length;
+    const mtdDishProfit = Math.max(0, Math.round((fin.netSales || 0) - (fin.totalCOGS || 0)));
+    const mtdShopExp = Math.round(monthExpenses.reduce((s, e) => s + (Number(e.amount) || 0), 0));
+    const mtdNetBeforeFixed = mtdDishProfit - mtdShopExp;
+
+    const avgDailySales = mtdSales / dayOfMonth;
+    const avgDailyNetBeforeFixed = mtdNetBeforeFixed / dayOfMonth;
+
+    const projSales = Math.round(avgDailySales * daysInMonth);
+    const projBills = Math.round((mtdBills / dayOfMonth) * daysInMonth);
+    const projNetBeforeFixed = Math.round(avgDailyNetBeforeFixed * daysInMonth);
+    const projNetProfit = Math.round(projNetBeforeFixed - monthlyFixedTotal);
+    const projMarginPct = projSales > 0 ? Math.round((projNetBeforeFixed / projSales) * 100) : 0;
+
+    if (subEl) {
+      subEl.textContent = `${monthLabel} • Day ${dayOfMonth} of ${daysInMonth} (${daysLeft}d left)`;
+    }
+
+    container.style.display = "grid";
+    container.style.gridTemplateColumns = "repeat(auto-fit, minmax(195px, 1fr))";
+    container.style.gap = "10px";
+
+    const netColor = projNetProfit >= 0 ? "#059669" : "#dc2626";
+    const netBg = projNetProfit >= 0 ? "#ecfdf5" : "#fef2f2";
+    const netBorder = projNetProfit >= 0 ? "#a7f3d0" : "#fecaca";
+    const netSign = projNetProfit >= 0 ? "+" : "-";
+
+    container.innerHTML = `
+      <div style="padding: 10px 13px; border-radius: 12px; background: #f8fafc; border: 1px solid #e2e8f0;">
+        <div style="font-size: 10.5px; font-weight: 800; color: #64748b; text-transform: uppercase;">MTD Actual Sales</div>
+        <div style="font-size: 18px; font-weight: 900; color: #0f172a; margin-top: 2px;">${currency}${mtdSales.toLocaleString("en-IN")}</div>
+        <div style="font-size: 11px; color: #64748b; font-weight: 600; margin-top: 2px;">${mtdBills} Bills • Avg ${currency}${Math.round(avgDailySales).toLocaleString("en-IN")}/day</div>
+      </div>
+
+      <div style="padding: 10px 13px; border-radius: 12px; background: #eff6ff; border: 1px solid #bfdbfe;">
+        <div style="font-size: 10.5px; font-weight: 800; color: #1d4ed8; text-transform: uppercase;">Est. Month-End Sales</div>
+        <div style="font-size: 18px; font-weight: 900; color: #1e40af; margin-top: 2px;">${currency}${projSales.toLocaleString("en-IN")}</div>
+        <div style="font-size: 11px; color: #2563eb; font-weight: 600; margin-top: 2px;">~${projBills} Projected Bills</div>
+      </div>
+
+      <div style="padding: 10px 13px; border-radius: 12px; background: #fffbeb; border: 1px solid #fde68a;">
+        <div style="font-size: 10.5px; font-weight: 800; color: #b45309; text-transform: uppercase;">Est. Profit (Before Fixed)</div>
+        <div style="font-size: 18px; font-weight: 900; color: #92400e; margin-top: 2px;">${currency}${projNetBeforeFixed.toLocaleString("en-IN")}</div>
+        <div style="font-size: 11px; color: #b45309; font-weight: 600; margin-top: 2px;">~${projMarginPct}% Operating Margin</div>
+      </div>
+
+      <div style="padding: 10px 13px; border-radius: 12px; background: ${netBg}; border: 1px solid ${netBorder};">
+        <div style="font-size: 10.5px; font-weight: 800; color: ${netColor}; text-transform: uppercase;">Est. Month-End Net Profit</div>
+        <div style="font-size: 18px; font-weight: 900; color: ${netColor}; margin-top: 2px;">${netSign}${currency}${Math.abs(projNetProfit).toLocaleString("en-IN")}</div>
+        <div style="font-size: 11px; color: ${netColor}; font-weight: 600; margin-top: 2px;">After ${currency}${monthlyFixedTotal.toLocaleString("en-IN")} Fixed Costs</div>
+      </div>
+    `;
   },
 
   getTimeframeDates() {
@@ -979,7 +1049,7 @@ window.views.dashboard = {
     map[itemKey] = !map[itemKey];
     try {
       localStorage.setItem(`cc_prep_check_${dateKey}`, JSON.stringify(map));
-    } catch (e) {}
+    } catch (e) { }
     this.renderInventoryWatch();
   },
 
@@ -1271,22 +1341,20 @@ window.views.dashboard = {
           </div>
         </div>
 
-        <!-- 2D. Dynamic Business Coach + 12 PM–3 AM Hourly Rush Heatmap -->
+        <!-- 2D. Monthly Fixed Cost Recovery Tracker + 1 PM - 11:50 PM Hourly Rush Heatmap -->
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px;">
-          <!-- Dynamic Business Coach -->
+          <!-- Monthly Fixed Cost Recovery Tracker -->
           <div class="glass-card" style="padding: 16px 18px; border-radius: 16px; background: #ffffff; border: 1px solid #e2e8f0; display: flex; flex-direction: column; gap: 11px;">
             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
               <h3 style="font-size: 13.5px; font-weight: 850; color: var(--text-dark); margin: 0; display: flex; align-items: center; gap: 7px;">
-                <i class="fa-solid fa-lightbulb" style="color: #f59e0b;"></i> Live Business Coach
+                <i class="fa-solid fa-shield-halved" style="color: #059669;"></i> Monthly Fixed Cost Recovery
               </h3>
-              <div class="dash-coach-filters" role="group" aria-label="Coach Filter">
-                <button type="button" class="dash-mini-seg-btn ${this.coachCategoryFilter === 'all' ? 'active' : ''}" data-coach-cat="all" onclick="views.dashboard.setCoachFilter('all')">All</button>
-                <button type="button" class="dash-mini-seg-btn ${this.coachCategoryFilter === 'profit' ? 'active' : ''}" data-coach-cat="profit" onclick="views.dashboard.setCoachFilter('profit')">Profit</button>
-                <button type="button" class="dash-mini-seg-btn ${this.coachCategoryFilter === 'menu' ? 'active' : ''}" data-coach-cat="menu" onclick="views.dashboard.setCoachFilter('menu')">Menu</button>
-                <button type="button" class="dash-mini-seg-btn ${this.coachCategoryFilter === 'prep' ? 'active' : ''}" data-coach-cat="prep" onclick="views.dashboard.setCoachFilter('prep')">Prep</button>
+              <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                <span id="dash-recovery-status-pill" class="dash-tag tag-neutral" style="font-size: 10.5px;">0% Recovered</span>
+                <button type="button" onclick="views.reports && views.reports.openFixedOverheadModal()" style="border:none; background:#eff6ff; color:#2563eb; font-size:10.5px; font-weight:800; padding:4px 10px; border-radius:999px; cursor:pointer;">Edit Costs</button>
               </div>
             </div>
-            <div id="dash-coach-list" style="display: flex; flex-direction: column; gap: 8px;">
+            <div id="dash-coach-list" style="display: flex; flex-direction: column; gap: 10px;">
               <!-- Injected dynamically -->
             </div>
           </div>
@@ -1402,13 +1470,13 @@ window.views.dashboard = {
 
         </div>
 
-        <!-- 3B. Live Floor Table Occupancy Matrix (T1 - T2) -->
-        <div class="glass-card" style="padding: 13px 18px; border-radius: 16px; background: #ffffff; border: 1px solid #f0f3f9; display: flex; flex-direction: column; gap: 10px;">
-          <div style="display: flex; justify-content: space-between; align-items: center;">
-            <span style="font-size: 13px; font-weight: 800; color: var(--text-dark); display: flex; align-items: center; gap: 7px;">
-              <i class="fa-solid fa-chair" style="color: #10b981;"></i> Live Floor Table Matrix (T1 – T2)
+        <!-- 3B. Month-End Projected Sales & Profit -->
+        <div class="glass-card" style="padding: 14px 18px; border-radius: 16px; background: #ffffff; border: 1px solid #f0f3f9; display: flex; flex-direction: column; gap: 10px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+            <span style="font-size: 13px; font-weight: 850; color: var(--text-dark); display: flex; align-items: center; gap: 7px;">
+              <i class="fa-solid fa-rocket" style="color: #2563eb;"></i> Month-End Projected Sales &amp; Profit
             </span>
-            <span style="font-size: 11px; color: var(--text-muted); font-weight: 600;">Click any free table to bill or occupied table to track in KDS</span>
+            <span id="dash-month-proj-sub" style="font-size: 11px; color: var(--text-muted); font-weight: 700;">Calculating month run-rate...</span>
           </div>
           <div id="dash-floor-table-matrix" class="dash-floor-table-matrix"></div>
         </div>
@@ -1685,7 +1753,7 @@ window.views.dashboard = {
           if (currentHour >= 19 && currentHour < 22) shiftName = "🔥 Dinner Rush Active";
           else if (currentHour >= 22) shiftName = "🌙 Late Night Rush";
           else if (currentHour >= 13 && currentHour < 17) shiftName = "☀️ Lunch Shift Active";
-          
+
           shiftEl.className = "dash-shift-live-pill shift-open";
           shiftEl.innerHTML = `<i class="fa-solid fa-circle"></i> <span>${shiftName} (1:00 PM – 11:50 PM)</span>`;
         } else {
@@ -2229,7 +2297,7 @@ window.views.dashboard = {
 
     const totalPeriodExpense = periodExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
     const cashExpenses = periodExpenses.filter(e => (e.paymentMode || e.paymentMethod || "Cash").toLowerCase() === "cash").reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
-    
+
     // Dynamic item-level COGS based on exact dish cost prices from Menu Management
     const fin = (window.db && window.db.calculateOrdersFinancials)
       ? window.db.calculateOrdersFinancials(validOrders)
@@ -2255,14 +2323,14 @@ window.views.dashboard = {
     const targetDateStr = this.selectedTimeframe === "yesterday" ? yesterdayStr : todayStr;
     const beMetrics = (window.db && window.db.getFixedOverheadMetrics)
       ? window.db.getFixedOverheadMetrics({
-          grossSales,
-          cogs: actualCOGS,
-          loggedExpenses: totalPeriodExpense,
-          daysInPeriod: dashDays,
-          avgOrderValue: aovRaw,
-          targetDateStr,
-          enableCarryForward
-        })
+        grossSales,
+        cogs: actualCOGS,
+        loggedExpenses: totalPeriodExpense,
+        daysInPeriod: dashDays,
+        avgOrderValue: aovRaw,
+        targetDateStr,
+        enableCarryForward
+      })
       : null;
 
     const totalCombinedExpense = beMetrics ? beMetrics.totalCombinedExpenses : totalPeriodExpense;
@@ -3212,11 +3280,11 @@ window.views.dashboard = {
         </div>
         <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px;">
           ${listToShow.map(p => {
-            const pct = Math.min(100, Math.round((p.qty / maxPrepQty) * 100));
-            const isChecked = Boolean(checkMap[p.label]);
-            const safeDateKey = window.escapeHtml(prepDateKey);
-            const safeItemKey = window.escapeHtml(p.label);
-            return `
+      const pct = Math.min(100, Math.round((p.qty / maxPrepQty) * 100));
+      const isChecked = Boolean(checkMap[p.label]);
+      const safeDateKey = window.escapeHtml(prepDateKey);
+      const safeItemKey = window.escapeHtml(p.label);
+      return `
               <div class="dash-prep-tile ${isChecked ? 'checked' : ''}" data-prep-date="${safeDateKey}" data-prep-item="${safeItemKey}" onclick="views.dashboard.togglePrepItemChecked(this.getAttribute('data-prep-date'), this.getAttribute('data-prep-item'))">
                 <div style="display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; margin-bottom: 4px; gap: 6px;">
                   <span class="dash-prep-lbl" style="font-weight: 750; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
@@ -3230,7 +3298,7 @@ window.views.dashboard = {
                 </div>
               </div>
             `;
-          }).join("")}
+    }).join("")}
         </div>
       </div>
 
@@ -3481,11 +3549,11 @@ window.views.dashboard = {
         const type = String(o.type || "").toLowerCase();
         const itemsText = Array.isArray(o.items) ? o.items.map(i => i.name || "").join(" ").toLowerCase() : "";
         return orderNo.includes(this.recentBillsSearchQuery) ||
-               custName.includes(this.recentBillsSearchQuery) ||
-               custPhone.includes(this.recentBillsSearchQuery) ||
-               payMode.includes(this.recentBillsSearchQuery) ||
-               type.includes(this.recentBillsSearchQuery) ||
-               itemsText.includes(this.recentBillsSearchQuery);
+          custName.includes(this.recentBillsSearchQuery) ||
+          custPhone.includes(this.recentBillsSearchQuery) ||
+          payMode.includes(this.recentBillsSearchQuery) ||
+          type.includes(this.recentBillsSearchQuery) ||
+          itemsText.includes(this.recentBillsSearchQuery);
       });
     }
 
