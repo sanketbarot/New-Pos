@@ -1477,11 +1477,16 @@ window.views.orders = {
       }
 
       const typeLower = (order.type || "").toLowerCase();
+      const pmLower = String(order.paymentMethod || "").toLowerCase();
+      const isSwiggy = pmLower === "swiggy";
+      const isZomato = pmLower === "zomato";
       const isTakeaway = typeLower.includes("takeaway") || typeLower.includes("parcel");
       const isDelivery = typeLower.includes("delivery");
 
       let orderTypeBadge = `<span class="kds-order-type dine-in">${order.tableNumber ? `Table ${this.escapeHtml(order.tableNumber)}` : 'Dine-in'}</span>`;
-      if (isTakeaway) orderTypeBadge = `<span class="kds-order-type takeaway">Parcel 🛍️</span>`;
+      if (isSwiggy) orderTypeBadge = `<span class="kds-order-type" style="background:#fff7ed; color:#ea580c; border:1px solid #fed7aa;">Swiggy 🛵</span>`;
+      else if (isZomato) orderTypeBadge = `<span class="kds-order-type" style="background:#fff1f2; color:#e11d48; border:1px solid #fecdd3;">Zomato 🍽️</span>`;
+      else if (isTakeaway) orderTypeBadge = `<span class="kds-order-type takeaway">Parcel 🛍️</span>`;
       else if (isDelivery) orderTypeBadge = `<span class="kds-order-type delivery">Delivery 🛵</span>`;
 
       const orderNotesModifiers = this.parseModifiers(order.notes);
@@ -1552,9 +1557,9 @@ window.views.orders = {
             </div>
           ` : ''}
 
-          <div style="display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; margin-bottom: 6px; border-radius: 10px; background: #f8fafc; border: 1px solid #e2e8f0; font-size: 12px;">
-            <span style="color: #64748b; font-weight: 700;">
-              <i class="fa-solid fa-receipt" style="color: #2563eb; margin-right: 4px;"></i>Bill Amount (${this.escapeHtml(order.paymentMethod || "UPI")})
+          <div style="display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; margin-bottom: 6px; border-radius: 10px; background: ${(isSwiggy || isZomato) ? '#fff7ed' : '#f8fafc'}; border: 1px solid ${(isSwiggy || isZomato) ? '#fed7aa' : '#e2e8f0'}; font-size: 12px;">
+            <span style="color: ${isZomato ? '#be123c' : isSwiggy ? '#c2410c' : '#64748b'}; font-weight: 700;">
+              <i class="fa-solid ${(isSwiggy || isZomato) ? 'fa-motorcycle' : 'fa-receipt'}" style="color: ${isZomato ? '#e11d48' : isSwiggy ? '#ea580c' : '#2563eb'}; margin-right: 4px;"></i>${(isSwiggy || isZomato) ? `${this.escapeHtml(order.paymentMethod)} Ticket (Cost ₹${Math.round(Number(order.totalCOGS) || 0)})` : `Bill Amount (${this.escapeHtml(order.paymentMethod || "UPI")})`}
             </span>
             <span style="font-weight: 900; color: #0f172a; font-size: 13.5px;">
               ₹${Math.round(Number(order.total) || 0).toLocaleString("en-IN")}

@@ -123,6 +123,15 @@
       let grossSales = 0;
       let totalDiscounts = 0;
       let totalCogs = 0;
+      let directCogs = 0;
+      let aggregatorCogs = 0;
+      let directOrdersCount = 0;
+      let swiggyOrdersCount = 0;
+      let swiggyMenuValue = 0;
+      let swiggyCogs = 0;
+      let zomatoOrdersCount = 0;
+      let zomatoMenuValue = 0;
+      let zomatoCogs = 0;
       let totalItemsSold = 0;
       const payments = { Cash: 0, UPI: 0, Card: 0, Split: 0 };
       const channels = { "Dine-in": 0, Takeaway: 0, Delivery: 0 };
@@ -136,37 +145,50 @@
         catStats.set(c.id, { id: c.id, name: c.name, qty: 0, revenue: 0, cogs: 0, profit: 0 });
       });
 
+      const isAggOrder = (o) => (window.db && typeof window.db.isAggregatorOrder === "function")
+        ? window.db.isAggregatorOrder(o)
+        : ["swiggy", "zomato"].includes(String((o && o.paymentMethod) || "").toLowerCase());
+
       validOrders.forEach(o => {
+        const isAgg = isAggOrder(o);
         const total = Number(o.total) || 0;
         const disc = Number(o.discount) || 0;
-        grossSales += total;
-        totalDiscounts += disc;
+        const plat = isAgg ? ((String(o.platform || o.paymentMethod || "").toLowerCase() === "zomato") ? "Zomato" : "Swiggy") : null;
 
-        const pm = o.paymentMethod || "Cash";
-        if (pm === "Split" && o.splitDetails) {
-          payments.Cash += Number(o.splitDetails.cash) || 0;
-          payments.UPI += Number(o.splitDetails.upi) || 0;
-          payments.Card += Number(o.splitDetails.card) || 0;
-        } else if (payments[pm] !== undefined) {
-          payments[pm] += total;
+        if (isAgg) {
+          if (plat === "Zomato") { zomatoOrdersCount++; zomatoMenuValue += total; }
+          else { swiggyOrdersCount++; swiggyMenuValue += total; }
         } else {
-          payments.Cash += total;
+          directOrdersCount++;
+          grossSales += total;
+          totalDiscounts += disc;
+
+          const pm = o.paymentMethod || "Cash";
+          if (pm === "Split" && o.splitDetails) {
+            payments.Cash += Number(o.splitDetails.cash) || 0;
+            payments.UPI += Number(o.splitDetails.upi) || 0;
+            payments.Card += Number(o.splitDetails.card) || 0;
+          } else if (payments[pm] !== undefined) {
+            payments[pm] += total;
+          } else {
+            payments.Cash += total;
+          }
+
+          const ch = o.type || "Dine-in";
+          channels[ch] = (channels[ch] || 0) + 1;
+
+          const dt = new Date(o.createdAt || o.date);
+          if (!isNaN(dt.getTime())) {
+            const hr = dt.getHours();
+            hourStats[hr] += total;
+            hourOrders[hr] += 1;
+          }
         }
 
-        const ch = o.type || "Dine-in";
-        channels[ch] = (channels[ch] || 0) + 1;
-
-        const dt = new Date(o.createdAt || o.date);
-        if (!isNaN(dt.getTime())) {
-          const hr = dt.getHours();
-          hourStats[hr] += total;
-          hourOrders[hr] += 1;
-        }
-
-        // Customer CRM aggregation
+        // Customer CRM aggregation (direct orders only)
         const phone = (o.customerPhone || "").replace(/\D/g, "");
         const cname = (o.customerName || "Walk-in Customer").trim();
-        if (phone.length >= 10) {
+        if (!isAgg && phone.length >= 10) {
           const cur = customerStats.get(phone) || {
             name: cname,
             phone,
@@ -187,17 +209,25 @@
           customerStats.set(phone, cur);
         }
 
-        // Items, Categories & Exact COGS
+        // Items, Categories & Exact COGS (Aggregator orders add Food Cost COGS only!)
         (o.items || []).forEach(it => {
           const qty = Number(it.quantity) || 1;
-          totalItemsSold += qty;
-          const rev = (Number(it.price) || 0) * qty;
+          const rev = isAgg ? 0 : ((Number(it.price) || 0) * qty);
           const prod = prodMap.get(it.productId) || prodNameMap.get((it.name || "").toLowerCase());
           const unitCost = (it.costPrice !== undefined && it.costPrice !== null && Number(it.costPrice) > 0)
             ? Number(it.costPrice)
             : (prod && prod.costPrice ? Number(prod.costPrice) : (Number(it.price) || 0) * 0.32);
           const cost = unitCost * qty;
           totalCogs += cost;
+          if (isAgg) {
+            aggregatorCogs += cost;
+            if (plat === "Zomato") zomatoCogs += cost;
+            else swiggyCogs += cost;
+            return;
+          }
+
+          directCogs += cost;
+          totalItemsSold += qty;
 
           const catId = (prod && prod.category) || it.category || "other";
           const catName = catMap.get(catId) || "Other";
@@ -226,16 +256,22 @@
       });
 
       const loggedExpenses = periodExpenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
-      const avgTicket = validOrders.length > 0 ? Math.round(grossSales / validOrders.length) : 0;
+      const settleSummary = (window.db && typeof window.db.getAggregatorSettlementsSummary === "function")
+        ? window.db.getAggregatorSettlementsSummary(start, end)
+        : { totalPayout: 0, swiggyPayout: 0, zomatoPayout: 0 };
+      const settledPayout = Number(settleSummary.totalPayout) || 0;
+      const avgTicket = directOrdersCount > 0 ? Math.round(grossSales / directOrdersCount) : 0;
       const periodDays = period === "all" ? activeDates.size : range.daysInPeriod;
-      const dishProfit = grossSales - totalCogs;
+      const dishProfit = Math.max(0, (grossSales + settledPayout) - directCogs);
 
       // Integrate carry-forward & fixed overhead engine from window.db when available
       let overheadMetrics = null;
       if (window.db && typeof window.db.getFixedOverheadMetrics === "function") {
         overheadMetrics = window.db.getFixedOverheadMetrics({
           grossSales,
-          cogs: totalCogs,
+          cogs: directCogs,
+          aggregatorCOGS: aggregatorCogs,
+          settledPayout,
           loggedExpenses,
           daysInPeriod: periodDays,
           avgOrderValue: avgTicket || 220,
@@ -277,8 +313,9 @@
 
       const totalExpenses = overheadMetrics.totalCombinedExpenses;
       const netProfit = overheadMetrics.netProfit;
-      const netMarginPct = grossSales > 0 ? Math.round((netProfit / grossSales) * 1000) / 10 : 0;
-      const grossMarginPct = grossSales > 0 ? Math.round((dishProfit / grossSales) * 1000) / 10 : 0;
+      const realizedRevenue = grossSales + settledPayout;
+      const netMarginPct = realizedRevenue > 0 ? Math.round((netProfit / realizedRevenue) * 1000) / 10 : 0;
+      const grossMarginPct = realizedRevenue > 0 ? Math.round((dishProfit / realizedRevenue) * 1000) / 10 : 0;
 
       const allItems = Array.from(itemStats.values()).map(it => Object.assign({}, it, {
         marginPct: it.revenue > 0 ? Math.round((it.profit / it.revenue) * 100) : 0
@@ -338,7 +375,12 @@
         label,
         todayStr,
         periodDays,
-        billsCount: validOrders.length,
+        billsCount: directOrdersCount,
+        aggregatorOrdersCount: swiggyOrdersCount + zomatoOrdersCount,
+        swiggyOrdersCount,
+        zomatoOrdersCount,
+        aggregatorCogs: Math.round(aggregatorCogs),
+        settledPayout: Math.round(settledPayout),
         cancelledCount,
         totalItemsSold,
         grossSales: Math.round(grossSales),
@@ -1381,7 +1423,10 @@
         `*Total Expenses (incl. Fixed):* ₹${snap.totalExpenses.toLocaleString()}`,
         `*Net Profit:* ₹${snap.netProfit.toLocaleString()} (${snap.netMarginPct}%)`,
         `--------------------------------`,
-        `*Payments:* UPI ₹${Math.round(snap.payments.UPI)} | Cash ₹${Math.round(snap.payments.Cash)} | Card ₹${Math.round(snap.payments.Card)}`,
+        `*Payments:* UPI ₹${Math.round(snap.payments.UPI)} | Cash ₹${Math.round(snap.payments.Cash)}${snap.payments.Card > 0 ? ` | Card ₹${Math.round(snap.payments.Card)}` : ""}`,
+        (snap.aggregatorOrdersCount > 0 || snap.settledPayout > 0)
+          ? `*Swiggy/Zomato:* ${snap.aggregatorOrdersCount} ord (Cost ₹${Math.round(snap.aggregatorCogs || 0)}) | Payout ₹${Math.round(snap.settledPayout || 0)}`
+          : "",
         topList ? `--------------------------------\n*Top Sellers:*\n${topList}` : ""
       ].filter(Boolean).join("\n");
 
@@ -1420,7 +1465,7 @@
 
     exportFullBackup() {
       if (!window.db) return;
-      const keys = ["users", "categories", "ingredients", "products", "settings", "permissions", "orders", "expenses", "purchases", "orderCounter"];
+      const keys = ["users", "categories", "ingredients", "products", "settings", "permissions", "orders", "expenses", "purchases", "aggregatorSettlements", "orderCounter"];
       const payload = {
         app: "Crust & Chilly POS",
         exportedAt: new Date().toISOString(),
@@ -1444,7 +1489,7 @@
         if (window.showToast) window.showToast("Backup file is too large (max 10 MB).", "error");
         return;
       }
-      const allowedKeys = new Set(["categories", "ingredients", "products", "settings", "orders", "expenses", "purchases", "orderCounter"]);
+      const allowedKeys = new Set(["categories", "ingredients", "products", "settings", "orders", "expenses", "purchases", "aggregatorSettlements", "orderCounter"]);
       const reader = new FileReader();
       reader.onload = (e) => {
         try {

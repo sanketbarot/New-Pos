@@ -168,7 +168,8 @@ window.customModal = {
   },
 
   prompt({ title = "Enter Value", label = "", value = "", type = "text", placeholder = "", min = "", max = "", step = "any", confirmText = "Save", cancelText = "Cancel", onSubmit }) {
-    const safeVal = window.escapeHtml ? window.escapeHtml(String(value ?? "")) : String(value ?? "");
+    const safeValStr = String(value !== undefined && value !== null ? value : "");
+    const safeVal = window.escapeHtml ? window.escapeHtml(safeValStr) : safeValStr;
     const safeLabel = window.escapeHtml ? window.escapeHtml(String(label || "")) : String(label || "");
     const attrs = [
       `type="${type}"`,
@@ -1229,17 +1230,21 @@ const app = {
     yesterdayDate.setDate(yesterdayDate.getDate() - 1);
     const yesterdayKey = toDateKey(yesterdayDate);
 
-    // Filter non-cancelled orders from today
+    // Filter non-cancelled orders from today; Swiggy/Zomato aggregator orders are excluded from direct sales/bills
+    const isAggOrder = (o) => (window.db && typeof window.db.isAggregatorOrder === "function")
+      ? window.db.isAggregatorOrder(o)
+      : ["swiggy", "zomato"].includes(String((o && o.paymentMethod) || "").toLowerCase());
     const todayOrders = orders.filter(o => o && o.createdAt && o.status !== "Cancelled" && toDateKey(o.createdAt) === todayKey);
-    const totalOrdersCount = todayOrders.length;
-    const totalSalesAmount = todayOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+    const todayDirectOrders = todayOrders.filter(o => !isAggOrder(o));
+    const totalOrdersCount = todayDirectOrders.length;
+    const totalSalesAmount = todayDirectOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
     const avgOrderValue = totalOrdersCount > 0 ? (totalSalesAmount / totalOrdersCount) : 0;
 
-    // Cash, Digital & Expense Breakdown
+    // Cash, Digital & Expense Breakdown (Direct POS bills only)
     let cashSales = 0;
     let digitalSales = 0;
     let cashBillsCount = 0;
-    todayOrders.forEach(o => {
+    todayDirectOrders.forEach(o => {
       const pm = (o.paymentMethod || "Cash").toLowerCase();
       const tot = Number(o.total) || 0;
       if (pm === "cash") {
@@ -1259,11 +1264,11 @@ const app = {
     });
     const cashlessPct = totalSalesAmount > 0 ? Math.min(100, Math.round((digitalSales / totalSalesAmount) * 100)) : 0;
 
-    // Filter non-cancelled orders from yesterday
-    const yesterdayOrders = orders.filter(o => o && o.createdAt && o.status !== "Cancelled" && toDateKey(o.createdAt) === yesterdayKey);
+    // Filter non-cancelled direct orders from yesterday
+    const yesterdayOrders = orders.filter(o => o && o.createdAt && o.status !== "Cancelled" && !isAggOrder(o) && toDateKey(o.createdAt) === yesterdayKey);
     const yesterdaySalesAmount = yesterdayOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
 
-    // Fixed Overhead & Breakeven alignment + Till Cash
+    // Fixed Overhead & Breakeven alignment + Till Cash + Aggregator Payouts
     const settings = (window.db && window.db.get("settings")) || {};
     const parsedFloat = Number(settings.openingFloat);
     const openingFloat = (settings.openingFloat !== undefined && settings.openingFloat !== "" && !isNaN(parsedFloat)) ? parsedFloat : 1000;
@@ -1274,13 +1279,20 @@ const app = {
       .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
     const expectedTillCash = Math.round(openingFloat + cashSales - todayCashExpenses);
 
+    const todaySettledPayout = (window.db && typeof window.db.getAggregatorSettlementsSummary === "function")
+      ? (Number(window.db.getAggregatorSettlementsSummary(todayKey, todayKey).totalPayout) || 0)
+      : 0;
     const fin = (window.db && typeof window.db.calculateOrdersFinancials === "function")
       ? window.db.calculateOrdersFinancials(todayOrders)
       : { totalCOGS: totalSalesAmount * 0.32, grossProfit: totalSalesAmount * 0.68 };
+    const aggFoodCost = Math.round((fin && fin.aggregatorCOGS) || 0);
+    const directCOGS = (fin && fin.directCOGS !== undefined) ? fin.directCOGS : ((fin && fin.totalCOGS) || 0);
     const beMetrics = (window.db && typeof window.db.getFixedOverheadMetrics === "function")
       ? window.db.getFixedOverheadMetrics({
         grossSales: totalSalesAmount,
-        cogs: fin.totalCOGS,
+        cogs: directCOGS,
+        aggregatorCOGS: aggFoodCost,
+        settledPayout: todaySettledPayout,
         loggedExpenses: todayExpenses,
         daysInPeriod: 1,
         avgOrderValue,
@@ -1289,14 +1301,14 @@ const app = {
       })
       : null;
 
-    const totalCombinedRounded = beMetrics ? Math.round(beMetrics.totalCombinedExpenses || 0) : Math.round(todayExpenses);
-    const grossDishProfit = Math.max(0, Math.round(fin.grossProfit || 0));
+    const totalCombinedRounded = beMetrics ? Math.round(beMetrics.totalCombinedExpenses || 0) : (Math.round(todayExpenses) + aggFoodCost);
+    const grossDishProfit = Math.max(0, Math.round((totalSalesAmount - directCOGS) + todaySettledPayout));
     const carryCredit = beMetrics ? Math.round(beMetrics.carrySurplusCreditLeft || 0) : 0;
     const rawNetProfit = (grossDishProfit + carryCredit) - totalCombinedRounded;
-    const dishMarginPct = totalSalesAmount > 0 ? Math.round((grossDishProfit / totalSalesAmount) * 100) : 68;
+    const dishMarginPct = (totalSalesAmount + todaySettledPayout) > 0 ? Math.round((grossDishProfit / (totalSalesAmount + todaySettledPayout)) * 100) : 68;
     const bePct = totalCombinedRounded > 0
-      ? Math.min(100, Math.round(((grossDishProfit + carryCredit) / totalCombinedRounded) * 100))
-      : (totalSalesAmount > 0 ? 100 : 0);
+      ? Math.max(0, Math.min(100, Math.round(((grossDishProfit + carryCredit) / totalCombinedRounded) * 100)))
+      : ((totalSalesAmount + todaySettledPayout) > 0 ? 100 : 0);
 
     let growthPercent = 0;
     let isPositive = true;
@@ -1316,10 +1328,11 @@ const app = {
     const mode = (storedPulseMode === "profit") ? "profit" : "sales";
     this._sidebarPulseMode = mode;
     const pulseTabsWrap = document.getElementById("sidebar-pulse-tabs");
-    if (pulseTabsWrap) {
+    if (pulseTabsWrap && typeof pulseTabsWrap.querySelectorAll === "function") {
       pulseTabsWrap.querySelectorAll(".sidebar-pulse-tab").forEach((b) => {
         if (b && b.classList) {
-          b.classList.toggle("active", b.dataset && b.dataset.pmode === mode);
+          if (b.dataset && b.dataset.pmode === mode) b.classList.add("active");
+          else b.classList.remove("active");
         }
       });
     }

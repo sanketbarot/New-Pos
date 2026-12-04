@@ -147,6 +147,11 @@ window.views.counter = {
           <!-- Utility Operations Toolbar -->
           <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
             
+            <!-- Swiggy & Zomato Weekly Payout Launcher -->
+            <button class="btn btn-secondary" id="btn-counter-agg-payout" style="height: 36px; padding: 0 13px; font-size: 12px; font-weight: 800; border-radius: 10px; display: inline-flex; align-items: center; gap: 6px; background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa; cursor: pointer;" title="Log Weekly Swiggy / Zomato Payout & View Margin">
+              <i class="fa-solid fa-motorcycle" style="color: #ea580c;"></i> Swiggy/Zomato Payout
+            </button>
+
             <!-- End Shift / Close Register Wizard -->
             <button class="btn btn-primary" id="btn-counter-close-shift" style="height: 36px; padding: 0 16px; font-size: 12px; font-weight: 800; border-radius: 10px; display: inline-flex; align-items: center; gap: 7px; background: linear-gradient(135deg, #ff9b73 0%, #ff784b 100%); color: #ffffff; border: none; box-shadow: 0 3px 12px rgba(255, 138, 92, 0.35); cursor: pointer;" title="End Shift & Settle Register (Z-Report)">
               <i class="fa-solid fa-file-invoice-dollar"></i> Close Register
@@ -223,31 +228,32 @@ window.views.counter = {
             </div>
           </div>
 
-          <!-- Card 4: Card Swipes -->
-          <div class="rep-kpi-card counter-kpi-card counter-kpi-interactive" id="counter-card-card" title="Click to filter Card bills">
-            <div class="dash-kpi-icon-wrap rep-ring-cyan">
-              <i class="fa-solid fa-credit-card"></i>
+          <!-- Card 4: Swiggy & Zomato Collection Tracker -->
+          <div class="rep-kpi-card counter-kpi-card counter-kpi-interactive" id="counter-card-card" title="Click to filter Swiggy &amp; Zomato orders">
+            <div class="dash-kpi-icon-wrap rep-ring-cyan" style="background: #fff7ed; color: #ea580c; border-color: #fed7aa;">
+              <i class="fa-solid fa-motorcycle"></i>
             </div>
             <div class="rep-kpi-info">
-              <div class="rep-kpi-val" id="counter-card-sales" style="color: #0284c7;">₹0</div>
-              <div class="rep-kpi-label">Card Swipes (POS)</div>
+              <div class="rep-kpi-val" id="counter-card-sales" style="color: #ea580c;">₹0</div>
+              <div class="rep-kpi-label">Swiggy &amp; Zomato Collection</div>
               <div class="rep-kpi-badges">
-                <span class="dash-sub-pill pill-neutral" id="counter-card-pct-pill">0% of total</span>
-                <span class="dash-sub-pill pill-neutral" id="counter-aov-sub">Avg ₹0/bill</span>
+                <span class="dash-sub-pill pill-neutral" id="counter-card-pct-pill">S: 0 · Z: 0 orders</span>
+                <span class="dash-sub-pill pill-neutral" id="counter-aov-sub">S ₹0 · Z ₹0</span>
               </div>
             </div>
           </div>
 
-          <!-- Card 5: Cash Drawer Balance & Tally Status -->
-          <div class="rep-kpi-card counter-kpi-card counter-kpi-interactive" id="counter-drawer-card" style="cursor: pointer;" title="Click to view Cash Drawer Reconciliation">
-            <div class="dash-kpi-icon-wrap rep-ring-amber" id="counter-drawer-icon">
-              <i class="fa-solid fa-vault"></i>
+          <!-- Card 5: Total Food Cost (Direct Counter + Swiggy/Zomato Kitchen COGS) -->
+          <div class="rep-kpi-card counter-kpi-card" id="counter-card-food-cost" title="Total Food Cost = Direct Counter COGS + Swiggy &amp; Zomato Kitchen COGS">
+            <div class="dash-kpi-icon-wrap rep-ring-amber" style="background: #fef3c7; color: #b45309; border-color: #fde68a;">
+              <i class="fa-solid fa-fire-burner"></i>
             </div>
             <div class="rep-kpi-info">
-              <div class="rep-kpi-val" id="counter-drawer-expected" style="color: #b45309;">₹0</div>
-              <div class="rep-kpi-label">Drawer Expected vs Tally</div>
+              <div class="rep-kpi-val" id="counter-food-cost-val" style="color: #b45309;">₹0</div>
+              <div class="rep-kpi-label">Total Food Cost</div>
               <div class="rep-kpi-badges">
-                <span class="growth-tag growth-up" id="counter-drawer-status-badge">Balanced</span>
+                <span class="dash-sub-pill pill-neutral" id="counter-pos-cost-pill">POS: ₹0</span>
+                <span class="dash-sub-pill pill-neutral" id="counter-sz-cost-pill" style="color: #ea580c;">S/Z: ₹0</span>
               </div>
             </div>
           </div>
@@ -273,9 +279,9 @@ window.views.counter = {
                 <span style="width: 7px; height: 7px; border-radius: 50%; background: #8b5cf6;"></span>
                 UPI QR: <strong id="ribbon-upi-pct" style="color: #7c3aed;">0% (₹0)</strong>
               </span>
-              <span style="font-size: 11.5px; font-weight: 750; color: #0284c7; background: #f0f9ff; border: 1px solid #bae6fd; padding: 4px 10px; border-radius: 20px; display: inline-flex; align-items: center; gap: 5px;">
-                <span style="width: 7px; height: 7px; border-radius: 50%; background: #0284c7;"></span>
-                Card: <strong id="ribbon-card-pct" style="color: #0284c7;">0% (₹0)</strong>
+              <span style="font-size: 11.5px; font-weight: 750; color: #c2410c; background: #fff7ed; border: 1px solid #fed7aa; padding: 4px 10px; border-radius: 20px; display: inline-flex; align-items: center; gap: 5px;">
+                <span style="width: 7px; height: 7px; border-radius: 50%; background: #ea580c;"></span>
+                Swiggy/Zomato: <strong id="ribbon-card-pct" style="color: #c2410c;">0 orders (₹0)</strong>
               </span>
             </div>
           </div>
@@ -348,8 +354,8 @@ window.views.counter = {
   bindGlobalEvents() {
     const datePicker = document.getElementById("counter-date-picker");
     const btnRefresh = document.getElementById("btn-counter-refresh");
-    const drawerCard = document.getElementById("counter-drawer-card");
     const btnExpense = document.getElementById("btn-counter-expense");
+    const btnAggPayout = document.getElementById("btn-counter-agg-payout");
     const btnExportCsv = document.getElementById("btn-export-csv");
     const btnPrintSummary = document.getElementById("btn-print-daysummary");
     const btnCloseShift = document.getElementById("btn-counter-close-shift");
@@ -372,7 +378,6 @@ window.views.counter = {
     if (tabDrawer) tabDrawer.onclick = () => switchSubTab("drawer");
     if (tabVelocity) tabVelocity.onclick = () => switchSubTab("velocity");
     if (tabShifts) tabShifts.onclick = () => switchSubTab("shifts");
-    if (drawerCard) drawerCard.onclick = () => switchSubTab("drawer");
 
     // Interactive KPI Card Shortcuts -> jump & filter bills cleanly
     const filterByCard = (chip) => {
@@ -390,7 +395,17 @@ window.views.counter = {
     if (totalCard) totalCard.onclick = () => filterByCard("all");
     if (cashCard) cashCard.onclick = () => filterByCard("cash");
     if (upiCard) upiCard.onclick = () => filterByCard("upi");
-    if (cardCard) cardCard.onclick = () => filterByCard("card");
+    if (cardCard) cardCard.onclick = () => filterByCard("aggregator");
+    if (btnAggPayout) {
+      btnAggPayout.onclick = () => {
+        if (window.views && window.views.reports && typeof window.views.reports.openAggregatorPayoutModal === "function") {
+          window.views.reports.openAggregatorPayoutModal(() => this.render());
+        } else if (window.app && typeof window.app.switchView === "function") {
+          if (window.views && window.views.reports) window.views.reports.activeTab = "aggregators";
+          window.app.switchView("reports");
+        }
+      };
+    }
 
     // Quick Time Presets
     document.querySelectorAll(".counter-time-pill").forEach(pill => {
@@ -572,7 +587,13 @@ window.views.counter = {
     const validOrders = periodOrders.filter(o => o.status !== "Cancelled");
     const cancelledOrders = periodOrders.filter(o => o.status === "Cancelled");
 
-    // Dynamic Multi-Payment Attribution (Cash, UPI, Card, Split)
+    const isAggOrd = (o) => (window.db && typeof window.db.isAggregatorOrder === "function")
+      ? window.db.isAggregatorOrder(o)
+      : ["swiggy", "zomato"].includes(String((o && o.paymentMethod) || "").toLowerCase());
+    const directValidOrders = validOrders.filter(o => !isAggOrd(o));
+    const aggValidOrders = validOrders.filter(o => isAggOrd(o));
+
+    // Dynamic Multi-Payment Attribution (Direct Cash/UPI + legacy Card/Split; Swiggy/Zomato excluded from Sales/Bill Count)
     let cashSales = 0;
     let upiSales = 0;
     let cardSales = 0;
@@ -580,7 +601,7 @@ window.views.counter = {
     let upiBillsCount = 0;
     let cardBillsCount = 0;
 
-    validOrders.forEach(o => {
+    directValidOrders.forEach(o => {
       const pm = (o.paymentMethod || "Cash").toLowerCase();
       const tot = Number(o.total) || 0;
       if (pm === "cash") {
@@ -608,12 +629,26 @@ window.views.counter = {
       }
     });
 
-    const netSales = validOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+    const netSales = directValidOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
     const fin = (window.db && typeof window.db.calculateOrdersFinancials === "function")
       ? window.db.calculateOrdersFinancials(validOrders)
-      : { grossProfit: Math.round(netSales * 0.68), totalCOGS: Math.round(netSales * 0.32) };
-    const grossDishProfit = Math.round(fin.grossProfit || 0);
-    const avgTicketVal = validOrders.length > 0 ? Math.round(netSales / validOrders.length) : 0;
+      : { grossProfit: Math.round(netSales * 0.68), totalCOGS: Math.round(netSales * 0.32), directCOGS: Math.round(netSales * 0.32), aggregatorCOGS: 0, swiggyOrdersCount: 0, zomatoOrdersCount: 0 };
+    const directCOGSVal = Math.round(fin.directCOGS !== undefined ? fin.directCOGS : (fin.totalCOGS || 0));
+    const grossDishProfit = Math.max(0, Math.round((fin.netSales !== undefined ? fin.netSales : netSales) - directCOGSVal));
+    const aggCOGS = Math.round(fin.aggregatorCOGS || 0);
+    const totalFoodCost = Math.round(fin.totalCOGS !== undefined ? fin.totalCOGS : (directCOGSVal + aggCOGS));
+    const swiggyCnt = Number(fin.swiggyOrdersCount) || aggValidOrders.filter(o => String(o.paymentMethod || "").toLowerCase() === "swiggy").length;
+    const zomatoCnt = Number(fin.zomatoOrdersCount) || aggValidOrders.filter(o => String(o.paymentMethod || "").toLowerCase() === "zomato").length;
+    const swiggyMenuVal = Math.round(fin.swiggyMenuValue !== undefined
+      ? fin.swiggyMenuValue
+      : aggValidOrders.filter(o => String(o.paymentMethod || "").toLowerCase() === "swiggy").reduce((s, o) => s + (Number(o.total) || 0), 0));
+    const zomatoMenuVal = Math.round(fin.zomatoMenuValue !== undefined
+      ? fin.zomatoMenuValue
+      : aggValidOrders.filter(o => String(o.paymentMethod || "").toLowerCase() === "zomato").reduce((s, o) => s + (Number(o.total) || 0), 0));
+    const aggMenuTotal = Math.round(fin.aggregatorMenuValue !== undefined
+      ? fin.aggregatorMenuValue
+      : (swiggyMenuVal + zomatoMenuVal));
+    const avgTicketVal = directValidOrders.length > 0 ? Math.round(netSales / directValidOrders.length) : 0;
 
     // Percentage shares
     const cashPct = netSales > 0 ? Math.round((cashSales / netSales) * 100) : 0;
@@ -640,13 +675,19 @@ window.views.counter = {
     const cardCountEl = document.getElementById("counter-card-count");
     const cardPctPill = document.getElementById("counter-card-pct-pill");
     const aovSubEl = document.getElementById("counter-aov-sub");
+    const foodCostEl = document.getElementById("counter-food-cost-val");
+    const posCostPill = document.getElementById("counter-pos-cost-pill");
+    const szCostPill = document.getElementById("counter-sz-cost-pill");
     const digitalShareBadge = document.getElementById("counter-digital-share-badge");
     const pulseHintEl = document.getElementById("counter-pulse-orders-hint");
 
     if (totalEl) totalEl.textContent = `${currency}${Math.round(netSales).toLocaleString("en-IN")}`;
-    if (ordersEl) ordersEl.textContent = `${validOrders.length} valid bills placed`;
-    if (activePill) activePill.innerHTML = `<i class="fa-solid fa-receipt"></i> ${validOrders.length} Bills`;
-    if (grossProfitPill) grossProfitPill.innerHTML = `<i class="fa-solid fa-coins"></i> +${currency}${grossDishProfit.toLocaleString("en-IN")} Profit`;
+    if (ordersEl) ordersEl.textContent = `${directValidOrders.length} valid bills placed`;
+    if (activePill) activePill.innerHTML = `<i class="fa-solid fa-receipt"></i> ${directValidOrders.length} Bills`;
+    if (grossProfitPill) {
+      const pSign = grossDishProfit >= 0 ? "+" : "-";
+      grossProfitPill.innerHTML = `<i class="fa-solid fa-coins"></i> ${pSign}${currency}${Math.abs(grossDishProfit).toLocaleString("en-IN")} Profit`;
+    }
     if (voidPill) {
       if (cancelledOrders.length > 0) {
         voidPill.style.display = "inline-flex";
@@ -664,12 +705,15 @@ window.views.counter = {
     if (upiCountEl) upiCountEl.textContent = `${upiBillsCount} bills`;
     if (upiPctPill) upiPctPill.textContent = `${upiPct}% share`;
 
-    if (cardEl) cardEl.textContent = `${currency}${Math.round(cardSales).toLocaleString("en-IN")}`;
-    if (cardCountEl) cardCountEl.textContent = `${cardBillsCount} bills`;
-    if (cardPctPill) cardPctPill.textContent = `${cardPct}% share`;
-    if (aovSubEl) aovSubEl.textContent = `AOV ${currency}${avgTicketVal.toLocaleString("en-IN")}`;
+    if (cardEl) cardEl.textContent = `${currency}${aggMenuTotal.toLocaleString("en-IN")}`;
+    if (cardCountEl) cardCountEl.textContent = `${aggValidOrders.length} orders`;
+    if (cardPctPill) cardPctPill.textContent = `S: ${swiggyCnt} · Z: ${zomatoCnt} orders`;
+    if (aovSubEl) aovSubEl.textContent = `S ${currency}${swiggyMenuVal.toLocaleString("en-IN")} · Z ${currency}${zomatoMenuVal.toLocaleString("en-IN")}`;
+    if (foodCostEl) foodCostEl.textContent = `${currency}${totalFoodCost.toLocaleString("en-IN")}`;
+    if (posCostPill) posCostPill.textContent = `POS: ${currency}${directCOGSVal.toLocaleString("en-IN")}`;
+    if (szCostPill) szCostPill.textContent = `S/Z: ${currency}${aggCOGS.toLocaleString("en-IN")}`;
     if (digitalShareBadge) digitalShareBadge.textContent = `${digitalPct}% Cashless`;
-    if (pulseHintEl) pulseHintEl.textContent = `${validOrders.length} active bills · Avg ticket ${currency}${avgTicketVal.toLocaleString("en-IN")}`;
+    if (pulseHintEl) pulseHintEl.textContent = `${directValidOrders.length} POS bills · Avg ${currency}${avgTicketVal.toLocaleString("en-IN")}${aggValidOrders.length > 0 ? ` · ${aggValidOrders.length} Swiggy/Zomato (${currency}${aggMenuTotal.toLocaleString("en-IN")})` : ""}`;
 
     // Update Visual Payment Split Ribbon
     const ribbonCash = document.getElementById("ribbon-bar-cash");
@@ -684,7 +728,7 @@ window.views.counter = {
     if (ribbonCard) ribbonCard.style.width = `${cardPct}%`;
     if (ribbonCashPct) ribbonCashPct.textContent = `${cashPct}% (₹${Math.round(cashSales).toLocaleString("en-IN")})`;
     if (ribbonUpiPct) ribbonUpiPct.textContent = `${upiPct}% (₹${Math.round(upiSales).toLocaleString("en-IN")})`;
-    if (ribbonCardPct) ribbonCardPct.textContent = `${cardPct}% (₹${Math.round(cardSales).toLocaleString("en-IN")})`;
+    if (ribbonCardPct) ribbonCardPct.textContent = `${aggValidOrders.length} orders (${currency}${aggMenuTotal.toLocaleString("en-IN")} · Cost ${currency}${aggCOGS.toLocaleString("en-IN")})`;
 
     this.recalculateDrawerMath();
   },
@@ -726,7 +770,8 @@ window.views.counter = {
     const validOrders = periodOrders.filter(o => o.status !== "Cancelled");
     const cashCount = validOrders.filter(o => (o.paymentMethod || "Cash").toLowerCase() === "cash").length;
     const upiCount = validOrders.filter(o => (o.paymentMethod || "").toLowerCase() === "upi").length;
-    const cardCount = validOrders.filter(o => (o.paymentMethod || "").toLowerCase() === "card").length;
+    const swiggyCount = validOrders.filter(o => (o.paymentMethod || "").toLowerCase() === "swiggy").length;
+    const zomatoCount = validOrders.filter(o => (o.paymentMethod || "").toLowerCase() === "zomato").length;
     const dineInCount = validOrders.filter(o => (o.type || "Dine-in") === "Dine-in").length;
     const takeawayCount = validOrders.filter(o => (o.type || "Dine-in") === "Takeaway").length;
     const voidCount = periodOrders.filter(o => o.status === "Cancelled").length;
@@ -773,8 +818,12 @@ window.views.counter = {
             <i class="fa-solid fa-qrcode" style="color: #7c3aed;"></i> UPI QR <span class="chip-badge">${upiCount}</span>
           </button>
 
-          <button type="button" class="counter-quick-chip ${this.quickFilterChip === 'card' ? 'active' : ''}" data-chip="card">
-            <i class="fa-solid fa-credit-card" style="color: #2563eb;"></i> Card <span class="chip-badge">${cardCount}</span>
+          <button type="button" class="counter-quick-chip ${this.quickFilterChip === 'swiggy' ? 'active' : ''}" data-chip="swiggy">
+            <i class="fa-solid fa-motorcycle" style="color: #ea580c;"></i> Swiggy <span class="chip-badge">${swiggyCount}</span>
+          </button>
+
+          <button type="button" class="counter-quick-chip ${this.quickFilterChip === 'zomato' ? 'active' : ''}" data-chip="zomato">
+            <i class="fa-solid fa-utensils" style="color: #e11d48;"></i> Zomato <span class="chip-badge">${zomatoCount}</span>
           </button>
 
           <button type="button" class="counter-quick-chip ${this.quickFilterChip === 'dinein' ? 'active' : ''}" data-chip="dinein">
@@ -930,6 +979,12 @@ window.views.counter = {
       orders = orders.filter(o => o.status !== "Cancelled" && (o.paymentMethod || "Cash").toLowerCase() === "cash");
     } else if (this.quickFilterChip === "upi") {
       orders = orders.filter(o => o.status !== "Cancelled" && (o.paymentMethod || "").toLowerCase() === "upi");
+    } else if (this.quickFilterChip === "swiggy") {
+      orders = orders.filter(o => o.status !== "Cancelled" && (o.paymentMethod || "").toLowerCase() === "swiggy");
+    } else if (this.quickFilterChip === "zomato") {
+      orders = orders.filter(o => o.status !== "Cancelled" && (o.paymentMethod || "").toLowerCase() === "zomato");
+    } else if (this.quickFilterChip === "aggregator") {
+      orders = orders.filter(o => o.status !== "Cancelled" && ["swiggy", "zomato"].includes((o.paymentMethod || "").toLowerCase()));
     } else if (this.quickFilterChip === "card") {
       orders = orders.filter(o => o.status !== "Cancelled" && (o.paymentMethod || "").toLowerCase() === "card");
     } else if (this.quickFilterChip === "dinein") {
@@ -1020,22 +1075,26 @@ window.views.counter = {
     const esc = window.escapeHtml || ((s) => String(s || "").replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])));
 
     const orders = this.getVisibleFilteredOrders();
+    const isAggOrd = (o) => (window.db && typeof window.db.isAggregatorOrder === "function")
+      ? window.db.isAggregatorOrder(o)
+      : ["swiggy", "zomato"].includes(String((o && o.paymentMethod) || "").toLowerCase());
     const activeMatching = orders.filter(o => o.status !== "Cancelled");
-    const totalMatching = activeMatching.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+    const activeDirectMatching = activeMatching.filter(o => !isAggOrd(o));
+    const totalMatching = activeDirectMatching.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
     const finMatching = (window.db && typeof window.db.calculateOrdersFinancials === "function")
       ? window.db.calculateOrdersFinancials(activeMatching)
-      : { grossProfit: Math.round(totalMatching * 0.68) };
+      : { grossProfit: Math.round(totalMatching * 0.68), aggregatorCOGS: 0 };
     const matchingProfit = Math.round(finMatching.grossProfit || 0);
-    const matchingAov = activeMatching.length > 0 ? Math.round(totalMatching / activeMatching.length) : 0;
+    const matchingAov = activeDirectMatching.length > 0 ? Math.round(totalMatching / activeDirectMatching.length) : 0;
 
     const countEl = document.getElementById("counter-records-count");
     const amountEl = document.getElementById("counter-records-amount");
     const profitEl = document.getElementById("counter-records-profit");
     const aovEl = document.getElementById("counter-records-aov");
 
-    if (countEl) countEl.textContent = `${orders.length} (${activeMatching.length} active)`;
+    if (countEl) countEl.textContent = `${orders.length} (${activeDirectMatching.length} POS)`;
     if (amountEl) amountEl.textContent = `${currency}${Math.round(totalMatching).toLocaleString("en-IN")}`;
-    if (profitEl) profitEl.textContent = `+${currency}${matchingProfit.toLocaleString("en-IN")}`;
+    if (profitEl) profitEl.textContent = `${matchingProfit >= 0 ? "+" : "-"}${currency}${Math.abs(matchingProfit).toLocaleString("en-IN")}`;
     if (aovEl) aovEl.textContent = `${currency}${matchingAov.toLocaleString("en-IN")}`;
 
     const tbody = document.getElementById("counter-orders-table-body");
@@ -1070,9 +1129,14 @@ window.views.counter = {
       if (o.status === "Cancelled") statusBadge = "badge-cancelled";
 
       const pm = (o.paymentMethod || "Cash").toLowerCase();
+      const isAggRow = pm === "swiggy" || pm === "zomato";
       let payBadge = `<span style="background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; padding: 2px 7px; border-radius: 8px; font-size: 11px; font-weight: 800;"><i class="fa-solid fa-money-bill"></i> Cash</span>`;
       if (pm === "upi") {
         payBadge = `<span style="background: #f5f3ff; color: #7c3aed; border: 1px solid #ddd6fe; padding: 2px 7px; border-radius: 8px; font-size: 11px; font-weight: 800;"><i class="fa-solid fa-qrcode"></i> UPI</span>`;
+      } else if (pm === "swiggy") {
+        payBadge = `<span style="background: #fff7ed; color: #ea580c; border: 1px solid #fed7aa; padding: 2px 7px; border-radius: 8px; font-size: 11px; font-weight: 800;"><i class="fa-solid fa-motorcycle"></i> Swiggy</span>`;
+      } else if (pm === "zomato") {
+        payBadge = `<span style="background: #fff1f2; color: #e11d48; border: 1px solid #fecdd3; padding: 2px 7px; border-radius: 8px; font-size: 11px; font-weight: 800;"><i class="fa-solid fa-utensils"></i> Zomato</span>`;
       } else if (pm === "card") {
         payBadge = `<span style="background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe; padding: 2px 7px; border-radius: 8px; font-size: 11px; font-weight: 800;"><i class="fa-solid fa-credit-card"></i> Card</span>`;
       }
@@ -1095,7 +1159,8 @@ window.views.counter = {
       const billFin = !isCancelled && window.db && typeof window.db.calculateOrdersFinancials === "function"
         ? window.db.calculateOrdersFinancials([o])
         : null;
-      const billProfit = billFin ? Math.round(billFin.grossProfit || 0) : Math.round((Number(o.total) || 0) * 0.68);
+      const billCost = billFin ? Math.round(billFin.totalCOGS || 0) : Math.round(Number(o.totalCOGS) || (Number(o.total) || 0) * 0.32);
+      const billProfit = isAggRow ? 0 : (billFin ? Math.round(billFin.grossProfit || 0) : Math.round((Number(o.total) || 0) * 0.68));
       const nextStepLabel = o.status === "Pending" ? "Start" : o.status === "Preparing" ? "Ready" : o.status === "Ready" ? "Done" : "";
 
       // Expanded items row preview
@@ -1104,7 +1169,7 @@ window.views.counter = {
           <td colspan="10" style="padding: 12px 18px; border-top: none; border-bottom: 2px solid #cbd5e1;">
             <div style="background: #ffffff; border: 1px solid var(--border-color); border-radius: 10px; padding: 12px 16px;">
               <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px dashed var(--border-color); padding-bottom: 6px; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
-                <span style="font-size: 12px; font-weight: 800; color: #2563eb;">Itemized Bill Breakdown · <span style="color: #059669;">Est. Dish Profit +${currency}${billProfit.toLocaleString("en-IN")}</span></span>
+                <span style="font-size: 12px; font-weight: 800; color: #2563eb;">Itemized Bill Breakdown · ${isAggRow ? `<span style="color:#ea580c;">Kitchen Cost ${currency}${billCost.toLocaleString("en-IN")} (Non-POS · Pending Weekly Payout)</span>` : `<span style="color: #059669;">Est. Dish Profit +${currency}${billProfit.toLocaleString("en-IN")}</span>`}</span>
                 <span style="font-size: 11px; color: var(--text-muted);">Timestamp: ${new Date(o.createdAt).toLocaleString("en-IN")}</span>
               </div>
               <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px;">
@@ -1152,10 +1217,12 @@ window.views.counter = {
           <td>${payBadge}</td>
           <td>${discTag}</td>
           <td style="text-align: right;">
-            <div style="font-weight: 900; color: ${isCancelled ? '#94a3b8' : '#2563eb'}; font-size: 14px; ${isCancelled ? 'text-decoration: line-through;' : ''}">
+            <div style="font-weight: 900; color: ${isCancelled ? '#94a3b8' : isAggRow ? '#ea580c' : '#2563eb'}; font-size: 14px; ${isCancelled ? 'text-decoration: line-through;' : ''}">
               ${currency}${Number(o.total || 0).toFixed(2)}
             </div>
-            ${!isCancelled ? `<div style="font-size: 10px; font-weight: 800; color: #059669;">+${currency}${billProfit.toLocaleString("en-IN")} profit</div>` : ''}
+            ${!isCancelled ? (isAggRow
+              ? `<div style="font-size: 10px; font-weight: 800; color: #b45309;">Cost ${currency}${billCost.toLocaleString("en-IN")} · Non-POS</div>`
+              : `<div style="font-size: 10px; font-weight: 800; color: #059669;">+${currency}${billProfit.toLocaleString("en-IN")} profit</div>`) : ''}
           </td>
           <td><span class="badge ${statusBadge}">${esc(o.status || "Pending")}</span></td>
           <td style="text-align: center;" onclick="event.stopPropagation();">
@@ -1589,7 +1656,10 @@ window.views.counter = {
     const currency = settings.currencySymbol || "₹";
 
     const periodOrders = this.getFilteredOrdersByPeriod(allOrders);
-    const validOrders = periodOrders.filter(o => o.status !== "Cancelled");
+    const isAggClose = (o) => (window.db && typeof window.db.isAggregatorOrder === "function")
+      ? window.db.isAggregatorOrder(o)
+      : ["swiggy", "zomato"].includes(String((o && o.paymentMethod) || "").toLowerCase());
+    const validOrders = periodOrders.filter(o => o.status !== "Cancelled" && !isAggClose(o));
 
     // Cash Sales (with Split payments support)
     let cashSales = 0;
@@ -1647,10 +1717,6 @@ window.views.counter = {
     const meterLabelEl = document.getElementById("tally-meter-label");
     const meterFillEl = document.getElementById("tally-meter-fill");
 
-    // KPI Card 5 elements
-    const kpiExpectedEl = document.getElementById("counter-drawer-expected");
-    const kpiStatusBadge = document.getElementById("counter-drawer-status-badge");
-
     if (floatEl) floatEl.textContent = `${currency}${openingFloat.toLocaleString("en-IN")}`;
     if (cashSalesEl) cashSalesEl.textContent = `${currency}${Math.round(cashSales).toLocaleString("en-IN")}`;
     if (cashBillsCountEl) cashBillsCountEl.textContent = `${cashBillsCount} cash orders`;
@@ -1658,7 +1724,6 @@ window.views.counter = {
     if (expenseCountEl) expenseCountEl.textContent = `${periodExpenses.length} cash payouts`;
     if (expectedEl) expectedEl.textContent = `${currency}${Math.round(expectedCash).toLocaleString("en-IN")}`;
     if (actualEl) actualEl.textContent = `${currency}${Math.round(actualCash).toLocaleString("en-IN")}`;
-    if (kpiExpectedEl) kpiExpectedEl.textContent = `${currency}${Math.round(expectedCash).toLocaleString("en-IN")}`;
     if (meterLabelEl && meterFillEl) {
       const pctCov = expectedCash > 0 ? Math.min(100, Math.round((actualCash / expectedCash) * 100)) : (actualCash > 0 ? 100 : 0);
       meterFillEl.style.width = `${pctCov}%`;
@@ -1702,53 +1767,24 @@ window.views.counter = {
         diffBadgeEl.style.color = "#64748b";
         diffDescEl.textContent = "Enter counted notes below";
         diffCardEl.style.borderColor = "var(--border-color)";
-
-        if (kpiStatusBadge) {
-          kpiStatusBadge.className = "growth-tag";
-          kpiStatusBadge.style.background = "#f1f5f9";
-          kpiStatusBadge.style.color = "#64748b";
-          kpiStatusBadge.style.borderColor = "#e2e8f0";
-          kpiStatusBadge.innerHTML = `<i class="fa-solid fa-clock"></i> Uncounted`;
-        }
       } else if (variance === 0) {
         diffBadgeEl.textContent = "PERFECT MATCH";
         diffBadgeEl.style.background = "#ecfdf5";
         diffBadgeEl.style.color = "#059669";
         diffDescEl.textContent = "Cash drawer perfectly balanced!";
         diffCardEl.style.borderColor = "#10b981";
-
-        if (kpiStatusBadge) {
-          kpiStatusBadge.className = "growth-tag growth-up";
-          kpiStatusBadge.innerHTML = `<i class="fa-solid fa-check"></i> Balanced`;
-        }
       } else if (variance > 0) {
         diffBadgeEl.textContent = `+${currency}${Math.abs(variance)} SURPLUS`;
         diffBadgeEl.style.background = "#eff6ff";
         diffBadgeEl.style.color = "#2563eb";
         diffDescEl.textContent = "Physical cash is higher than register";
         diffCardEl.style.borderColor = "#3b82f6";
-
-        if (kpiStatusBadge) {
-          kpiStatusBadge.className = "growth-tag";
-          kpiStatusBadge.style.background = "#eff6ff";
-          kpiStatusBadge.style.color = "#2563eb";
-          kpiStatusBadge.style.borderColor = "#bfdbfe";
-          kpiStatusBadge.innerHTML = `<i class="fa-solid fa-arrow-up"></i> +₹${Math.abs(variance)} Surplus`;
-        }
       } else {
         diffBadgeEl.textContent = `-${currency}${Math.abs(variance)} SHORTAGE`;
         diffBadgeEl.style.background = "#fef2f2";
         diffBadgeEl.style.color = "#dc2626";
         diffDescEl.textContent = "Drawer cash has a shortfall!";
         diffCardEl.style.borderColor = "#ef4444";
-
-        if (kpiStatusBadge) {
-          kpiStatusBadge.className = "growth-tag growth-down";
-          kpiStatusBadge.style.background = "#fef2f2";
-          kpiStatusBadge.style.color = "#dc2626";
-          kpiStatusBadge.style.borderColor = "#fecaca";
-          kpiStatusBadge.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> -₹${Math.abs(variance)} Short`;
-        }
       }
     }
   },
@@ -1762,7 +1798,10 @@ window.views.counter = {
     const currency = settings.currencySymbol || "₹";
 
     const periodOrders = this.getFilteredOrdersByPeriod(allOrders);
-    const validOrders = periodOrders.filter(o => o.status !== "Cancelled");
+    const isAggClose = (o) => (window.db && typeof window.db.isAggregatorOrder === "function")
+      ? window.db.isAggregatorOrder(o)
+      : ["swiggy", "zomato"].includes(String((o && o.paymentMethod) || "").toLowerCase());
+    const validOrders = periodOrders.filter(o => o.status !== "Cancelled" && !isAggClose(o));
     const netSales = validOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
 
     const avgTicket = validOrders.length > 0 ? Math.round(netSales / validOrders.length) : 0;
@@ -1957,14 +1996,19 @@ window.views.counter = {
       hourOrdersMap[h] = [];
     });
 
+    const isAggVel = (o) => (window.db && typeof window.db.isAggregatorOrder === "function")
+      ? window.db.isAggregatorOrder(o)
+      : ["swiggy", "zomato"].includes(String((o && o.paymentMethod) || "").toLowerCase());
+
     validOrders.forEach(o => {
       if (!o.createdAt) return;
       const h = new Date(o.createdAt).getHours();
       if (hourCounts[h] !== undefined) {
+        hourOrdersMap[h].push(o);
+        if (isAggVel(o)) return;
         const tot = Number(o.total) || 0;
         hourCounts[h]++;
         hourSales[h] += tot;
-        hourOrdersMap[h].push(o);
         const pm = (o.paymentMethod || "Cash").toLowerCase();
         if (pm === "cash") hourCash[h] += tot;
         else if (pm === "split" && o.splitDetails) {
@@ -2222,7 +2266,10 @@ window.views.counter = {
     const currency = settings.currencySymbol || "₹";
 
     const periodOrders = this.getFilteredOrdersByPeriod(allOrders);
-    const validOrders = periodOrders.filter(o => o.status !== "Cancelled");
+    const isAggClose = (o) => (window.db && typeof window.db.isAggregatorOrder === "function")
+      ? window.db.isAggregatorOrder(o)
+      : ["swiggy", "zomato"].includes(String((o && o.paymentMethod) || "").toLowerCase());
+    const validOrders = periodOrders.filter(o => o.status !== "Cancelled" && !isAggClose(o));
 
     const netSales = validOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
     const cashOrders = validOrders.filter(o => (o.paymentMethod || "Cash").toLowerCase() === "cash");
@@ -2380,7 +2427,7 @@ window.views.counter = {
 
         <div>
           <label style="font-weight: 700; color: var(--text-dark); display: block; margin-bottom: 6px;">Select New Payment Mode:</label>
-          <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;">
+          <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px;">
             <label style="border: 1.5px solid ${currentMode === 'Cash' ? '#10b981' : 'var(--border-color)'}; padding: 10px; border-radius: 10px; text-align: center; cursor: pointer; background: ${currentMode === 'Cash' ? '#ecfdf5' : '#fff'};">
               <input type="radio" name="new-pay-mode" value="Cash" ${currentMode === 'Cash' ? 'checked' : ''} style="margin-right: 4px;">
               <strong>Cash</strong>
@@ -2389,15 +2436,19 @@ window.views.counter = {
               <input type="radio" name="new-pay-mode" value="UPI" ${currentMode === 'UPI' ? 'checked' : ''} style="margin-right: 4px;">
               <strong>UPI QR</strong>
             </label>
-            <label style="border: 1.5px solid ${currentMode === 'Card' ? '#2563eb' : 'var(--border-color)'}; padding: 10px; border-radius: 10px; text-align: center; cursor: pointer; background: ${currentMode === 'Card' ? '#eff6ff' : '#fff'};">
-              <input type="radio" name="new-pay-mode" value="Card" ${currentMode === 'Card' ? 'checked' : ''} style="margin-right: 4px;">
-              <strong>Card</strong>
+            <label style="border: 1.5px solid ${currentMode === 'Swiggy' ? '#ea580c' : 'var(--border-color)'}; padding: 10px; border-radius: 10px; text-align: center; cursor: pointer; background: ${currentMode === 'Swiggy' ? '#fff7ed' : '#fff'};">
+              <input type="radio" name="new-pay-mode" value="Swiggy" ${currentMode === 'Swiggy' ? 'checked' : ''} style="margin-right: 4px;">
+              <strong style="color:#ea580c;">Swiggy</strong>
+            </label>
+            <label style="border: 1.5px solid ${currentMode === 'Zomato' ? '#e11d48' : 'var(--border-color)'}; padding: 10px; border-radius: 10px; text-align: center; cursor: pointer; background: ${currentMode === 'Zomato' ? '#fff1f2' : '#fff'};">
+              <input type="radio" name="new-pay-mode" value="Zomato" ${currentMode === 'Zomato' ? 'checked' : ''} style="margin-right: 4px;">
+              <strong style="color:#e11d48;">Zomato</strong>
             </label>
           </div>
         </div>
 
         <div style="font-size: 11px; color: var(--text-muted); background: #f8fafc; padding: 8px 12px; border-radius: 8px;">
-          <i class="fa-solid fa-circle-info" style="color: #2563eb;"></i> Changing this mode will immediately re-balance your Cash Drawer Register.
+          <i class="fa-solid fa-circle-info" style="color: #2563eb;"></i> Changing this mode immediately re-balances Cash Drawer &amp; Swiggy/Zomato Cost tracking.
         </div>
       </div>
     `;
@@ -2414,8 +2465,12 @@ window.views.counter = {
         const newMode = selectedRadio.value;
         if (newMode !== currentMode) {
           order.paymentMethod = newMode;
+          const isAggNew = newMode === "Swiggy" || newMode === "Zomato";
+          order.isAggregator = isAggNew;
+          order.platform = isAggNew ? newMode : null;
+          order.updatedAt = new Date().toISOString();
           window.db.set("orders", orders);
-          window.showToast(`Order #${order.orderNumber || order.id} updated to ${newMode}. Tally re-balanced!`, "success");
+          window.showToast(`Order #${order.orderNumber || order.id} updated to ${newMode}.`, "success");
           this.render();
         }
         return true;
@@ -2672,7 +2727,10 @@ window.views.counter = {
     const currency = settings.currencySymbol || "₹";
 
     const periodOrders = this.getFilteredOrdersByPeriod(allOrders);
-    const validOrders = periodOrders.filter(o => o.status !== "Cancelled");
+    const isAggClose = (o) => (window.db && typeof window.db.isAggregatorOrder === "function")
+      ? window.db.isAggregatorOrder(o)
+      : ["swiggy", "zomato"].includes(String((o && o.paymentMethod) || "").toLowerCase());
+    const validOrders = periodOrders.filter(o => o.status !== "Cancelled" && !isAggClose(o));
     const cancelledOrders = periodOrders.filter(o => o.status === "Cancelled");
 
     const grossSales = validOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);

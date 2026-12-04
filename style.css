@@ -15000,3 +15000,234 @@ table:not(.receipt-table) td,
   background: linear-gradient(135deg, #fffaf7 0%, #ffffff 100%) !important;
   box-shadow: 0 8px 20px -4px rgba(255, 122, 69, 0.22) !important;
 }
+
+/* =========================================================================
+   SWIGGY & ZOMATO AGGREGATOR BUTTONS, POS NOTICE & MARGIN DASHBOARD
+   ========================================================================= */
+.payment-btn-swiggy:hover {
+  background: #fff7ed !important;
+  color: #ea580c !important;
+  border-color: #fdba74 !important;
+}
+
+.payment-btn-swiggy.active {
+  background: linear-gradient(135deg, #fc8019 0%, #ea580c 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px rgba(234, 88, 12, 0.32) !important;
+}
+
+.payment-btn-zomato:hover {
+  background: #fff1f2 !important;
+  color: #e11d48 !important;
+  border-color: #fda4af !important;
+}
+
+.payment-btn-zomato.active {
+  background: linear-gradient(135deg, #e23744 0%, #be123c 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px rgba(225, 29, 72, 0.32) !important;
+}
+
+.pos-aggregator-info-box {
+  border-radius: 12px;
+  padding: 8px 11px;
+  margin-top: 4px;
+  border: 1.5px solid #fed7aa;
+  background: #fff7ed;
+}
+
+.pos-aggregator-info-box.zomato-mode {
+  border-color: #fecdd3;
+  background: #fff1f2;
+}
+
+.agg-cards-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.agg-margin-card {
+  border-radius: 16px;
+  border: 1.5px solid #e2e8f0;
+  overflow: hidden;
+  box-shadow: 0 4px 16px -4px rgba(15, 23, 42, 0.06);
+  display: flex;
+  flex-direction: column;
+}
+
+.agg-margin-card-head {
+  padding: 13px 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.agg-margin-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.agg-metric-cell {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 11px;
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.agg-metric-lbl {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+}
+
+.agg-metric-val {
+  font-size: 16px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.agg-margin-net-bar {
+  margin: 0 16px 16px 16px;
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  border: 1.5px solid #a7f3d0;
+  background: #ecfdf5;
+}
+
+.agg-margin-net-bar.neg {
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+
+@media (max-width: 900px) {
+  .agg-cards-two-col {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Dashboard Merged Swiggy & Zomato Margin + Manual Payout Card */
+.dash-agg-plat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.dash-agg-mini-card {
+  border: 1.5px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+}
+
+.dash-agg-mini-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 14px -5px rgba(15, 23, 42, 0.12);
+}
+
+.dash-agg-mini-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 8px;
+  font-size: 11px;
+}
+
+.dash-agg-mini-stats > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+}
+
+.dash-agg-mini-stats span {
+  color: #64748b;
+  font-weight: 600;
+  font-size: 10.5px;
+}
+
+.dash-agg-mini-stats strong {
+  color: #0f172a;
+  font-weight: 850;
+}
+
+.dash-agg-form-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 10px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dash-agg-plat-switch {
+  display: inline-flex;
+  background: #e2e8f0;
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.dash-agg-plat-pill {
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.dash-agg-plat-pill.active-swiggy {
+  background: #ea580c;
+  color: #ffffff;
+}
+
+.dash-agg-plat-pill.active-zomato {
+  background: #e11d48;
+  color: #ffffff;
+}
+
+.dash-agg-inputs-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.dash-agg-live-preview {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #334155;
+  background: #ffffff;
+  border: 1px dashed #cbd5e1;
+  border-radius: 8px;
+  padding: 6px 9px;
+}
+
+@media (max-width: 640px) {
+  .dash-agg-plat-grid,
+  .dash-agg-inputs-grid {
+    grid-template-columns: 1fr;
+  }
+}

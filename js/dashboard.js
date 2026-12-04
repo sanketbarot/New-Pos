@@ -32,6 +32,9 @@ window.views.dashboard = {
   recentBillsFilter: "all", // 'all' | 'active' | 'completed' | 'upi' | 'cash'
   recentBillsSort: "latest", // 'latest' | 'highest'
   recentBillsShowAll: false,
+  dashAggPlatform: "Swiggy", // 'Swiggy' | 'Zomato'
+  dashAggFromDate: null,
+  dashAggToDate: null,
 
   // Auto-Refresh Timers
   autoRefreshEnabled: true,
@@ -378,15 +381,23 @@ window.views.dashboard = {
     const profitSeries = [];
     const billsSeries = [];
 
+    const isAggOrder = (o) => (window.db && typeof window.db.isAggregatorOrder === "function")
+      ? window.db.isAggregatorOrder(o)
+      : ["swiggy", "zomato"].includes(String((o && o.paymentMethod) || "").toLowerCase());
+
     days.forEach(dStr => {
       const dayOrds = (orders || []).filter(o => o && o.status !== "Cancelled" && this.getOrderLocalDateStr(o) === dStr);
-      const sales = dayOrds.reduce((s, o) => s + (Number(o.total) || 0), 0);
+      const directDayOrds = dayOrds.filter(o => !isAggOrder(o));
+      const sales = directDayOrds.reduce((s, o) => s + (Number(o.total) || 0), 0);
+      const settledPayout = (window.db && typeof window.db.getAggregatorSettlementsSummary === "function")
+        ? (Number(window.db.getAggregatorSettlementsSummary(dStr, dStr).totalPayout) || 0)
+        : 0;
       const fin = (window.db && window.db.calculateOrdersFinancials) ? window.db.calculateOrdersFinancials(dayOrds) : null;
       const cogs = fin ? fin.totalCOGS : (sales * 0.32);
       const dayExp = (expenses || []).filter(e => this.getOrderLocalDateStr(e) === dStr).reduce((s, e) => s + (Number(e.amount) || 0), 0);
       salesSeries.push(sales);
-      profitSeries.push(Math.max(0, sales - cogs - dayExp - dailyFixedCost));
-      billsSeries.push(dayOrds.length);
+      profitSeries.push(Math.max(0, (sales + settledPayout) - cogs - dayExp - dailyFixedCost));
+      billsSeries.push(directDayOrds.length);
     });
 
     const sEl = document.getElementById("dash-sales-sparkline");
@@ -475,7 +486,10 @@ window.views.dashboard = {
     });
 
     const fin = window.db.calculateOrdersFinancials(monthOrders);
-    const mtdGrossProfit = Math.max(0, Math.round(fin.netSales - fin.totalCOGS));
+    const mtdSettle = (typeof window.db.getAggregatorSettlementsSummary === "function")
+      ? window.db.getAggregatorSettlementsSummary(monthStartStr, todayStr)
+      : { totalPayout: 0 };
+    const mtdGrossProfit = Math.round((fin.netSales + (Number(mtdSettle.totalPayout) || 0)) - fin.totalCOGS);
     const mtdLoggedExp = Math.round(monthExpenses.reduce((s, e) => s + (Number(e.amount) || 0), 0));
     const mtdNetBeforeFixed = mtdGrossProfit - mtdLoggedExp;
 
@@ -740,14 +754,21 @@ window.views.dashboard = {
       expByDay.set(dStr, (expByDay.get(dStr) || 0) + (Number(e.amount) || 0));
     });
 
+    const isAggOrdFn = (o) => (window.db && typeof window.db.isAggregatorOrder === "function")
+      ? window.db.isAggregatorOrder(o)
+      : ["swiggy", "zomato"].includes(String((o && o.paymentMethod) || "").toLowerCase());
+
     const isDayProfitable = (dStr) => {
-      const dayOrders = ordersByDay.get(dStr);
-      if (!dayOrders || dayOrders.length === 0) return false;
-      const sales = dayOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
+      const dayOrders = ordersByDay.get(dStr) || [];
+      const daySettle = (window.db && typeof window.db.getAggregatorSettlementsSummary === "function")
+        ? (Number(window.db.getAggregatorSettlementsSummary(dStr, dStr).totalPayout) || 0)
+        : 0;
+      if (dayOrders.length === 0 && daySettle <= 0) return false;
+      const sales = dayOrders.filter(o => !isAggOrdFn(o)).reduce((s, o) => s + (Number(o.total) || 0), 0);
       const fin = (window.db && window.db.calculateOrdersFinancials) ? window.db.calculateOrdersFinancials(dayOrders) : null;
       const cogs = fin ? fin.totalCOGS : (sales * 0.32);
       const dayExp = expByDay.get(dStr) || 0;
-      return (sales - cogs - dayExp - dailyFixedCost) > 0;
+      return ((sales + daySettle) - cogs - dayExp - dailyFixedCost) > 0;
     };
 
     const formatLocal = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
@@ -853,10 +874,17 @@ window.views.dashboard = {
       return dStr && dStr >= monthStartStr && dStr <= todayStr;
     });
 
+    const isAggMtd = (o) => (window.db && typeof window.db.isAggregatorOrder === "function")
+      ? window.db.isAggregatorOrder(o)
+      : ["swiggy", "zomato"].includes(String((o && o.paymentMethod) || "").toLowerCase());
+    const directMonthOrders = monthOrders.filter(o => !isAggMtd(o));
     const fin = window.db.calculateOrdersFinancials(monthOrders);
+    const mtdSettle = (typeof window.db.getAggregatorSettlementsSummary === "function")
+      ? window.db.getAggregatorSettlementsSummary(monthStartStr, todayStr)
+      : { totalPayout: 0 };
     const mtdSales = Math.round(fin.netSales || 0);
-    const mtdBills = monthOrders.length;
-    const mtdDishProfit = Math.max(0, Math.round((fin.netSales || 0) - (fin.totalCOGS || 0)));
+    const mtdBills = directMonthOrders.length;
+    const mtdDishProfit = Math.max(0, Math.round(((fin.netSales || 0) + (Number(mtdSettle.totalPayout) || 0)) - (fin.totalCOGS || 0)));
     const mtdShopExp = Math.round(monthExpenses.reduce((s, e) => s + (Number(e.amount) || 0), 0));
     const mtdNetBeforeFixed = mtdDishProfit - mtdShopExp;
 
@@ -1595,38 +1623,30 @@ window.views.dashboard = {
             </div>
           </div>
 
-          <!-- Smart Tomorrow Stock Forecast (Full-Height Executive Card) -->
+          <!-- Swiggy & Zomato Margin + Quick Manual Weekly Payout Hub (Merged) -->
           <div style="display: flex; flex-direction: column; height: 100%;">
-            <div class="glass-card dash-card-box" style="padding: 18px 20px; border-radius: 18px; background: #ffffff; border: 1px solid #f0f3f9; flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 12px;">
+            <div class="glass-card dash-card-box" id="dash-agg-hub-card" style="padding: 18px 20px; border-radius: 18px; background: #ffffff; border: 1px solid #f0f3f9; flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 12px;">
               <div>
                 <div class="dash-card-box-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 8px; flex-wrap: wrap;">
                   <h3 style="font-size: 14px; font-weight: 850; color: var(--text-dark); margin: 0; display: flex; align-items: center; gap: 8px;">
-                    <i class="fa-solid fa-wand-magic-sparkles" style="color: #2563eb;"></i> Smart Tomorrow Stock Forecast
+                    <i class="fa-solid fa-motorcycle" style="color: #ea580c;"></i> Swiggy &amp; Zomato Margin Hub
                   </h3>
-                  <div style="display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
-                    <span id="dash-inventory-badge" class="dash-tag tag-neutral">Predicting...</span>
-                    <div style="display: inline-flex; background: #f1f5f9; border-radius: 8px; padding: 2px; gap: 2px;">
-                      <button type="button" class="forecast-buf-btn" data-buf="10" onclick="views.dashboard.setForecastBuffer(10)" style="border: none; background: #2563eb; color: #fff; font-size: 10px; font-weight: 800; padding: 3px 7px; border-radius: 6px; cursor: pointer;">+10%</button>
-                      <button type="button" class="forecast-buf-btn" data-buf="25" onclick="views.dashboard.setForecastBuffer(25)" style="border: none; background: transparent; color: #475569; font-size: 10px; font-weight: 800; padding: 3px 7px; border-radius: 6px; cursor: pointer;">+25%</button>
-                      <button type="button" class="forecast-buf-btn" data-buf="40" onclick="views.dashboard.setForecastBuffer(40)" style="border: none; background: transparent; color: #475569; font-size: 10px; font-weight: 800; padding: 3px 7px; border-radius: 6px; cursor: pointer;">+40%</button>
-                    </div>
+                  <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                    <span id="dash-inventory-badge" class="dash-tag tag-neutral">0 Pending</span>
+                    <button type="button" onclick="views.dashboard.openAggAnalyticsTab()" class="btn btn-secondary" style="height: 26px; padding: 0 9px; font-size: 10.5px; font-weight: 800; border-radius: 8px; background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa; cursor: pointer;" title="Open full Swiggy &amp; Zomato Settlement History">
+                      History →
+                    </button>
                   </div>
                 </div>
-                <div id="dash-inventory-watch-list" style="display: flex; flex-direction: column; gap: 10px;">
-                  <!-- Injected dynamically -->
+                <div id="dash-agg-hub-body" style="display: flex; flex-direction: column; gap: 11px;">
+                  <!-- Injected dynamically by renderAggregatorDashboardHub() -->
                 </div>
               </div>
               <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-top: 10px; border-top: 1px dashed #e2e8f0; flex-wrap: wrap;">
-                <span id="dash-forecast-peak-hint" style="font-size: 11px; font-weight: 700; color: #64748b;">🔥 Prep ready before peak rush</span>
+                <span id="dash-agg-last-hint" style="font-size: 11px; font-weight: 700; color: #64748b;">🛵 Cost added daily · Payout sets true margin</span>
                 <div style="display: flex; align-items: center; gap: 6px;">
-                  <button type="button" onclick="views.dashboard.copyTomorrowForecastList()" class="btn btn-secondary" style="height: 29px; padding: 0 10px; font-size: 11px; font-weight: 800; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px;">
-                    <i class="fa-regular fa-copy"></i> Copy
-                  </button>
-                  <button type="button" onclick="views.dashboard.openTomorrowForecastModal()" class="btn btn-secondary" style="height: 29px; padding: 0 10px; font-size: 11px; font-weight: 800; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;">
-                    <i class="fa-solid fa-expand"></i> Full List
-                  </button>
-                  <button type="button" onclick="views.dashboard.shareTomorrowForecastWhatsApp()" class="btn btn-secondary" style="height: 29px; padding: 0 10px; font-size: 11px; font-weight: 800; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px; background: #dcfce7; color: #15803d; border: 1px solid #86efac;">
-                    <i class="fa-brands fa-whatsapp"></i> WhatsApp
+                  <button type="button" onclick="views.dashboard.openTomorrowForecastModal()" class="btn btn-secondary" style="height: 28px; padding: 0 9px; font-size: 10.5px; font-weight: 800; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;" title="Open Tomorrow Stock &amp; Prep Forecast">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> Prep Forecast
                   </button>
                 </div>
               </div>
@@ -1846,7 +1866,7 @@ window.views.dashboard = {
           <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:12px; padding:12px;">
             <div style="font-size:11px; font-weight:700; color:#15803d; text-transform:uppercase;">Dish Profit Earned</div>
             <div style="font-size:20px; font-weight:900; color:#059669; margin-top:2px;">${fmt(b.grossDishProfit)}</div>
-            <div style="font-size:11px; color:#475569; margin-top:2px;">Sales ${fmt(b.grossSales)} − COGS ${fmt(b.actualCOGS)}</div>
+            <div style="font-size:11px; color:#475569; margin-top:2px;">Direct Sales ${fmt(b.grossSales)}${b.settledPayout > 0 ? ` + Payout ${fmt(b.settledPayout)}` : ""} − Direct COGS ${fmt(b.directCOGS !== undefined ? b.directCOGS : b.actualCOGS)}</div>
           </div>
           <div style="background:${isSurplus ? "#ecfdf5" : "#fff7ed"}; border:1px solid ${isSurplus ? "#a7f3d0" : "#fed7aa"}; border-radius:12px; padding:12px;">
             <div style="font-size:11px; font-weight:700; color:${isSurplus ? "#059669" : "#c2410c"}; text-transform:uppercase;">${isSurplus ? "Pure Net Profit" : "Left to Breakeven"}</div>
@@ -1856,11 +1876,13 @@ window.views.dashboard = {
         </div>
 
         <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:12px 14px; display:flex; flex-direction:column; gap:7px; font-size:12.5px;">
-          <div style="display:flex; justify-content:space-between;"><span>1. Gross Sales (${window.escapeHtml(b.periodLabel)})</span><strong>${fmt(b.grossSales)}</strong></div>
-          <div style="display:flex; justify-content:space-between;"><span>2. Less Food Cost (COGS)</span><strong style="color:#b45309;">−${fmt(b.actualCOGS)}</strong></div>
+          <div style="display:flex; justify-content:space-between;"><span>1. Direct POS Sales (${window.escapeHtml(b.periodLabel)})</span><strong>${fmt(b.grossSales)}</strong></div>
+          ${b.settledPayout > 0 ? `<div style="display:flex; justify-content:space-between;"><span>1b. Swiggy / Zomato Payouts Logged</span><strong style="color:#ea580c;">+${fmt(b.settledPayout)}</strong></div>` : ""}
+          <div style="display:flex; justify-content:space-between;"><span>2. Less Direct POS Food Cost (COGS)</span><strong style="color:#b45309;">−${fmt(b.directCOGS !== undefined ? b.directCOGS : b.actualCOGS)}</strong></div>
           <div style="display:flex; justify-content:space-between; border-top:1px dashed #cbd5e1; padding-top:6px;"><strong>= Dish Profit (Earned)</strong><strong style="color:#059669;">${fmt(b.grossDishProfit)}</strong></div>
           <div style="display:flex; justify-content:space-between;"><span>3. Fixed Overhead (${b.dashDays}d)</span><strong>${fmt(b.fixedOverhead)}</strong></div>
           <div style="display:flex; justify-content:space-between;"><span>4. Logged Expenses</span><strong>${fmt(b.loggedExpenses)}</strong></div>
+          ${b.aggregatorCOGS > 0 ? `<div style="display:flex; justify-content:space-between;"><span>4b. Swiggy / Zomato Food Cost (COGS)</span><strong style="color:#ea580c;">+${fmt(b.aggregatorCOGS)}</strong></div>` : ""}
           ${b.enableCarryForward ? `<div style="display:flex; justify-content:space-between;"><span>5. Month Prev Days Carry-Forward</span><strong style="color:${b.carryForwardBalance >= 0 ? "#059669" : "#dc2626"};">${b.carryForwardBalance >= 0 ? `−${fmt(b.carryForwardBalance)} Surplus` : `+${fmt(Math.abs(b.carryForwardBalance))} Due`}</strong></div>` : ""}
           <div style="display:flex; justify-content:space-between; border-top:1px dashed #cbd5e1; padding-top:6px;"><strong>= Total Expenses to Cover</strong><strong style="color:#dc2626;">${fmt(b.totalCombinedRounded)}</strong></div>
           <div style="display:flex; justify-content:space-between; border-top:1.5px solid #cbd5e1; padding-top:7px; font-size:13.5px;">
@@ -2122,7 +2144,13 @@ window.views.dashboard = {
     const salesLabelEl = document.getElementById("dash-sales-label");
     if (salesLabelEl) salesLabelEl.textContent = `${periodLabel} Gross Sales`;
 
-    // Gross Sales & Payment Mode Totals
+    // Gross Sales & Payment Mode Totals (Direct POS Bills Only — Swiggy/Zomato excluded from Sales/Bills)
+    const isAggOrd = (o) => (window.db && typeof window.db.isAggregatorOrder === "function")
+      ? window.db.isAggregatorOrder(o)
+      : ["swiggy", "zomato"].includes(String((o && o.paymentMethod) || "").toLowerCase());
+    const directFilteredOrders = filteredOrders.filter(o => !isAggOrd(o));
+    const directValidOrders = validOrders.filter(o => !isAggOrd(o));
+
     let cashTotal = 0, cashOrdersCount = 0;
     let upiTotal = 0, upiOrdersCount = 0;
     let cardTotal = 0, cardOrdersCount = 0;
@@ -2130,7 +2158,7 @@ window.views.dashboard = {
     let flatDiscountTotal = 0;
     let totalItemsServed = 0;
 
-    validOrders.forEach(o => {
+    directValidOrders.forEach(o => {
       const amt = Number(o.total) || 0;
       grossSales += amt;
       flatDiscountTotal += (Number(o.discount) || 0);
@@ -2139,10 +2167,15 @@ window.views.dashboard = {
         o.items.forEach(i => { totalItemsServed += (i.quantity || 1); });
       }
 
-      if (o.paymentMethod === "Cash") {
+      const pm = (o.paymentMethod || "Cash");
+      if (pm === "Split" && o.splitDetails) {
+        cashTotal += Number(o.splitDetails.cash) || 0;
+        upiTotal += Number(o.splitDetails.upi) || 0;
+        cardTotal += Number(o.splitDetails.card) || 0;
+      } else if (pm === "Cash") {
         cashTotal += amt;
         cashOrdersCount++;
-      } else if (o.paymentMethod === "Card") {
+      } else if (pm === "Card") {
         cardTotal += amt;
         cardOrdersCount++;
       } else {
@@ -2164,12 +2197,12 @@ window.views.dashboard = {
       let compLabel = "vs prev";
 
       if (this.selectedTimeframe === "today") {
-        // True Same-Hour Pace: compare today's sales vs yesterday's sales up to the exact same time of day
+        // True Same-Hour Pace: compare today's direct sales vs yesterday's direct sales up to same time of day
         const now = this.getReferenceNow();
         const nowMins = now.getHours() * 60 + now.getMinutes();
         prevPeriodSales = orders
           .filter(o => {
-            if (this.getOrderLocalDateStr(o) !== yesterdayStr || o.status === "Cancelled") return false;
+            if (isAggOrd(o) || this.getOrderLocalDateStr(o) !== yesterdayStr || o.status === "Cancelled") return false;
             const dt = new Date(o.createdAt || o.date);
             if (isNaN(dt.getTime())) return true;
             return (dt.getHours() * 60 + dt.getMinutes()) <= nowMins;
@@ -2181,14 +2214,14 @@ window.views.dashboard = {
         dayBefore.setDate(dayBefore.getDate() - 2);
         const dStr = this.getLocalDateStr(dayBefore);
         prevPeriodSales = orders
-          .filter(o => this.getOrderLocalDateStr(o) === dStr && o.status !== "Cancelled")
+          .filter(o => !isAggOrd(o) && this.getOrderLocalDateStr(o) === dStr && o.status !== "Cancelled")
           .reduce((sum, o) => sum + (Number(o.total) || 0), 0);
         compLabel = "vs day prior";
       } else if (this.selectedTimeframe === "week") {
         prevPeriodSales = orders
           .filter(o => {
             const dStr = this.getOrderLocalDateStr(o);
-            return dStr && dStr >= prevWeekStartStr && dStr <= prevWeekEndStr && o.status !== "Cancelled";
+            return !isAggOrd(o) && dStr && dStr >= prevWeekStartStr && dStr <= prevWeekEndStr && o.status !== "Cancelled";
           })
           .reduce((sum, o) => sum + (Number(o.total) || 0), 0);
         compLabel = "vs prev 7D";
@@ -2196,7 +2229,7 @@ window.views.dashboard = {
         prevPeriodSales = orders
           .filter(o => {
             const dStr = this.getOrderLocalDateStr(o);
-            return dStr && dStr >= prevMonthStartStr && dStr <= prevMonthEndStr && o.status !== "Cancelled";
+            return !isAggOrd(o) && dStr && dStr >= prevMonthStartStr && dStr <= prevMonthEndStr && o.status !== "Cancelled";
           })
           .reduce((sum, o) => sum + (Number(o.total) || 0), 0);
         compLabel = "vs prev month";
@@ -2298,11 +2331,25 @@ window.views.dashboard = {
     const totalPeriodExpense = periodExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
     const cashExpenses = periodExpenses.filter(e => (e.paymentMode || e.paymentMethod || "Cash").toLowerCase() === "cash").reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
 
-    // Dynamic item-level COGS based on exact dish cost prices from Menu Management
+    // Dynamic item-level COGS (includes Direct + Swiggy/Zomato food costs) & Settled Weekly Payouts
+    let periodStartStr = todayStr;
+    let periodEndStr = todayStr;
+    if (this.selectedTimeframe === "yesterday") { periodStartStr = yesterdayStr; periodEndStr = yesterdayStr; }
+    else if (this.selectedTimeframe === "week") { periodStartStr = weekStartStr; periodEndStr = todayStr; }
+    else if (this.selectedTimeframe === "month") { periodStartStr = monthStartStr; periodEndStr = todayStr; }
+    else if (this.selectedTimeframe === "custom" && this.customStartDate && this.customEndDate) {
+      periodStartStr = this.customStartDate;
+      periodEndStr = this.customEndDate;
+    }
+
     const fin = (window.db && window.db.calculateOrdersFinancials)
       ? window.db.calculateOrdersFinancials(validOrders)
       : null;
     const actualCOGS = fin ? fin.totalCOGS : (grossSales * 0.32);
+    const periodSettle = (window.db && typeof window.db.getAggregatorSettlementsSummary === "function")
+      ? window.db.getAggregatorSettlementsSummary(periodStartStr, periodEndStr)
+      : { totalPayout: 0, swiggyPayout: 0, zomatoPayout: 0 };
+    const settledPayout = Number(periodSettle.totalPayout) || 0;
 
     // Days in selected dashboard timeframe for prorated fixed monthly overhead
     let dashDays = 1;
@@ -2314,17 +2361,21 @@ window.views.dashboard = {
       dashDays = Math.max(1, Math.round((d2 - d1) / 86400000) + 1);
     }
 
-    const validAllOrders = orders.filter(o => o && o.status !== "Cancelled");
-    const fallbackAov = validAllOrders.length > 0
-      ? Math.max(100, Math.round(validAllOrders.reduce((s, o) => s + (Number(o.total) || 0), 0) / validAllOrders.length))
+    const validAllDirectOrders = orders.filter(o => o && o.status !== "Cancelled" && !isAggOrd(o));
+    const fallbackAov = validAllDirectOrders.length > 0
+      ? Math.max(100, Math.round(validAllDirectOrders.reduce((s, o) => s + (Number(o.total) || 0), 0) / validAllDirectOrders.length))
       : 220;
-    const aovRaw = validOrders.length > 0 ? (grossSales / validOrders.length) : fallbackAov;
+    const aovRaw = directValidOrders.length > 0 ? (grossSales / directValidOrders.length) : fallbackAov;
+    const directCOGSVal = fin ? (fin.directCOGS !== undefined ? fin.directCOGS : actualCOGS) : (grossSales * 0.32);
+    const aggFoodCostVal = Math.round(fin ? (fin.aggregatorCOGS || 0) : 0);
     const enableCarryForward = (this.selectedTimeframe === "today" || this.selectedTimeframe === "yesterday");
     const targetDateStr = this.selectedTimeframe === "yesterday" ? yesterdayStr : todayStr;
     const beMetrics = (window.db && window.db.getFixedOverheadMetrics)
       ? window.db.getFixedOverheadMetrics({
         grossSales,
-        cogs: actualCOGS,
+        cogs: directCOGSVal,
+        aggregatorCOGS: aggFoodCostVal,
+        settledPayout,
         loggedExpenses: totalPeriodExpense,
         daysInPeriod: dashDays,
         avgOrderValue: aovRaw,
@@ -2333,24 +2384,29 @@ window.views.dashboard = {
       })
       : null;
 
-    const totalCombinedExpense = beMetrics ? beMetrics.totalCombinedExpenses : totalPeriodExpense;
+    const directCOGS = directCOGSVal;
+    const aggFoodCostRounded = aggFoodCostVal;
+    const totalCombinedExpense = beMetrics ? beMetrics.totalCombinedExpenses : (totalPeriodExpense + aggFoodCostRounded);
     const totalCombinedRounded = Math.round(totalCombinedExpense);
-    const grossDishProfit = Math.max(0, Math.round(grossSales - actualCOGS));
+    const grossDishProfit = Math.max(0, Math.round((grossSales - directCOGS) + settledPayout));
     const carrySurplusCredit = beMetrics ? Math.round(beMetrics.carrySurplusCreditLeft || 0) : 0;
     // Exact integer rupee P&L so Earned + Left always equals Total Exp and matches True Net Profit
     const rawNetProfit = (grossDishProfit + carrySurplusCredit) - totalCombinedRounded;
     const displayNetProfit = Math.max(0, rawNetProfit);
-    const profitMargin = grossSales > 0 ? Math.round((displayNetProfit / grossSales) * 100) : 0;
+    const profitMargin = (grossSales + settledPayout) > 0 ? Math.round((displayNetProfit / (grossSales + settledPayout)) * 100) : 0;
     const remainingToPositive = Math.max(0, totalCombinedRounded - (grossDishProfit + carrySurplusCredit));
     const coveragePct = totalCombinedRounded > 0
-      ? Math.min(100, Math.round(((grossDishProfit + carrySurplusCredit) / totalCombinedRounded) * 100))
+      ? Math.max(0, Math.min(100, Math.round(((grossDishProfit + carrySurplusCredit) / totalCombinedRounded) * 100)))
       : ((grossDishProfit + carrySurplusCredit) > 0 ? 100 : 0);
 
     this.lastProfitBreakdown = {
       periodLabel,
       currencySymbol,
       grossSales: Math.round(grossSales),
+      settledPayout: Math.round(settledPayout),
+      directCOGS: Math.round(directCOGS),
       actualCOGS: Math.round(actualCOGS),
+      aggregatorCOGS: aggFoodCostRounded,
       grossDishProfit,
       loggedExpenses: Math.round(totalPeriodExpense),
       fixedOverhead: beMetrics ? (beMetrics.basePeriodFixedOverhead || Math.round(beMetrics.dailyFixedCost * dashDays)) : 0,
@@ -2412,9 +2468,10 @@ window.views.dashboard = {
       const todayFixedVal = beMetrics
         ? (beMetrics.basePeriodFixedOverhead || Math.round(beMetrics.dailyFixedCost * dashDays))
         : 0;
+      const szHint = aggFoodCostRounded > 0 ? ` (+${currencySymbol}${aggFoodCostRounded.toLocaleString("en-IN")} S/Z)` : "";
       expensePillEl.innerHTML = `
         <span>Fixed: <strong style="color: #0f172a;">${currencySymbol}${todayFixedVal.toLocaleString("en-IN")}</strong></span>
-        <span>Total Exp: <strong style="color: #dc2626;">${currencySymbol}${totalCombinedRounded.toLocaleString("en-IN")}</strong></span>
+        <span>Total Exp: <strong style="color: #dc2626;">${currencySymbol}${totalCombinedRounded.toLocaleString("en-IN")}</strong>${szHint ? `<span style="color:#ea580c; font-size:10px; font-weight:800;">${szHint}</span>` : ""}</span>
       `;
     }
 
@@ -2619,10 +2676,10 @@ window.views.dashboard = {
       this.renderBusinessCoachAndHeatmap(orders, validOrders, products, beMetrics, currencySymbol);
     }
 
-    // Orders Count & AOV
-    const totalOrdersCount = filteredOrders.length;
-    const fulfillmentRate = totalOrdersCount > 0 ? Math.round((validOrders.length / totalOrdersCount) * 100) : 100;
-    const aov = validOrders.length > 0 ? Math.round(grossSales / validOrders.length) : 0;
+    // Orders Count & AOV (Direct POS Bills Only — Swiggy/Zomato excluded)
+    const totalOrdersCount = directFilteredOrders.length;
+    const fulfillmentRate = totalOrdersCount > 0 ? Math.round((directValidOrders.length / totalOrdersCount) * 100) : 100;
+    const aov = directValidOrders.length > 0 ? Math.round(grossSales / directValidOrders.length) : 0;
 
     const ordersValEl = document.getElementById("dash-orders-val");
     if (ordersValEl) this.animateCounter(ordersValEl, totalOrdersCount, "");
@@ -2706,9 +2763,9 @@ window.views.dashboard = {
     const cashSalesPill = document.getElementById("dash-cash-sales-pill");
     if (cashSalesPill) cashSalesPill.innerHTML = `<i class="fa-solid fa-money-bill-wave"></i> Cash: ${currencySymbol}${Math.round(cashTotal).toLocaleString("en-IN")}`;
 
-    // Customer Retention & Counts
+    // Customer Retention & Counts (Direct POS bills only)
     const custMap = {};
-    validOrders.forEach(o => {
+    directValidOrders.forEach(o => {
       const phone = (o.customerPhone || "").trim();
       const name = (o.customerName || "").trim() || "Walk-in";
       const key = phone ? phone : name;
@@ -2722,11 +2779,11 @@ window.views.dashboard = {
     const repeatCustRate = totalUniqueCust > 0 ? Math.round((repeatCustCount / totalUniqueCust) * 100) : 0;
 
     // Render Subsections
-    this.renderChannels(validOrders, grossSales, currencySymbol);
-    this.renderShiftsAndPeak(validOrders, currencySymbol);
+    this.renderChannels(directValidOrders, grossSales, currencySymbol);
+    this.renderShiftsAndPeak(directValidOrders, currencySymbol);
     this.renderLiveKitchenQueue(activeQueueOrders);
     this.renderFinancialsTab(cashTotal, cashExpenses, expectedDrawerCash, periodExpenses, currencySymbol);
-    this.renderBestSellers(filteredOrders, products, categories, currencySymbol);
+    this.renderBestSellers(directFilteredOrders, products, categories, currencySymbol);
     this.renderInventoryWatch();
     this.renderCustomerInsights(custMap, totalUniqueCust, repeatCustRate, currencySymbol);
     this.renderRecentBills(filteredOrders, currencySymbol);
@@ -2734,7 +2791,7 @@ window.views.dashboard = {
     // Visual Charts
     this.renderSalesChart(orders, todayStr);
     this.renderPaymentChart(orders, todayStr);
-    this.renderCategoryChart(validOrders);
+    this.renderCategoryChart(directValidOrders);
   },
 
   // Channels (Dine-in vs Parcel vs Delivery)
@@ -3215,8 +3272,241 @@ window.views.dashboard = {
     }).join("");
   },
 
+  openAggAnalyticsTab() {
+    if (window.views && window.views.reports) {
+      window.views.reports.activeTab = "aggregators";
+    }
+    if (typeof app !== "undefined" && app && typeof app.switchView === "function") {
+      app.switchView("reports");
+    } else if (window.app && typeof window.app.switchView === "function") {
+      window.app.switchView("reports");
+    }
+  },
+
+  setDashAggPlatform(plat) {
+    this.dashAggPlatform = plat === "Zomato" ? "Zomato" : "Swiggy";
+    this.renderAggregatorDashboardHub();
+  },
+
+  refreshDashAggPreview() {
+    if (!window.db || typeof window.db.previewAggregatorSettlement !== "function") return;
+    const settings = window.db.get("settings") || {};
+    const c = settings.currencySymbol || "₹";
+    const fromEl = document.getElementById("dash-agg-from");
+    const toEl = document.getElementById("dash-agg-to");
+    const payEl = document.getElementById("dash-agg-payout");
+    const prevEl = document.getElementById("dash-agg-live-preview");
+    const fromVal = fromEl ? fromEl.value : (this.dashAggFromDate || "");
+    const toVal = toEl ? toEl.value : (this.dashAggToDate || "");
+    this.dashAggFromDate = fromVal;
+    this.dashAggToDate = toVal;
+    if (!prevEl) return;
+
+    const plat = this.dashAggPlatform === "Zomato" ? "Zomato" : "Swiggy";
+    const p = window.db.previewAggregatorSettlement(plat, fromVal, toVal);
+    const payoutVal = Number(payEl ? payEl.value : 0) || 0;
+
+    if (payoutVal > 0) {
+      const comm = Math.max(0, p.menuValue - payoutVal);
+      const commPct = p.menuValue > 0 ? Math.round((comm / p.menuValue) * 1000) / 10 : 0;
+      const netMargin = payoutVal - p.foodCostCOGS;
+      const netPct = Math.round((netMargin / payoutVal) * 1000) / 10;
+      const pos = netMargin >= 0;
+      prevEl.innerHTML = `
+        <span>${plat}: <strong>${p.ordersCount} ord</strong> · Cost <strong>${c}${Math.round(p.foodCostCOGS).toLocaleString("en-IN")}</strong> · Comm ${commPct}%</span>
+        <strong style="color:${pos ? "#059669" : "#dc2626"};">Margin: ${pos ? "+" : "-"}${c}${Math.abs(Math.round(netMargin)).toLocaleString("en-IN")} (${netPct}%)</strong>
+      `;
+    } else {
+      prevEl.innerHTML = `
+        <span>${plat} (${p.ordersCount} orders): Menu <strong>${c}${Math.round(p.menuValue).toLocaleString("en-IN")}</strong> · Food Cost <strong style="color:#b45309;">${c}${Math.round(p.foodCostCOGS).toLocaleString("en-IN")}</strong></span>
+        <span style="color:#64748b;">Enter payout ↑</span>
+      `;
+    }
+  },
+
+  saveDashAggregatorPayout() {
+    if (!window.db || typeof window.db.saveAggregatorSettlement !== "function") return;
+    const settings = window.db.get("settings") || {};
+    const c = settings.currencySymbol || "₹";
+    const plat = this.dashAggPlatform === "Zomato" ? "Zomato" : "Swiggy";
+    const todayStr = this.getLocalDateStr(this.getReferenceNow());
+    const fromDate = (document.getElementById("dash-agg-from") || {}).value || this.dashAggFromDate || todayStr;
+    const toDate = (document.getElementById("dash-agg-to") || {}).value || this.dashAggToDate || todayStr;
+    const payEl = document.getElementById("dash-agg-payout");
+    const noteEl = document.getElementById("dash-agg-note");
+    const payoutAmount = Number(payEl ? payEl.value : 0) || 0;
+    const notes = (noteEl ? noteEl.value : "") || "";
+
+    if (payoutAmount <= 0) {
+      if (typeof window.showToast === "function") {
+        window.showToast(`Please enter ${plat} bank payout amount (> ₹0).`, "warning");
+      }
+      if (payEl) payEl.focus();
+      return;
+    }
+
+    const res = window.db.saveAggregatorSettlement({
+      platform: plat,
+      fromDate,
+      toDate,
+      settledDate: todayStr,
+      payoutAmount,
+      notes
+    });
+
+    if (res && res.success && res.settlement) {
+      const s = res.settlement;
+      const sign = s.netMarginAmount >= 0 ? "+" : "-";
+      if (payEl) payEl.value = "";
+      if (noteEl) noteEl.value = "";
+      if (typeof window.showToast === "function") {
+        window.showToast(`${s.platform} weekly payout saved! Net Margin: ${sign}${c}${Math.abs(Math.round(s.netMarginAmount)).toLocaleString("en-IN")} (${s.netMarginPct}%)`, "success");
+      }
+      this.calculateAndRenderMetrics();
+      if (window.updateSidebarSummary) window.updateSidebarSummary();
+      if (window.businessIntel && typeof window.businessIntel.refreshAll === "function") window.businessIntel.refreshAll();
+    }
+  },
+
+  renderAggregatorDashboardHub() {
+    const bodyEl = document.getElementById("dash-agg-hub-body");
+    if (!bodyEl) return;
+
+    const settings = (window.db && window.db.get("settings")) || {};
+    const currency = settings.currencySymbol || "₹";
+    const now = this.getReferenceNow();
+    const todayStr = this.getLocalDateStr(now);
+    const weekAgo = new Date(now.getTime());
+    weekAgo.setDate(now.getDate() - 6);
+    const weekStartDefault = this.getLocalDateStr(weekAgo);
+
+    if (!this.dashAggFromDate) this.dashAggFromDate = weekStartDefault;
+    if (!this.dashAggToDate) this.dashAggToDate = todayStr;
+
+    const activePayEl = document.getElementById("dash-agg-payout");
+    const activeNoteEl = document.getElementById("dash-agg-note");
+    const preservedPayout = activePayEl ? activePayEl.value : "";
+    const preservedNote = activeNoteEl ? activeNoteEl.value : "";
+
+    const aggData = (window.db && typeof window.db.getAggregatorMarginDashboard === "function")
+      ? window.db.getAggregatorMarginDashboard(null, null)
+      : { swiggy: {}, zomato: {}, combined: {} };
+    const sw = aggData.swiggy || {};
+    const zm = aggData.zomato || {};
+    const cb = aggData.combined || {};
+
+    const badgeEl = document.getElementById("dash-inventory-badge");
+    if (badgeEl) {
+      const pendCnt = cb.allUnsettledCount || 0;
+      const pendCost = Math.round(cb.allUnsettledCOGS || 0);
+      if (pendCnt > 0) {
+        badgeEl.className = "dash-tag tag-orange";
+        badgeEl.textContent = `${pendCnt} Pending · ${currency}${pendCost.toLocaleString("en-IN")} Cost`;
+      } else {
+        badgeEl.className = "dash-tag tag-green";
+        badgeEl.textContent = "All Settled ✓";
+      }
+    }
+
+    const hintEl = document.getElementById("dash-agg-last-hint");
+    const allSettles = (window.db && window.db.get("aggregatorSettlements")) || [];
+    if (hintEl) {
+      if (allSettles.length > 0) {
+        const last = allSettles[0];
+        const lm = Math.round(Number(last.netMarginAmount) || 0);
+        const lSign = lm >= 0 ? "+" : "-";
+        hintEl.innerHTML = `Last: <strong>${window.escapeHtml(last.platform)}</strong> ${currency}${Math.round(Number(last.payoutAmount) || 0).toLocaleString("en-IN")} (<span style="color:${lm >= 0 ? "#059669" : "#dc2626"}; font-weight:800;">${lSign}${currency}${Math.abs(lm).toLocaleString("en-IN")}</span> margin)`;
+      } else {
+        hintEl.textContent = "🛵 Item cost adds to Total Exp · Log payout weekly for margin";
+      }
+    }
+
+    const activePlat = this.dashAggPlatform === "Zomato" ? "Zomato" : "Swiggy";
+    const renderMiniPlat = (m, accentColor, softBg, borderColor, iconClass) => {
+      const isSelected = activePlat === m.platform;
+      const netM = Math.round(Number(m.netMarginAmount) || 0);
+      const isPos = netM >= 0;
+      const hasSettle = (m.settlementsCount || 0) > 0;
+      return `
+        <div class="dash-agg-mini-card ${isSelected ? 'selected' : ''}" onclick="views.dashboard.setDashAggPlatform('${m.platform}')" style="border-color: ${isSelected ? accentColor : borderColor}; background: ${isSelected ? softBg : '#ffffff'};">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+            <span style="font-size:12.5px; font-weight:900; color:${accentColor}; display:flex; align-items:center; gap:5px;">
+              <i class="fa-solid ${iconClass}"></i> ${m.platform}
+            </span>
+            <span style="font-size:10px; font-weight:800; color:#475569; background:#ffffff; border:1px solid ${borderColor}; padding:1px 6px; border-radius:99px;">
+              ${m.ordersCount || 0} ord (${m.allUnsettledCount || 0} pend)
+            </span>
+          </div>
+          <div class="dash-agg-mini-stats">
+            <div><span>Menu</span><strong>${currency}${Math.round(m.menuValue || 0).toLocaleString("en-IN")}</strong></div>
+            <div><span>Cost</span><strong style="color:#b45309;">${currency}${Math.round(m.foodCostCOGS || 0).toLocaleString("en-IN")}</strong></div>
+            <div><span>Payout</span><strong style="color:#2563eb;">${currency}${Math.round(m.payoutReceived || 0).toLocaleString("en-IN")}</strong></div>
+            <div><span>Comm</span><strong style="color:#dc2626;">${hasSettle ? `${m.commissionPct || 0}%` : "--"}</strong></div>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; padding-top:6px; border-top:1px dashed ${borderColor}; font-size:11px;">
+            <span style="font-weight:700; color:#475569;">Net Margin</span>
+            <strong style="font-size:12.5px; font-weight:900; color:${hasSettle ? (isPos ? '#059669' : '#dc2626') : '#64748b'};">
+              ${hasSettle ? `${isPos ? '+' : '-'}${currency}${Math.abs(netM).toLocaleString("en-IN")} (${m.netMarginOnPayoutPct || 0}%)` : "Awaiting Payout"}
+            </strong>
+          </div>
+        </div>
+      `;
+    };
+
+    bodyEl.innerHTML = `
+      <!-- Point 2: Side-by-Side Swiggy vs Zomato Live Margin Comparison -->
+      <div class="dash-agg-plat-grid">
+        ${renderMiniPlat(sw, "#ea580c", "#fff7ed", "#fed7aa", "fa-motorcycle")}
+        ${renderMiniPlat(zm, "#e11d48", "#fff1f2", "#fecdd3", "fa-utensils")}
+      </div>
+
+      <!-- Point 1: Direct Manual Weekly Payout Entry Form -->
+      <div class="dash-agg-form-box">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <span style="font-size:11px; font-weight:850; color:#0f172a; text-transform:uppercase; letter-spacing:0.3px;">
+            <i class="fa-solid fa-pen-to-square" style="color:${activePlat === 'Zomato' ? '#e11d48' : '#ea580c'};"></i> Manual Weekly Payout Entry
+          </span>
+          <div class="dash-agg-plat-switch">
+            <button type="button" class="dash-agg-plat-pill ${activePlat === 'Swiggy' ? 'active-swiggy' : ''}" onclick="views.dashboard.setDashAggPlatform('Swiggy')">Swiggy</button>
+            <button type="button" class="dash-agg-plat-pill ${activePlat === 'Zomato' ? 'active-zomato' : ''}" onclick="views.dashboard.setDashAggPlatform('Zomato')">Zomato</button>
+          </div>
+        </div>
+
+        <div class="dash-agg-inputs-grid">
+          <div>
+            <label style="font-size:10px; font-weight:700; color:#64748b; display:block; margin-bottom:2px;">From</label>
+            <input type="date" id="dash-agg-from" class="form-input" value="${window.escapeHtml(this.dashAggFromDate)}" onchange="views.dashboard.refreshDashAggPreview()" style="height:31px; font-size:11px; padding:2px 6px;">
+          </div>
+          <div>
+            <label style="font-size:10px; font-weight:700; color:#64748b; display:block; margin-bottom:2px;">To</label>
+            <input type="date" id="dash-agg-to" class="form-input" value="${window.escapeHtml(this.dashAggToDate)}" onchange="views.dashboard.refreshDashAggPreview()" style="height:31px; font-size:11px; padding:2px 6px;">
+          </div>
+          <div>
+            <label style="font-size:10px; font-weight:800; color:#0f172a; display:block; margin-bottom:2px;">Payout (${currency})</label>
+            <input type="number" id="dash-agg-payout" class="form-input" min="0" step="1" placeholder="e.g. 2500" value="${window.escapeHtml(preservedPayout)}" oninput="views.dashboard.refreshDashAggPreview()" style="height:31px; font-size:11.5px; font-weight:800; padding:2px 7px;">
+          </div>
+        </div>
+
+        <div style="display:flex; gap:7px; align-items:center;">
+          <input type="text" id="dash-agg-note" class="form-input" placeholder="Week / UTR Note (optional)" value="${window.escapeHtml(preservedNote)}" style="height:31px; font-size:11px; padding:2px 8px; flex:1;">
+          <button type="button" id="btn-dash-agg-save" onclick="views.dashboard.saveDashAggregatorPayout()" style="height:31px; padding:0 13px; border:none; border-radius:8px; font-size:11.5px; font-weight:800; color:#fff; cursor:pointer; background:${activePlat === 'Zomato' ? 'linear-gradient(135deg,#e23744,#be123c)' : 'linear-gradient(135deg,#fc8019,#ea580c)'}; white-space:nowrap;">
+            <i class="fa-solid fa-check"></i> Save Payout
+          </button>
+        </div>
+
+        <div id="dash-agg-live-preview" class="dash-agg-live-preview"></div>
+      </div>
+    `;
+
+    this.refreshDashAggPreview();
+  },
+
   // Smart Tomorrow Stock Forecast Card (Interactive Checkable Executive UI)
   renderInventoryWatch() {
+    if (document.getElementById("dash-agg-hub-body")) {
+      this.renderAggregatorDashboardHub();
+      return;
+    }
     const container = document.getElementById("dash-inventory-watch-list");
     if (!container) return;
 
@@ -3564,15 +3854,19 @@ window.views.dashboard = {
       return (b.orderNumber || 0) - (a.orderNumber || 0);
     });
 
-    const filteredTotal = Math.round(sorted.reduce((s, o) => s + (o.status === "Cancelled" ? 0 : (Number(o.total) || 0)), 0));
+    const isAggStream = (o) => (window.db && typeof window.db.isAggregatorOrder === "function")
+      ? window.db.isAggregatorOrder(o)
+      : ["swiggy", "zomato"].includes(String((o && o.paymentMethod) || "").toLowerCase());
+    const directValidSorted = sorted.filter(o => o.status !== "Cancelled" && !isAggStream(o));
+    const filteredTotal = Math.round(directValidSorted.reduce((s, o) => s + (Number(o.total) || 0), 0));
     const activeKdsCount = sorted.filter(o => o.status === "Pending" || o.status === "Preparing" || o.status === "Ready").length;
-    const validBillsCount = sorted.filter(o => o.status !== "Cancelled").length;
+    const validBillsCount = directValidSorted.length;
     const avgBillAmt = validBillsCount > 0 ? Math.round(filteredTotal / validBillsCount) : 0;
 
     if (summaryEl) {
       summaryEl.innerHTML = `
-        <div class="dash-bs-kpi"><span>Matching Bills</span><strong>${sorted.length} Bills</strong></div>
-        <div class="dash-bs-kpi"><span>Filtered Total</span><strong style="color:#2563eb;">${currencySymbol}${filteredTotal.toLocaleString("en-IN")}</strong></div>
+        <div class="dash-bs-kpi"><span>Matching Bills</span><strong>${sorted.length} Orders</strong></div>
+        <div class="dash-bs-kpi"><span>Counter Total</span><strong style="color:#2563eb;">${currencySymbol}${filteredTotal.toLocaleString("en-IN")}</strong></div>
         <div class="dash-bs-kpi"><span>Active KDS</span><strong style="color:${activeKdsCount > 0 ? '#ea580c' : '#059669'};">${activeKdsCount} Live</strong></div>
         <div class="dash-bs-kpi"><span>Avg Ticket</span><strong>${currencySymbol}${avgBillAmt.toLocaleString("en-IN")}</strong></div>
       `;
@@ -3591,9 +3885,18 @@ window.views.dashboard = {
 
     container.innerHTML = displayOrders.map(o => {
       const timeStr = this.formatTime(o.createdAt);
+      const isAggRow = isAggStream(o);
+      const pmLower = String(o.paymentMethod || "").toLowerCase();
+      const isSwiggyRow = isAggRow && pmLower === "swiggy";
+      const isZomatoRow = isAggRow && pmLower === "zomato";
       const isCash = o.paymentMethod === "Cash";
       const payPillClass = isCash ? "tag-cash" : "tag-upi";
-      const payIcon = isCash ? "fa-money-bill-wave" : "fa-qrcode";
+      const payIcon = isZomatoRow ? "fa-utensils" : isSwiggyRow ? "fa-motorcycle" : (isCash ? "fa-money-bill-wave" : "fa-qrcode");
+      const payBadgeStyle = isZomatoRow
+        ? "background:#fff1f2; color:#e11d48; border:1px solid #fecdd3; padding: 2px 7px; font-size: 10px; border-radius: 6px; font-weight:800;"
+        : isSwiggyRow
+          ? "background:#fff7ed; color:#ea580c; border:1px solid #fed7aa; padding: 2px 7px; font-size: 10px; border-radius: 6px; font-weight:800;"
+          : "padding: 2px 7px; font-size: 10px; border-radius: 6px;";
 
       let statusColor = "#d97706", statusBg = "#fffbeb", statusBorder = "#fde68a";
       let nextStepLabel = "Start Prep";
@@ -3615,7 +3918,8 @@ window.views.dashboard = {
         estCogs += unitCost * qty;
       });
       const billTotal = Number(o.total) || 0;
-      const estDishProfit = Math.max(0, Math.round(billTotal - estCogs));
+      const roundedCost = Math.round(estCogs);
+      const estDishProfit = isAggRow ? 0 : Math.max(0, Math.round(billTotal - estCogs));
 
       const itemsSummary = itemsList.length > 0
         ? itemsList.map(i => `${Number(i.quantity) || 1}x ${window.escapeHtml(i.name || "Item")}`).join(", ")
@@ -3632,7 +3936,7 @@ window.views.dashboard = {
             <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
               <span style="font-weight: 850; font-size: 13px; color: var(--text-dark);">#${window.escapeHtml(o.orderNumber || "Bill")}</span>
               <span style="font-size: 11px; color: var(--text-muted); font-weight: 600;">${window.escapeHtml(timeStr)}</span>
-              <span class="dash-tag ${payPillClass}" style="padding: 2px 7px; font-size: 10px; border-radius: 6px;">
+              <span class="dash-tag ${isAggRow ? '' : payPillClass}" style="${payBadgeStyle}">
                 <i class="fa-solid ${payIcon}"></i> ${window.escapeHtml(o.paymentMethod || "UPI")}
               </span>
               <span style="font-size: 10px; font-weight: 700; color: #475569; background: #f1f5f9; border: 1px solid #e2e8f0; padding: 2px 7px; border-radius: 6px;">
@@ -3648,7 +3952,9 @@ window.views.dashboard = {
           </div>
           <div style="text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 5px;">
             <div style="display: flex; align-items: center; gap: 7px;">
-              ${o.status !== "Cancelled" ? `<span style="font-size: 10.5px; font-weight: 800; color: #059669; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 1px 7px; border-radius: 99px;">+${currencySymbol}${estDishProfit.toLocaleString("en-IN")} profit</span>` : ""}
+              ${o.status !== "Cancelled" ? (isAggRow
+                ? `<span style="font-size: 10.5px; font-weight: 800; color: #c2410c; background: #fff7ed; border: 1px solid #fed7aa; padding: 1px 7px; border-radius: 99px;">Cost ${currencySymbol}${roundedCost.toLocaleString("en-IN")} · Non-POS</span>`
+                : `<span style="font-size: 10.5px; font-weight: 800; color: #059669; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 1px 7px; border-radius: 99px;">+${currencySymbol}${estDishProfit.toLocaleString("en-IN")} profit</span>`) : ""}
               <span style="font-weight: 900; font-size: 14px; color: var(--text-dark);">${currencySymbol}${Math.round(billTotal).toLocaleString("en-IN")}</span>
             </div>
             <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end;">
@@ -3677,16 +3983,23 @@ window.views.dashboard = {
   },
 
   computeDaySalesAndProfit(orders, dateStr) {
+    const isAggOrd = (o) => (window.db && typeof window.db.isAggregatorOrder === "function")
+      ? window.db.isAggregatorOrder(o)
+      : ["swiggy", "zomato"].includes(String((o && o.paymentMethod) || "").toLowerCase());
     const dayOrders = (orders || []).filter(o => o && o.createdAt && o.status !== "Cancelled" && this.getOrderLocalDateStr(o) === dateStr);
-    const rev = dayOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
+    const directDayOrders = dayOrders.filter(o => !isAggOrd(o));
+    const rev = directDayOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
+    const daySettle = (window.db && typeof window.db.getAggregatorSettlementsSummary === "function")
+      ? (Number(window.db.getAggregatorSettlementsSummary(dateStr, dateStr).totalPayout) || 0)
+      : 0;
     const fin = (window.db && typeof window.db.calculateOrdersFinancials === "function")
       ? window.db.calculateOrdersFinancials(dayOrders)
       : null;
     const cogs = fin ? fin.totalCOGS : (rev * 0.32);
     return {
       rev: Math.round(rev),
-      profit: Math.max(0, Math.round(rev - cogs)),
-      count: dayOrders.length
+      profit: Math.max(0, Math.round((rev + daySettle) - cogs)),
+      count: directDayOrders.length
     };
   },
 
@@ -4088,7 +4401,10 @@ window.views.dashboard = {
 
     const settings = (window.db && window.db.get("settings")) || {};
     const cSym = settings.currencySymbol || "₹";
-    const filtered = this.getFilteredOrders().filter(o => o.status !== "Cancelled");
+    const isAggOrd = (o) => (window.db && typeof window.db.isAggregatorOrder === "function")
+      ? window.db.isAggregatorOrder(o)
+      : ["swiggy", "zomato"].includes(String((o && o.paymentMethod) || "").toLowerCase());
+    const filtered = this.getFilteredOrders().filter(o => o.status !== "Cancelled" && !isAggOrd(o));
     let upiSum = 0, cashSum = 0, cardSum = 0;
     let dineSum = 0, takeSum = 0, delSum = 0;
 
@@ -4108,9 +4424,9 @@ window.views.dashboard = {
     });
 
     const isChannelsMode = this.collectionsDoughnutMode === "channels";
-    const labels = isChannelsMode ? ["Dine-in", "Takeaway", "Delivery"] : ["UPI", "Cash", "Card"];
-    const values = isChannelsMode ? [dineSum, takeSum, delSum] : [upiSum, cashSum, cardSum];
-    const colors = isChannelsMode ? ["#2563eb", "#10b981", "#f59e0b"] : ["#2563eb", "#10b981", "#8b5cf6"];
+    const labels = isChannelsMode ? ["Dine-in", "Takeaway", "Delivery"] : (cardSum > 0 ? ["UPI", "Cash", "Card"] : ["UPI", "Cash"]);
+    const values = isChannelsMode ? [dineSum, takeSum, delSum] : (cardSum > 0 ? [upiSum, cashSum, cardSum] : [upiSum, cashSum]);
+    const colors = isChannelsMode ? ["#2563eb", "#10b981", "#f59e0b"] : (cardSum > 0 ? ["#2563eb", "#10b981", "#8b5cf6"] : ["#2563eb", "#10b981"]);
 
     const totalSum = Math.round(values.reduce((a, b) => a + b, 0));
     const digitalShare = (upiSum + cashSum + cardSum) > 0
@@ -4570,13 +4886,27 @@ window.views.dashboard = {
     const todayOrders = orders.filter(o => this.getOrderLocalDateStr(o) === todayStr);
     const todayValid = todayOrders.filter(o => o.status !== "Cancelled");
 
+    const isAggZ = (o) => (window.db && typeof window.db.isAggregatorOrder === "function")
+      ? window.db.isAggregatorOrder(o)
+      : ["swiggy", "zomato"].includes(String((o && o.paymentMethod) || "").toLowerCase());
+    const todayDirectValid = todayValid.filter(o => !isAggZ(o));
+    const todayAggValid = todayValid.filter(o => isAggZ(o));
+    const zAggFin = (todayAggValid.length > 0 && window.db && typeof window.db.calculateOrdersFinancials === "function")
+      ? window.db.calculateOrdersFinancials(todayAggValid)
+      : null;
+    const zAggCost = zAggFin ? Math.round(zAggFin.aggregatorCOGS || 0) : 0;
+
     let gross = 0, cash = 0, upi = 0, card = 0, flatDisc = 0;
     let dineCount = 0, takeCount = 0, delCount = 0;
 
-    todayValid.forEach(o => {
+    todayDirectValid.forEach(o => {
       const amt = Number(o.total) || 0;
       gross += amt;
-      if (o.paymentMethod === "Cash") cash += amt;
+      if (o.paymentMethod === "Split" && o.splitDetails) {
+        cash += Number(o.splitDetails.cash) || 0;
+        upi += Number(o.splitDetails.upi) || 0;
+        card += Number(o.splitDetails.card) || 0;
+      } else if (o.paymentMethod === "Cash") cash += amt;
       else if (o.paymentMethod === "Card") card += amt;
       else upi += amt;
 
@@ -4607,12 +4937,13 @@ window.views.dashboard = {
         </div>
 
         <div style="border-bottom: 1px dashed #000; padding-bottom: 8px; margin-bottom: 8px;">
-          <div style="display: flex; justify-content: space-between;"><span>Total Bills Generated:</span><strong>${todayOrders.length}</strong></div>
-          <div style="display: flex; justify-content: space-between;"><span>Completed Orders:</span><strong>${todayValid.length}</strong></div>
+          <div style="display: flex; justify-content: space-between;"><span>Total Bills Generated:</span><strong>${todayOrders.filter(o => !isAggZ(o)).length}</strong></div>
+          <div style="display: flex; justify-content: space-between;"><span>Completed Direct Bills:</span><strong>${todayDirectValid.length}</strong></div>
           <div style="display: flex; justify-content: space-between;"><span>Cancelled Orders:</span><strong>${todayOrders.length - todayValid.length}</strong></div>
           <div style="display: flex; justify-content: space-between;"><span>Dine-in / Tables:</span><strong>${dineCount}</strong></div>
           <div style="display: flex; justify-content: space-between;"><span>Takeaway / Parcel:</span><strong>${takeCount}</strong></div>
           <div style="display: flex; justify-content: space-between;"><span>Direct Delivery:</span><strong>${delCount}</strong></div>
+          ${todayAggValid.length > 0 ? `<div style="display: flex; justify-content: space-between; color: #c2410c;"><span>Swiggy/Zomato (KDS Only):</span><strong>${todayAggValid.length} ord (${currencySymbol}${zAggCost} Cost)</strong></div>` : ''}
         </div>
 
         <div style="border-bottom: 1px dashed #000; padding-bottom: 8px; margin-bottom: 8px;">
@@ -4876,11 +5207,29 @@ window.views.dashboard = {
   // Print Executive Summary Briefing
   printExecutiveSummary() {
     const orders = this.getFilteredOrders();
-    const validOrders = orders.filter(o => o.status !== "Cancelled");
+    const isAggPrint = (o) => (window.db && typeof window.db.isAggregatorOrder === "function")
+      ? window.db.isAggregatorOrder(o)
+      : ["swiggy", "zomato"].includes(String((o && o.paymentMethod) || "").toLowerCase());
+    const validAll = orders.filter(o => o.status !== "Cancelled");
+    const validOrders = validAll.filter(o => !isAggPrint(o));
+    const aggOrders = validAll.filter(o => isAggPrint(o));
     const gross = validOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
-    const cash = validOrders.filter(o => o.paymentMethod === "Cash").reduce((sum, o) => sum + (Number(o.total) || 0), 0);
-    const upi = validOrders.filter(o => o.paymentMethod === "UPI").reduce((sum, o) => sum + (Number(o.total) || 0), 0);
-    const card = validOrders.filter(o => o.paymentMethod === "Card").reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+    let cash = 0, upi = 0, card = 0;
+    validOrders.forEach(o => {
+      const amt = Number(o.total) || 0;
+      if (o.paymentMethod === "Split" && o.splitDetails) {
+        cash += Number(o.splitDetails.cash) || 0;
+        upi += Number(o.splitDetails.upi) || 0;
+        card += Number(o.splitDetails.card) || 0;
+      } else if (o.paymentMethod === "Cash") cash += amt;
+      else if (o.paymentMethod === "Card") card += amt;
+      else upi += amt;
+    });
+    const aggMenu = aggOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
+    const aggFin = (aggOrders.length > 0 && window.db && typeof window.db.calculateOrdersFinancials === "function")
+      ? window.db.calculateOrdersFinancials(aggOrders)
+      : null;
+    const aggCost = aggFin ? Math.round(aggFin.aggregatorCOGS || 0) : 0;
 
     const printWindow = window.open("", "_blank");
     if (!printWindow) {
@@ -4930,7 +5279,8 @@ window.views.dashboard = {
             <tr><th>Payment Channel</th><th>Amount (₹)</th><th>Share (%)</th></tr>
             <tr><td>UPI / Online</td><td>₹${Math.round(upi).toLocaleString("en-IN")}</td><td>${gross > 0 ? Math.round((upi / gross) * 100) : 0}%</td></tr>
             <tr><td>Cash Drawer</td><td>₹${Math.round(cash).toLocaleString("en-IN")}</td><td>${gross > 0 ? Math.round((cash / gross) * 100) : 0}%</td></tr>
-            <tr><td>Card</td><td>₹${Math.round(card).toLocaleString("en-IN")}</td><td>${gross > 0 ? Math.round((card / gross) * 100) : 0}%</td></tr>
+            ${card > 0 ? `<tr><td>Card</td><td>₹${Math.round(card).toLocaleString("en-IN")}</td><td>${gross > 0 ? Math.round((card / gross) * 100) : 0}%</td></tr>` : ""}
+            ${aggOrders.length > 0 ? `<tr><td>Swiggy / Zomato (Non-POS · ${aggOrders.length} ord)</td><td>Menu ₹${Math.round(aggMenu).toLocaleString("en-IN")} (Cost ₹${aggCost.toLocaleString("en-IN")})</td><td>Awaits Payout</td></tr>` : ""}
           </table>
           <script>
             window.onload = function() { window.print(); }

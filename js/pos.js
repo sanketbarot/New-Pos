@@ -112,9 +112,28 @@ window.views.pos = {
       const oStr = new Date(d.getTime() - oOffset).toISOString().substring(0, 10);
       return oStr === todayStr;
     });
-    const todayRevenue = todayOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+    const isAgg = (o) => window.db && typeof window.db.isAggregatorOrder === "function"
+      ? window.db.isAggregatorOrder(o)
+      : ["swiggy", "zomato"].includes(String((o && o.paymentMethod) || "").toLowerCase());
+    const directOrders = todayOrders.filter(o => !isAgg(o));
+    const todayRevenue = directOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
     const nextToken = todayOrders.length + 1;
-    return { count: todayOrders.length, revenue: todayRevenue, nextToken: nextToken };
+    return {
+      count: directOrders.length,
+      revenue: todayRevenue,
+      aggregatorCount: todayOrders.length - directOrders.length,
+      nextToken: nextToken
+    };
+  },
+
+  refreshHeaderShiftStats() {
+    const stats = this.getTodayStats();
+    const countEl = document.getElementById("pos-today-orders-count");
+    const salesEl = document.getElementById("pos-today-sales");
+    const tokenEl = document.getElementById("pos-next-token-label");
+    if (countEl) countEl.textContent = `${stats.count} Bills`;
+    if (salesEl) salesEl.textContent = `₹${Math.round(stats.revenue).toLocaleString("en-IN")}`;
+    if (tokenEl) tokenEl.textContent = `Tk #${String(stats.nextToken).padStart(2, "0")}`;
   },
 
   getHeldOrders() {
@@ -136,7 +155,10 @@ window.views.pos = {
     const orders = window.db ? (window.db.get("orders") || []) : [];
     const map = new Map();
     orders.forEach(o => {
-      if (o.type === "Dine-in" && o.status !== "Completed" && o.status !== "Cancelled" && o.tableNumber) {
+      const isAgg = (window.db && typeof window.db.isAggregatorOrder === "function")
+        ? window.db.isAggregatorOrder(o)
+        : ["swiggy", "zomato"].includes(String((o && o.paymentMethod) || "").toLowerCase());
+      if (!isAgg && o.type === "Dine-in" && o.status !== "Completed" && o.status !== "Cancelled" && o.tableNumber) {
         const cleanTable = o.tableNumber.trim().toUpperCase().replace("-", "");
         if (!map.has(cleanTable)) {
           map.set(cleanTable, o);
@@ -376,11 +398,11 @@ window.views.pos = {
               </span>
               <span style="color: #cbd5e1;">|</span>
               <span style="color: #059669; display: flex; align-items: center; gap: 4px;" title="Total register sales today">
-                <i class="fa-solid fa-indian-rupee-sign"></i> <span>₹${Math.round(stats.revenue).toLocaleString("en-IN")}</span>
+                <i class="fa-solid fa-indian-rupee-sign"></i> <span id="pos-today-sales">₹${Math.round(stats.revenue).toLocaleString("en-IN")}</span>
               </span>
               <span style="color: #cbd5e1;">|</span>
               <span style="color: #d97706; display: flex; align-items: center; gap: 4px;" title="Next Order Token">
-                <i class="fa-solid fa-ticket"></i> <span>Tk #${tokenDisplay}</span>
+                <i class="fa-solid fa-ticket"></i> <span id="pos-next-token-label">Tk #${tokenDisplay}</span>
               </span>
             </div>
 
@@ -544,8 +566,8 @@ window.views.pos = {
               <div class="pos-payment-grid">
                 <button class="payment-btn ${this.selectedPayment === 'UPI' ? 'active' : ''}" id="pay-upi"><i class="fa-solid fa-qrcode"></i>UPI</button>
                 <button class="payment-btn ${this.selectedPayment === 'Cash' ? 'active' : ''}" id="pay-cash"><i class="fa-solid fa-money-bill-wave"></i>Cash</button>
-                <button class="payment-btn ${this.selectedPayment === 'Card' ? 'active' : ''}" id="pay-card"><i class="fa-solid fa-credit-card"></i>Card</button>
-                <button class="payment-btn ${this.selectedPayment === 'Split' ? 'active' : ''}" id="pay-split"><i class="fa-solid fa-shuffle"></i>Split</button>
+                <button class="payment-btn payment-btn-swiggy ${this.selectedPayment === 'Swiggy' ? 'active' : ''}" id="pay-swiggy"><i class="fa-solid fa-motorcycle"></i>Swiggy</button>
+                <button class="payment-btn payment-btn-zomato ${this.selectedPayment === 'Zomato' ? 'active' : ''}" id="pay-zomato"><i class="fa-solid fa-utensils"></i>Zomato</button>
               </div>
 
               <!-- Live On-Screen UPI QR Code preview box (Shown when UPI is active) -->
@@ -585,33 +607,18 @@ window.views.pos = {
                 </div>
               </div>
 
-              <!-- Interactive Split Payment Assistant -->
-              <div id="pos-split-payment-drawer" class="pos-split-tender-box" style="display: ${this.selectedPayment === 'Split' ? 'block' : 'none'};">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                  <span style="font-size: 11px; font-weight: 800; color: #1e40af;"><i class="fa-solid fa-shuffle"></i> Split Tender:</span>
-                  <span id="split-balance-pill" class="split-balance-pill balanced">✓ Balanced</span>
+              <!-- Aggregator Mode Info Box (shown when Swiggy or Zomato is active) -->
+              <div id="pos-aggregator-info-box" class="pos-aggregator-info-box ${(this.selectedPayment === 'Zomato') ? 'zomato-mode' : 'swiggy-mode'}" style="display: ${(this.selectedPayment === 'Swiggy' || this.selectedPayment === 'Zomato') ? 'block' : 'none'};">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px;">
+                  <span id="pos-agg-platform-title" style="font-size: 11px; font-weight: 850; color: ${this.selectedPayment === 'Zomato' ? '#be123c' : '#c2410c'}; display: flex; align-items: center; gap: 5px;">
+                    <i class="fa-solid ${this.selectedPayment === 'Zomato' ? 'fa-utensils' : 'fa-motorcycle'}"></i> ${this.selectedPayment === 'Zomato' ? 'Zomato' : 'Swiggy'} Order Mode
+                  </span>
+                  <span id="pos-agg-cogs-pill" style="font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: rgba(255,255,255,0.9); color: #0f172a; border: 1px solid rgba(0,0,0,0.08);">
+                    Cost: ₹0
+                  </span>
                 </div>
-                <div class="split-inputs-grid">
-                  <div class="split-input-group">
-                    <label><i class="fa-solid fa-money-bill-wave" style="color: #059669;"></i> Cash</label>
-                    <input type="number" id="split-cash-input" placeholder="0" min="0" step="1" oninput="views.pos.updateSplitCalculations()">
-                    <button type="button" class="btn-split-autofill" onclick="views.pos.autoBalanceSplit('cash')" title="Fill remaining to Cash">Auto</button>
-                  </div>
-                  <div class="split-input-group">
-                    <label><i class="fa-solid fa-qrcode" style="color: #2563eb;"></i> UPI</label>
-                    <input type="number" id="split-upi-input" placeholder="0" min="0" step="1" oninput="views.pos.updateSplitCalculations()">
-                    <button type="button" class="btn-split-autofill" onclick="views.pos.autoBalanceSplit('upi')" title="Fill remaining to UPI">Auto</button>
-                  </div>
-                  <div class="split-input-group">
-                    <label><i class="fa-solid fa-credit-card" style="color: #7c3aed;"></i> Card</label>
-                    <input type="number" id="split-card-input" placeholder="0" min="0" step="1" oninput="views.pos.updateSplitCalculations()">
-                    <button type="button" class="btn-split-autofill" onclick="views.pos.autoBalanceSplit('card')" title="Fill remaining to Card">Auto</button>
-                  </div>
-                </div>
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-size: 10px; font-weight: 700; color: #64748b;">
-                  <span>Total: <strong id="split-bill-total">₹0</strong></span>
-                  <span>Entered: <strong id="split-entered-total">₹0</strong></span>
-                  <span id="split-remaining-label">Remaining: <strong id="split-remaining-val" style="color: #dc2626;">₹0</strong></span>
+                <div style="font-size: 10.5px; font-weight: 600; color: #475569; line-height: 1.35;">
+                  Sends to <strong>KDS</strong> &amp; adds <strong>Food Cost (COGS)</strong> only. Excluded from POS Sales &amp; Bill Count until weekly payout.
                 </div>
               </div>
 
@@ -2082,6 +2089,40 @@ window.views.pos = {
 
     // Sync split tender calculations if open
     this.updateSplitCalculations();
+
+    // Sync Swiggy/Zomato food cost box if open
+    this.updateAggregatorInfoBox(subtotal, flatDiscountAmount);
+  },
+
+  updateAggregatorInfoBox(subtotalInput = null, flatDiscInput = 0) {
+    const aggBox = document.getElementById("pos-aggregator-info-box");
+    if (!aggBox) return;
+    const isSwiggy = this.selectedPayment === "Swiggy";
+    const isZomato = this.selectedPayment === "Zomato";
+    if (!isSwiggy && !isZomato) {
+      aggBox.style.display = "none";
+      return;
+    }
+    aggBox.style.display = "block";
+    aggBox.className = `pos-aggregator-info-box ${isZomato ? "zomato-mode" : "swiggy-mode"}`;
+
+    const titleEl = document.getElementById("pos-agg-platform-title");
+    const cogsEl = document.getElementById("pos-agg-cogs-pill");
+    if (titleEl) {
+      titleEl.style.color = isZomato ? "#be123c" : "#c2410c";
+      titleEl.innerHTML = isZomato
+        ? `<i class="fa-solid fa-utensils"></i> Zomato Order Mode`
+        : `<i class="fa-solid fa-motorcycle"></i> Swiggy Order Mode`;
+    }
+    const sub = subtotalInput !== null
+      ? subtotalInput
+      : (this.cart || []).reduce((s, c) => s + ((Number(c.price) || 0) * (Number(c.quantity) || 1)), 0);
+    const guard = typeof this.getCartMarginAnalysis === "function"
+      ? this.getCartMarginAnalysis(sub, flatDiscInput)
+      : { totalCost: Math.round(sub * 0.32) };
+    if (cogsEl) {
+      cogsEl.textContent = `Cost: ₹${Math.round(guard.totalCost || 0).toLocaleString("en-IN")}`;
+    }
   },
 
   updateScreenUpiQr(amount) {
@@ -2406,16 +2447,25 @@ window.views.pos = {
     // 6. Payment Modes click select
     const pUpi = document.getElementById("pay-upi");
     const pCash = document.getElementById("pay-cash");
-    const pCard = document.getElementById("pay-card");
-    const pSplit = document.getElementById("pay-split");
+    const pSwiggy = document.getElementById("pay-swiggy");
+    const pZomato = document.getElementById("pay-zomato");
     const cashDrawer = document.getElementById("cash-tender-drawer");
     const upiBox = document.getElementById("pos-onscreen-upi-box");
 
     const selectPayment = (btn, mode) => {
-      [pUpi, pCash, pCard, pSplit].forEach(b => {
+      [pUpi, pCash, pSwiggy, pZomato].forEach(b => {
         if (b) b.classList.remove("active");
       });
       if (btn) btn.classList.add("active");
+      const wasAgg = this.selectedPayment === "Swiggy" || this.selectedPayment === "Zomato";
+      const isAgg = mode === "Swiggy" || mode === "Zomato";
+      if (isAgg && !wasAgg && this.orderType !== "Delivery") {
+        this._prevOrderTypeBeforeAgg = this.orderType;
+        setOrderType("Delivery");
+      } else if (!isAgg && wasAgg && this._prevOrderTypeBeforeAgg) {
+        setOrderType(this._prevOrderTypeBeforeAgg);
+        this._prevOrderTypeBeforeAgg = null;
+      }
       this.selectedPayment = mode;
 
       if (cashDrawer) {
@@ -2432,17 +2482,13 @@ window.views.pos = {
         }
       }
 
-      const splitDrawer = document.getElementById("pos-split-payment-drawer");
-      if (splitDrawer) {
-        splitDrawer.style.display = mode === "Split" ? "block" : "none";
-        if (mode === "Split") this.updateSplitCalculations();
-      }
+      this.updateAggregatorInfoBox();
     };
 
     if (pUpi) pUpi.onclick = () => selectPayment(pUpi, "UPI");
     if (pCash) pCash.onclick = () => selectPayment(pCash, "Cash");
-    if (pCard) pCard.onclick = () => selectPayment(pCard, "Card");
-    if (pSplit) pSplit.onclick = () => selectPayment(pSplit, "Split");
+    if (pSwiggy) pSwiggy.onclick = () => selectPayment(pSwiggy, "Swiggy");
+    if (pZomato) pZomato.onclick = () => selectPayment(pZomato, "Zomato");
 
     // 7. Checkout Process Confirmation modal & Save Order triggers
     const checkoutBtn = document.getElementById("btn-checkout-trigger");
@@ -2911,21 +2957,7 @@ window.views.pos = {
       netTotal = Math.round(netTotal);
     }
 
-    // Split tender validation
-    if (this.selectedPayment === "Split") {
-      const splitCash = parseFloat(document.getElementById("split-cash-input") ? document.getElementById("split-cash-input").value : 0) || 0;
-      const splitUpi = parseFloat(document.getElementById("split-upi-input") ? document.getElementById("split-upi-input").value : 0) || 0;
-      const splitCard = parseFloat(document.getElementById("split-card-input") ? document.getElementById("split-card-input").value : 0) || 0;
-      const sum = splitCash + splitUpi + splitCard;
-      if (sum === 0) {
-        this.splitDetails = { cash: netTotal, upi: 0, card: 0 };
-      } else if (Math.abs(sum - netTotal) > 0.1) {
-        window.showToast(`Split total (₹${sum}) does not match bill total (₹${netTotal}). Please balance.`, "error");
-        return;
-      } else {
-        this.splitDetails = { cash: splitCash, upi: splitUpi, card: splitCard };
-      }
-    }
+    const isAggOrder = this.selectedPayment === "Swiggy" || this.selectedPayment === "Zomato";
 
     // Reserve atomic Order & Token number BEFORE creating & printing so printed numbers never change
     const reserved = (typeof window.db.reserveOrderNumbersBeforeCreate === "function")
@@ -2943,25 +2975,33 @@ window.views.pos = {
       bogoDiscount: 0,
       tax: taxVal,
       total: netTotal,
-      type: this.orderType,
-      tableNumber: this.orderType === "Dine-in" ? tableNoVal : "",
+      type: isAggOrder ? "Delivery" : this.orderType,
+      tableNumber: (!isAggOrder && this.orderType === "Dine-in") ? tableNoVal : "",
       notes: kitchenNoteVal,
       paymentMethod: this.selectedPayment,
-      splitDetails: this.selectedPayment === "Split" ? this.splitDetails : null,
+      isAggregator: isAggOrder,
+      platform: isAggOrder ? this.selectedPayment : null,
+      splitDetails: null,
       reservedOrderNumber: reserved && reserved.orderNumber,
       reservedTokenNumber: reserved && reserved.tokenNumber
     }, bypassStockCheck);
 
     if (response.success) {
       // Audio completely silenced across application
-      window.showToast(`Order #${response.order.orderNumber} successfully processed!`, "success");
+      const cogsRounded = Math.round(Number(response.order.totalCOGS) || 0);
+      window.showToast(
+        isAggOrder
+          ? `${this.selectedPayment} #${response.order.orderNumber} sent to KDS (Food Cost ₹${cogsRounded} added; excluded from Sales/Bills)`
+          : `Order #${response.order.orderNumber} successfully processed!`,
+        "success"
+      );
       if (window.businessIntel && typeof window.businessIntel.sendOrderPushAlert === "function") {
         window.businessIntel.sendOrderPushAlert(response.order);
       }
 
-      // Trigger printable receipt billing modal
+      // Trigger printable receipt / KOT modal (default to KOT slip for Swiggy/Zomato)
       if (!skipPrint) {
-        this.showReceiptModal(response.order, true);
+        this.showReceiptModal(response.order, true, isAggOrder ? "kot" : "both");
       }
 
       // Clear Cart state
@@ -2974,12 +3014,6 @@ window.views.pos = {
       this.setDiscountReason("Regular VIP");
       const crmBanner = document.getElementById("pos-cust-crm-banner");
       if (crmBanner) crmBanner.style.display = "none";
-      const splitCashIn = document.getElementById("split-cash-input");
-      if (splitCashIn) splitCashIn.value = "";
-      const splitUpiIn = document.getElementById("split-upi-input");
-      if (splitUpiIn) splitUpiIn.value = "";
-      const splitCardIn = document.getElementById("split-card-input");
-      if (splitCardIn) splitCardIn.value = "";
       const noteInput = document.getElementById("order-kitchen-note");
       if (noteInput) noteInput.value = "";
       const cashInput = document.getElementById("cash-received-input");
@@ -2987,6 +3021,7 @@ window.views.pos = {
       this.renderCart();
       this.renderTableChips();
       this.populateCustomerAutocompletes();
+      this.refreshHeaderShiftStats();
       if (window.updateSidebarSummary) {
         window.updateSidebarSummary();
       }

@@ -459,7 +459,7 @@ const db = {
         window.showToast("Local storage full or blocked. Clear old browser cache if issue persists.", "error");
       }
     }
-    if (["orders", "expenses", "purchases", "settings", "products", "categories", "orderCounter"].includes(key)) {
+    if (["orders", "expenses", "purchases", "settings", "products", "categories", "orderCounter", "aggregatorSettlements"].includes(key)) {
       this.saveToIndexedDbVault(key, storedVal);
     }
     // Trigger storage event locally for SPA notification sync if needed
@@ -682,7 +682,7 @@ const db = {
         );
 
         // Real-time synchronization of local keys with Firestore documents
-        const SYNC_KEYS = ["users", "categories", "ingredients", "products", "settings", "permissions", "orders", "expenses", "deletedExpenseIds", "purchases", "orderCounter"];
+        const SYNC_KEYS = ["users", "categories", "ingredients", "products", "settings", "permissions", "orders", "expenses", "deletedExpenseIds", "purchases", "orderCounter", "aggregatorSettlements"];
         SYNC_KEYS.forEach(key => {
           const unsubKey = this.fs.collection("new_pos").doc(key).onSnapshot(
             { includeMetadataChanges: true },
@@ -840,7 +840,7 @@ const db = {
                 // If document does NOT exist in cloud (verified from server):
                 // For live business orders, expenses, and purchases: start with a clean slate ([]) in new cloud!
                 // Never push old local test orders to a clean live cloud database!
-                if (["orders", "expenses", "purchases"].includes(key)) {
+                if (["orders", "expenses", "purchases", "aggregatorSettlements"].includes(key)) {
                   this.syncToFirebase(key, []);
                 } else if (key === "orderCounter") {
                   this.syncToFirebase(key, 1000);
@@ -1502,8 +1502,12 @@ const db = {
       };
     });
 
+    const pmLower = String(orderData.paymentMethod || "Cash").trim().toLowerCase();
+    const isAggregator = orderData.isAggregator === true || pmLower === "swiggy" || pmLower === "zomato";
     const orderCOGS = enrichedItems.reduce((sum, it) => sum + (it.lineCost || 0), 0);
-    const orderGrossProfit = Math.max(0, Math.round(((Number(orderData.total) || 0) - orderCOGS) * 100) / 100);
+    const orderGrossProfit = isAggregator
+      ? 0
+      : Math.max(0, Math.round(((Number(orderData.total) || 0) - orderCOGS) * 100) / 100);
 
     const uniqueSuffix = Date.now().toString(36).slice(-4);
     const newOrder = {
@@ -1521,10 +1525,12 @@ const db = {
       total: orderData.total,
       totalCOGS: orderCOGS,
       grossProfit: orderGrossProfit,
+      isAggregator: isAggregator,
+      platform: isAggregator ? (pmLower === "zomato" ? "Zomato" : "Swiggy") : null,
       type: orderData.type || "Dine-in", // Dine-in or Takeaway
       tableNumber: orderData.tableNumber || "",
       notes: orderData.notes || "",
-      paymentMethod: orderData.paymentMethod || "Cash", // Cash, UPI, Card, Split
+      paymentMethod: orderData.paymentMethod || "Cash", // Cash, UPI, Swiggy, Zomato
       splitDetails: orderData.splitDetails || null,
       status: "Pending", // Pending, Preparing, Ready, Completed, Cancelled
       createdAt: now.toISOString(),
@@ -2080,7 +2086,10 @@ const db = {
     const priorActiveDays = Math.max(1, Math.round((prevDate - firstDate) / 86400000) + 1);
 
     const priorFin = this.calculateOrdersFinancials(priorOrders);
-    const priorGrossProfit = Math.max(0, priorFin.netSales - priorFin.totalCOGS);
+    const priorSettle = typeof this.getAggregatorSettlementsSummary === "function"
+      ? this.getAggregatorSettlementsSummary(monthStartStr, prevDateStr)
+      : { totalPayout: 0 };
+    const priorGrossProfit = (priorFin.netSales + (Number(priorSettle.totalPayout) || 0)) - priorFin.totalCOGS;
     const priorLoggedExp = priorExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
     const priorFixedOverhead = priorActiveDays * dailyFixedUnit;
 
@@ -2116,13 +2125,16 @@ const db = {
     });
 
     const fin = this.calculateOrdersFinancials(orders);
-    const mtdGrossProfit = Math.max(0, fin.netSales - fin.totalCOGS);
+    const mtdSettle = typeof this.getAggregatorSettlementsSummary === "function"
+      ? this.getAggregatorSettlementsSummary(monthStartStr, targetDateStr)
+      : { totalPayout: 0 };
+    const mtdGrossProfit = (fin.netSales + (Number(mtdSettle.totalPayout) || 0)) - fin.totalCOGS;
     const mtdLoggedExp = expenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
     return Math.round(mtdGrossProfit - mtdLoggedExp);
   },
 
   // Centralized Fixed Monthly Overhead & Real Daily Breakeven Engine (with Monthly Surplus/Deficit Carry-Forward)
-  getFixedOverheadMetrics({ grossSales = 0, cogs = 0, loggedExpenses = 0, daysInPeriod = 1, avgOrderValue = 0, targetDateStr = null, enableCarryForward = false } = {}) {
+  getFixedOverheadMetrics({ grossSales = 0, cogs = 0, aggregatorCOGS = 0, settledPayout = 0, loggedExpenses = 0, daysInPeriod = 1, avgOrderValue = 0, targetDateStr = null, enableCarryForward = false } = {}) {
     const settings = this.get("settings") || {};
     const cfg = settings.fixedMonthlyOverheads || {};
     const rent = Number(cfg.rent) || 0;
@@ -2153,45 +2165,48 @@ const db = {
       : basePeriodFixedOverhead;
     const periodFixedOverhead = Math.max(0, Math.round(rawAdjustedFixed));
     const carrySurplusCreditLeft = Math.max(0, Math.round(-rawAdjustedFixed));
-    const totalCombinedExpenses = (Number(loggedExpenses) || 0) + periodFixedOverhead;
+    const aggCost = Number(aggregatorCOGS) || 0;
+    const effectiveLoggedExpenses = (Number(loggedExpenses) || 0) + aggCost;
+    const totalCombinedExpenses = effectiveLoggedExpenses + periodFixedOverhead;
 
-    const grossProfit = Math.max(0, (Number(grossSales) || 0) - (Number(cogs) || 0));
-    const grossMarginRate = grossSales > 0 ? Math.max(0.05, grossProfit / grossSales) : 0.68;
+    const realizedRevenue = (Number(grossSales) || 0) + (Number(settledPayout) || 0);
+    const grossProfit = Math.max(0, realizedRevenue - (Number(cogs) || 0));
+    const grossMarginRate = realizedRevenue > 0 ? Math.max(0.05, grossProfit / realizedRevenue) : 0.68;
 
-    const dailyTotalExpense = ((Number(loggedExpenses) || 0) + periodFixedOverhead) / days;
+    const dailyTotalExpense = (effectiveLoggedExpenses + periodFixedOverhead) / days;
     const dailyBreakevenRevenue = grossMarginRate > 0 ? (dailyTotalExpense / grossMarginRate) : 0;
     const periodBreakevenTarget = dailyBreakevenRevenue * days;
 
     const aov = Number(avgOrderValue) || 0;
     const breakevenOrdersDaily = aov > 0 ? Math.ceil(dailyBreakevenRevenue / aov) : 0;
-    const remainingToBreakeven = Math.max(0, periodBreakevenTarget - grossSales);
+    const remainingToBreakeven = Math.max(0, periodBreakevenTarget - realizedRevenue);
     const ordersLeftToBreakeven = aov > 0 ? Math.ceil(remainingToBreakeven / aov) : 0;
-    const surplusAfterBreakeven = Math.max(0, (grossSales - periodBreakevenTarget) + (carrySurplusCreditLeft / Math.max(0.05, grossMarginRate)));
-    const surplusProfitAfterOverhead = (grossProfit - (Number(loggedExpenses) || 0)) - rawAdjustedFixed;
+    const surplusAfterBreakeven = Math.max(0, (realizedRevenue - periodBreakevenTarget) + (carrySurplusCreditLeft / Math.max(0.05, grossMarginRate)));
+    const surplusProfitAfterOverhead = (grossProfit - effectiveLoggedExpenses) - rawAdjustedFixed;
 
     let progressPct = 0;
     if (periodBreakevenTarget <= 0 && (enableCarryForward && days === 1 && carryForwardBalance > 0)) {
       progressPct = 100;
     } else if (periodBreakevenTarget > 0) {
-      progressPct = Math.min(100, Math.round((grossSales / periodBreakevenTarget) * 100));
-    } else if (grossSales > 0) {
+      progressPct = Math.min(100, Math.round((realizedRevenue / periodBreakevenTarget) * 100));
+    } else if (realizedRevenue > 0) {
       progressPct = 100;
     }
 
     const netProfit = (enableCarryForward && days === 1)
       ? surplusProfitAfterOverhead
       : (grossProfit - totalCombinedExpenses);
-    const projectedMonthlyNetProfit = Math.round(((grossProfit - (Number(loggedExpenses) || 0) - basePeriodFixedOverhead) / days) * 30);
+    const projectedMonthlyNetProfit = Math.round(((grossProfit - effectiveLoggedExpenses - basePeriodFixedOverhead) / days) * 30);
 
     const effectiveTargetDate = targetDateStr || this.getLocalDateKey(new Date());
-    const mtdNetBeforeFixed = monthlyFixedTotal > 0 ? this.getMonthToDateNetBeforeFixed(effectiveTargetDate) : (grossProfit - (Number(loggedExpenses) || 0));
+    const mtdNetBeforeFixed = monthlyFixedTotal > 0 ? this.getMonthToDateNetBeforeFixed(effectiveTargetDate) : (grossProfit - effectiveLoggedExpenses);
     const monthlyProfitBalance = Math.round(mtdNetBeforeFixed - monthlyFixedTotal);
-    const todayNetBeforeFixed = grossProfit - (Number(loggedExpenses) || 0);
-    const remainingDailyFixed = Math.max(0, Math.round(periodFixedOverhead - todayNetBeforeFixed));
+    const todayNetBeforeFixed = grossProfit - effectiveLoggedExpenses;
+    const remainingDailyFixed = Math.max(0, Math.round(totalCombinedExpenses - (grossProfit + carrySurplusCreditLeft)));
 
     let status = "BELOW_BE";
-    if (monthlyFixedTotal === 0 && (Number(loggedExpenses) || 0) === 0) status = "NO_FIXED";
-    else if ((periodBreakevenTarget <= 0 && carryForwardBalance >= baseDailyFixedRounded) || (grossSales >= periodBreakevenTarget && periodBreakevenTarget > 0)) status = "SURPLUS";
+    if (monthlyFixedTotal === 0 && effectiveLoggedExpenses === 0) status = "NO_FIXED";
+    else if ((periodBreakevenTarget <= 0 && carryForwardBalance >= baseDailyFixedRounded) || (realizedRevenue >= periodBreakevenTarget && periodBreakevenTarget > 0)) status = "SURPLUS";
     else if (progressPct >= 60) status = "ON_TRACK";
 
     return {
@@ -2228,25 +2243,367 @@ const db = {
     };
   },
 
+  // Identify Swiggy / Zomato aggregator orders (not counted in direct POS sale/bill/profit; only kitchen COGS is counted until weekly settlement)
+  isAggregatorOrder(order) {
+    if (!order) return false;
+    if (order.isAggregator === true) return true;
+    const pm = String(order.paymentMethod || "").trim().toLowerCase();
+    return pm === "swiggy" || pm === "zomato";
+  },
+
+  getOrderPlatform(order) {
+    if (!this.isAggregatorOrder(order)) return null;
+    const p = String(order.platform || order.paymentMethod || "").trim().toLowerCase();
+    return p === "zomato" ? "Zomato" : "Swiggy";
+  },
+
+  // Get Weekly Swiggy / Zomato settlements filtered optionally by [startStr, endStr]
+  getAggregatorSettlementsSummary(startStr = null, endStr = null) {
+    const all = this.get("aggregatorSettlements") || [];
+    const list = all.filter(s => {
+      if (!s) return false;
+      const dStr = s.settledDate || s.toDate || this.getLocalDateKey(s.createdAt);
+      if (startStr && (!dStr || dStr < startStr)) return false;
+      if (endStr && (!dStr || dStr > endStr)) return false;
+      return true;
+    });
+    let swiggyPayout = 0;
+    let zomatoPayout = 0;
+    let swiggyCount = 0;
+    let zomatoCount = 0;
+    list.forEach(s => {
+      const amt = Number(s.payoutAmount) || 0;
+      if (String(s.platform || "").toLowerCase() === "zomato") {
+        zomatoPayout += amt;
+        zomatoCount++;
+      } else {
+        swiggyPayout += amt;
+        swiggyCount++;
+      }
+    });
+    return {
+      list,
+      swiggyPayout: Math.round(swiggyPayout * 100) / 100,
+      zomatoPayout: Math.round(zomatoPayout * 100) / 100,
+      totalPayout: Math.round((swiggyPayout + zomatoPayout) * 100) / 100,
+      swiggyCount,
+      zomatoCount
+    };
+  },
+
+  // Preview matching Swiggy or Zomato orders & COGS for a settlement week/range
+  previewAggregatorSettlement(platform, fromDate, toDate) {
+    const platNorm = String(platform || "Swiggy").trim().toLowerCase() === "zomato" ? "Zomato" : "Swiggy";
+    const orders = this.get("orders") || [];
+    const settlements = this.get("aggregatorSettlements") || [];
+    const costMap = typeof this.getProductCostMap === "function" ? this.getProductCostMap() : {};
+
+    const alreadySettledIds = new Set();
+    settlements.forEach(s => {
+      if (s && String(s.platform || "").toLowerCase() === platNorm.toLowerCase()) {
+        if (Array.isArray(s.orderIds)) {
+          s.orderIds.forEach(id => alreadySettledIds.add(id));
+        }
+      }
+    });
+
+    const matching = orders.filter(o => {
+      if (!o || o.status === "Cancelled") return false;
+      if (this.getOrderPlatform(o) !== platNorm) return false;
+      const dStr = this.getLocalDateKey(o.createdAt || o.date);
+      if (!dStr) return false;
+      if (fromDate && dStr < fromDate) return false;
+      if (toDate && dStr > toDate) return false;
+      return true;
+    });
+
+    let menuValue = 0;
+    let foodCostCOGS = 0;
+    let alreadySettledCount = 0;
+    const orderIds = [];
+
+    matching.forEach(o => {
+      menuValue += Number(o.total) || 0;
+      orderIds.push(o.id);
+      if (alreadySettledIds.has(o.id)) alreadySettledCount++;
+      let oCost = Number(o.totalCOGS);
+      if (!(oCost > 0) && Array.isArray(o.items)) {
+        oCost = 0;
+        o.items.forEach(it => {
+          const qty = Number(it.quantity) || 1;
+          const cleanKey = String(it.name || "").trim().toLowerCase();
+          const info = (it.productId && costMap[it.productId]) || costMap[cleanKey] || null;
+          const uc = (it.costPrice !== undefined && it.costPrice !== null && Number(it.costPrice) > 0)
+            ? Number(it.costPrice)
+            : (info ? Number(info.costPrice) : Math.round((Number(it.price) || 0) * 0.32 * 10) / 10);
+          oCost += uc * qty;
+        });
+      }
+      foodCostCOGS += (Number(oCost) || 0);
+    });
+
+    return {
+      platform: platNorm,
+      fromDate: fromDate || "",
+      toDate: toDate || "",
+      ordersCount: matching.length,
+      alreadySettledCount,
+      unsettledCount: Math.max(0, matching.length - alreadySettledCount),
+      menuValue: Math.round(menuValue * 100) / 100,
+      foodCostCOGS: Math.round(foodCostCOGS * 100) / 100,
+      orderIds
+    };
+  },
+
+  saveAggregatorSettlement({ platform, fromDate, toDate, settledDate, payoutAmount, notes = "" } = {}) {
+    const platNorm = String(platform || "Swiggy").trim().toLowerCase() === "zomato" ? "Zomato" : "Swiggy";
+    const payout = Math.max(0, Number(payoutAmount) || 0);
+    const preview = this.previewAggregatorSettlement(platNorm, fromDate, toDate);
+    const effectiveSettledDate = settledDate || toDate || this.getLocalDateKey(new Date());
+    const commissionOrDeduction = Math.max(0, Math.round((preview.menuValue - payout) * 100) / 100);
+    const commissionPct = preview.menuValue > 0
+      ? Math.round((commissionOrDeduction / preview.menuValue) * 1000) / 10
+      : 0;
+    const netMarginAmount = Math.round((payout - preview.foodCostCOGS) * 100) / 100;
+    const netMarginPct = payout > 0
+      ? Math.round((netMarginAmount / payout) * 1000) / 10
+      : (preview.menuValue > 0 ? Math.round((netMarginAmount / preview.menuValue) * 1000) / 10 : 0);
+
+    const record = {
+      id: `SET-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`,
+      platform: platNorm,
+      fromDate: preview.fromDate,
+      toDate: preview.toDate,
+      settledDate: effectiveSettledDate,
+      payoutAmount: payout,
+      menuValue: preview.menuValue,
+      ordersCount: preview.ordersCount,
+      foodCostCOGS: preview.foodCostCOGS,
+      commissionOrDeduction,
+      commissionPct,
+      netMarginAmount,
+      netMarginPct,
+      orderIds: preview.orderIds,
+      notes: String(notes || "").trim(),
+      createdAt: new Date().toISOString()
+    };
+
+    const existing = this.get("aggregatorSettlements") || [];
+    existing.unshift(record);
+    this.set("aggregatorSettlements", existing);
+    if (window.updateSidebarSummary) window.updateSidebarSummary();
+    return { success: true, settlement: record };
+  },
+
+  deleteAggregatorSettlement(settlementId) {
+    const existing = this.get("aggregatorSettlements") || [];
+    const next = existing.filter(s => s && s.id !== settlementId);
+    this.set("aggregatorSettlements", next);
+    if (window.updateSidebarSummary) window.updateSidebarSummary();
+    return { success: true };
+  },
+
+  getAggregatorMarginDashboard(startStr = null, endStr = null) {
+    const orders = this.get("orders") || [];
+    const settlements = this.get("aggregatorSettlements") || [];
+    const costMap = typeof this.getProductCostMap === "function" ? this.getProductCostMap() : {};
+
+    const buildPlatformMetrics = (platName) => {
+      const settledOrderIds = new Set();
+      let settledOrdersMenuFromLogs = 0;
+      let settledOrdersCostFromLogs = 0;
+      const platSettlements = settlements.filter(s => {
+        if (!s || String(s.platform || "").toLowerCase() !== platName.toLowerCase()) return false;
+        const dStr = s.settledDate || s.toDate || this.getLocalDateKey(s.createdAt);
+        if (startStr && (!dStr || dStr < startStr)) return false;
+        if (endStr && (!dStr || dStr > endStr)) return false;
+        return true;
+      });
+
+      settlements.forEach(s => {
+        if (s && String(s.platform || "").toLowerCase() === platName.toLowerCase() && Array.isArray(s.orderIds)) {
+          s.orderIds.forEach(id => settledOrderIds.add(id));
+        }
+      });
+
+      let payoutReceived = 0;
+      const periodUniqueSettledIds = new Set();
+      let legacyFallbackMenu = 0;
+      let legacyFallbackCost = 0;
+      platSettlements.forEach(s => {
+        payoutReceived += Number(s.payoutAmount) || 0;
+        if (Array.isArray(s.orderIds) && s.orderIds.length > 0) {
+          s.orderIds.forEach(id => periodUniqueSettledIds.add(id));
+        } else {
+          legacyFallbackMenu += Number(s.menuValue) || 0;
+          legacyFallbackCost += Number(s.foodCostCOGS) || 0;
+        }
+      });
+
+      const periodPlatOrders = orders.filter(o => {
+        if (!o || o.status === "Cancelled") return false;
+        if (this.getOrderPlatform(o) !== platName) return false;
+        const dStr = this.getLocalDateKey(o.createdAt || o.date);
+        if (startStr && (!dStr || dStr < startStr)) return false;
+        if (endStr && (!dStr || dStr > endStr)) return false;
+        return true;
+      });
+
+      let ordersCount = 0;
+      let menuValue = 0;
+      let foodCostCOGS = 0;
+      let unsettledOrdersCount = 0;
+      let unsettledMenuValue = 0;
+      let unsettledCOGS = 0;
+
+      const calcOrderCost = (o) => {
+        if (Number(o.totalCOGS) > 0) return Number(o.totalCOGS);
+        let sum = 0;
+        (o.items || []).forEach(it => {
+          const qty = Number(it.quantity) || 1;
+          const cleanKey = String(it.name || "").trim().toLowerCase();
+          const info = (it.productId && costMap[it.productId]) || costMap[cleanKey] || null;
+          const uc = (it.costPrice !== undefined && it.costPrice !== null && Number(it.costPrice) > 0)
+            ? Number(it.costPrice)
+            : (info ? Number(info.costPrice) : Math.round((Number(it.price) || 0) * 0.32 * 10) / 10);
+          sum += uc * qty;
+        });
+        return sum;
+      };
+
+      periodPlatOrders.forEach(o => {
+        const tot = Number(o.total) || 0;
+        const cogs = calcOrderCost(o);
+        ordersCount++;
+        menuValue += tot;
+        foodCostCOGS += cogs;
+        if (!settledOrderIds.has(o.id)) {
+          unsettledOrdersCount++;
+          unsettledMenuValue += tot;
+          unsettledCOGS += cogs;
+        }
+      });
+
+      // Also track all-time unsettled backlog so pending payout alert is always visible
+      let allUnsettledCount = 0;
+      let allUnsettledMenu = 0;
+      let allUnsettledCOGS = 0;
+      orders.forEach(o => {
+        if (!o || o.status === "Cancelled") return;
+        if (this.getOrderPlatform(o) !== platName) return;
+        if (periodUniqueSettledIds.has(o.id)) {
+          settledOrdersMenuFromLogs += Number(o.total) || 0;
+          settledOrdersCostFromLogs += calcOrderCost(o);
+        }
+        if (!settledOrderIds.has(o.id)) {
+          allUnsettledCount++;
+          allUnsettledMenu += Number(o.total) || 0;
+          allUnsettledCOGS += calcOrderCost(o);
+        }
+      });
+      settledOrdersMenuFromLogs += legacyFallbackMenu;
+      settledOrdersCostFromLogs += legacyFallbackCost;
+
+      const commissionAmount = Math.max(0, Math.round((settledOrdersMenuFromLogs - payoutReceived) * 100) / 100);
+      const commissionPct = settledOrdersMenuFromLogs > 0
+        ? Math.round((commissionAmount / settledOrdersMenuFromLogs) * 1000) / 10
+        : 0;
+      const netMarginAmount = Math.round((payoutReceived - settledOrdersCostFromLogs) * 100) / 100;
+      const netMarginOnPayoutPct = payoutReceived > 0
+        ? Math.round((netMarginAmount / payoutReceived) * 1000) / 10
+        : 0;
+      const netMarginOnMenuPct = settledOrdersMenuFromLogs > 0
+        ? Math.round((netMarginAmount / settledOrdersMenuFromLogs) * 1000) / 10
+        : 0;
+
+      return {
+        platform: platName,
+        ordersCount,
+        menuValue: Math.round(menuValue),
+        foodCostCOGS: Math.round(foodCostCOGS),
+        settlementsCount: platSettlements.length,
+        payoutReceived: Math.round(payoutReceived),
+        settledMenuValue: Math.round(settledOrdersMenuFromLogs),
+        settledFoodCost: Math.round(settledOrdersCostFromLogs),
+        commissionAmount: Math.round(commissionAmount),
+        commissionPct,
+        netMarginAmount: Math.round(netMarginAmount),
+        netMarginOnPayoutPct,
+        netMarginOnMenuPct,
+        unsettledOrdersCount,
+        unsettledMenuValue: Math.round(unsettledMenuValue),
+        unsettledCOGS: Math.round(unsettledCOGS),
+        allUnsettledCount,
+        allUnsettledMenu: Math.round(allUnsettledMenu),
+        allUnsettledCOGS: Math.round(allUnsettledCOGS),
+        settlements: platSettlements
+      };
+    };
+
+    const swiggy = buildPlatformMetrics("Swiggy");
+    const zomato = buildPlatformMetrics("Zomato");
+    return {
+      swiggy,
+      zomato,
+      combined: {
+        ordersCount: swiggy.ordersCount + zomato.ordersCount,
+        menuValue: swiggy.menuValue + zomato.menuValue,
+        foodCostCOGS: swiggy.foodCostCOGS + zomato.foodCostCOGS,
+        payoutReceived: swiggy.payoutReceived + zomato.payoutReceived,
+        commissionAmount: swiggy.commissionAmount + zomato.commissionAmount,
+        netMarginAmount: swiggy.netMarginAmount + zomato.netMarginAmount,
+        allUnsettledCount: swiggy.allUnsettledCount + zomato.allUnsettledCount,
+        allUnsettledCOGS: swiggy.allUnsettledCOGS + zomato.allUnsettledCOGS
+      }
+    };
+  },
+
   // Centralized Dynamic Order & Item Cost Calculation Engine
+  // Swiggy/Zomato aggregator orders contribute ONLY food cost (COGS) and ZERO direct sale/bill/profit until weekly settlement.
   calculateOrdersFinancials(ordersList, costMapInput = null) {
     const costMap = costMapInput || this.getProductCostMap();
     let grossBilling = 0;
     let netSales = 0;
     let totalDiscounts = 0;
     let totalCOGS = 0;
+    let directCOGS = 0;
+    let aggregatorCOGS = 0;
+    let directOrdersCount = 0;
+    let aggregatorOrdersCount = 0;
+    let aggregatorMenuValue = 0;
+    let swiggyOrdersCount = 0;
+    let swiggyMenuValue = 0;
+    let swiggyCOGS = 0;
+    let zomatoOrdersCount = 0;
+    let zomatoMenuValue = 0;
+    let zomatoCOGS = 0;
     let totalItemsCount = 0;
     const itemAggregates = {};
 
     (ordersList || []).forEach(o => {
-      if (o.status === "Cancelled") return;
+      if (!o || o.status === "Cancelled") return;
+      const isAgg = this.isAggregatorOrder(o);
+      const platform = isAgg ? this.getOrderPlatform(o) : null;
       const orderTotal = Number(o.total) || 0;
       const orderDisc = Number(o.discount) || 0;
       const orderSubtotal = Number(o.subtotal) || (orderTotal + orderDisc);
 
-      grossBilling += orderSubtotal;
-      netSales += orderTotal;
-      totalDiscounts += orderDisc;
+      if (isAgg) {
+        aggregatorOrdersCount++;
+        aggregatorMenuValue += orderTotal;
+        if (platform === "Zomato") {
+          zomatoOrdersCount++;
+          zomatoMenuValue += orderTotal;
+        } else {
+          swiggyOrdersCount++;
+          swiggyMenuValue += orderTotal;
+        }
+      } else {
+        directOrdersCount++;
+        grossBilling += orderSubtotal;
+        netSales += orderTotal;
+        totalDiscounts += orderDisc;
+      }
 
       if (Array.isArray(o.items)) {
         o.items.forEach(it => {
@@ -2266,10 +2623,17 @@ const db = {
             ? Number(it.costPrice)
             : Number(costInfo.costPrice || 0);
           const lineCost = unitCost * qty;
-          const lineProfit = Math.max(0, itRevenue - lineCost);
+          const lineProfit = isAgg ? 0 : Math.max(0, itRevenue - lineCost);
 
           totalCOGS += lineCost;
-          totalItemsCount += qty;
+          if (isAgg) {
+            aggregatorCOGS += lineCost;
+            if (platform === "Zomato") zomatoCOGS += lineCost;
+            else swiggyCOGS += lineCost;
+          } else {
+            directCOGS += lineCost;
+            totalItemsCount += qty;
+          }
 
           if (!itemAggregates[name]) {
             const unitMargin = Math.max(0, itPrice - unitCost);
@@ -2283,26 +2647,35 @@ const db = {
               unitMargin,
               marginPct,
               unitsSold: 0,
+              aggregatorUnits: 0,
               grossSales: 0,
               totalCost: 0,
+              aggregatorCost: 0,
               profitContributed: 0,
               isFromRecipe: costInfo.isFromRecipe,
               isCustom: costInfo.isCustom
             };
           }
-          itemAggregates[name].unitsSold += qty;
-          itemAggregates[name].grossSales += itRevenue;
-          itemAggregates[name].totalCost += lineCost;
-          itemAggregates[name].profitContributed += lineProfit;
+          if (isAgg) {
+            itemAggregates[name].aggregatorUnits += qty;
+            itemAggregates[name].aggregatorCost += lineCost;
+            itemAggregates[name].totalCost += lineCost;
+          } else {
+            itemAggregates[name].unitsSold += qty;
+            itemAggregates[name].grossSales += itRevenue;
+            itemAggregates[name].totalCost += lineCost;
+            itemAggregates[name].profitContributed += lineProfit;
+          }
         });
       }
     });
 
     if (totalCOGS === 0 && netSales > 0) {
       totalCOGS = Math.round(netSales * 0.32 * 100) / 100;
+      directCOGS = totalCOGS;
     }
 
-    const grossProfit = Math.max(0, netSales - totalCOGS);
+    const grossProfit = Math.round((netSales - totalCOGS) * 100) / 100;
     const grossMarginPct = netSales > 0 ? Math.round((grossProfit / netSales) * 100) : 68;
 
     return {
@@ -2310,7 +2683,18 @@ const db = {
       netSales,
       totalDiscounts,
       totalCOGS: Math.round(totalCOGS * 100) / 100,
-      grossProfit: Math.round(grossProfit * 100) / 100,
+      directCOGS: Math.round(directCOGS * 100) / 100,
+      aggregatorCOGS: Math.round(aggregatorCOGS * 100) / 100,
+      directOrdersCount,
+      aggregatorOrdersCount,
+      aggregatorMenuValue: Math.round(aggregatorMenuValue * 100) / 100,
+      swiggyOrdersCount,
+      swiggyMenuValue: Math.round(swiggyMenuValue * 100) / 100,
+      swiggyCOGS: Math.round(swiggyCOGS * 100) / 100,
+      zomatoOrdersCount,
+      zomatoMenuValue: Math.round(zomatoMenuValue * 100) / 100,
+      zomatoCOGS: Math.round(zomatoCOGS * 100) / 100,
+      grossProfit,
       grossMarginPct,
       totalItemsCount,
       itemAggregates
