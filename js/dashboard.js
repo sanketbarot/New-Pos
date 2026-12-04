@@ -603,7 +603,11 @@ window.views.dashboard = {
     const opHours = [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
     const bucket = new Map(opHours.map(h => [h, { rev: 0, count: 0 }]));
 
-    let sourceOrders = validPeriodOrders || [];
+    const isAggHeat = (o) => (window.db && typeof window.db.isAggregatorOrder === "function")
+      ? window.db.isAggregatorOrder(o)
+      : ["swiggy", "zomato"].includes(String((o && o.paymentMethod) || "").toLowerCase());
+
+    let sourceOrders = (validPeriodOrders || []).filter(o => o && !isAggHeat(o));
     if (this.heatmapScope === "week7") {
       const refNow = this.getReferenceNow();
       const start7 = new Date(refNow);
@@ -611,7 +615,7 @@ window.views.dashboard = {
       const start7Str = this.getLocalDateStr(start7);
       const end7Str = this.getLocalDateStr(refNow);
       sourceOrders = (allOrders || []).filter(o => {
-        if (!o || o.status === "Cancelled") return false;
+        if (!o || o.status === "Cancelled" || isAggHeat(o)) return false;
         const dStr = this.getOrderLocalDateStr(o);
         return dStr && dStr >= start7Str && dStr <= end7Str;
       });
@@ -708,7 +712,12 @@ window.views.dashboard = {
       const prodByName = new Map((products || []).map(p => [(p.name || "").trim().toLowerCase(), p]));
       const catAgg = new Map();
 
+      const isAggCat = (o) => (window.db && typeof window.db.isAggregatorOrder === "function")
+        ? window.db.isAggregatorOrder(o)
+        : ["swiggy", "zomato"].includes(String((o && o.paymentMethod) || "").toLowerCase());
+
       (validPeriodOrders || []).forEach(o => {
+        if (!o || isAggCat(o)) return;
         (o.items || []).forEach(it => {
           const qty = Number(it.quantity) || 1;
           const rev = Number(it.lineTotal) || ((Number(it.price) || 0) * qty);
@@ -787,8 +796,12 @@ window.views.dashboard = {
       }
     }
 
+    const isAggBh = (o) => (window.db && typeof window.db.isAggregatorOrder === "function")
+      ? window.db.isAggregatorOrder(o)
+      : ["swiggy", "zomato"].includes(String((o && o.paymentMethod) || "").toLowerCase());
     const hourBuckets = new Map();
     (validPeriodOrders || []).forEach(o => {
+      if (!o || isAggBh(o)) return;
       const dt = new Date(o.createdAt || o.date);
       if (isNaN(dt.getTime())) return;
       const h = dt.getHours();
@@ -2661,7 +2674,7 @@ window.views.dashboard = {
       // Daily Profit Streak & Best Hour Badge
       const streakBadgeEl = document.getElementById("dash-profit-streak-badge");
       const bestHourBadgeEl = document.getElementById("dash-best-hour-badge");
-      const { streakDays, bestHourLabel } = this.computeProfitStreakAndBestHour(orders, validOrders, expenses, beMetrics.dailyFixedCost, currencySymbol);
+      const { streakDays, bestHourLabel } = this.computeProfitStreakAndBestHour(orders, directValidOrders, expenses, beMetrics.dailyFixedCost, currencySymbol);
       if (streakBadgeEl) {
         streakBadgeEl.textContent = streakDays > 0 ? `🔥 ${streakDays}-Day Profit Streak` : "🔥 Start Today's Streak";
         streakBadgeEl.style.background = streakDays >= 3 ? "#ffedd5" : "#fff7ed";
@@ -2673,7 +2686,7 @@ window.views.dashboard = {
 
       // Render 7-Day KPI Sparklines, Live Business Coach & 12PM-3AM Hourly Rush Heatmap
       this.renderKpiSparklines(orders, expenses, beMetrics.dailyFixedCost);
-      this.renderBusinessCoachAndHeatmap(orders, validOrders, products, beMetrics, currencySymbol);
+      this.renderBusinessCoachAndHeatmap(orders, directValidOrders, products, beMetrics, currencySymbol);
     }
 
     // Orders Count & AOV (Direct POS Bills Only — Swiggy/Zomato excluded)
@@ -3137,8 +3150,12 @@ window.views.dashboard = {
     const productRevenueCounter = {};
     const productProfitCounter = {};
 
+    const isAggBs = (o) => (window.db && typeof window.db.isAggregatorOrder === "function")
+      ? window.db.isAggregatorOrder(o)
+      : ["swiggy", "zomato"].includes(String((o && o.paymentMethod) || "").toLowerCase());
+
     orders.forEach(o => {
-      if (o.status === "Cancelled" || !Array.isArray(o.items)) return;
+      if (!o || o.status === "Cancelled" || isAggBs(o) || !Array.isArray(o.items)) return;
       o.items.forEach(item => {
         const name = item.name || "Unknown Item";
         const qty = Number(item.quantity) || 1;
@@ -4513,7 +4530,12 @@ window.views.dashboard = {
     categories.forEach(c => { catTotals[c.name] = 0; });
     catTotals["Other"] = 0;
 
+    const isAggCatChart = (o) => (window.db && typeof window.db.isAggregatorOrder === "function")
+      ? window.db.isAggregatorOrder(o)
+      : ["swiggy", "zomato"].includes(String((o && o.paymentMethod) || "").toLowerCase());
+
     validOrders.forEach(o => {
+      if (!o || isAggCatChart(o)) return;
       if (Array.isArray(o.items)) {
         o.items.forEach(item => {
           const prod = products.find(p => p.name === item.name);

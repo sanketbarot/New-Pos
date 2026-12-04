@@ -1707,12 +1707,13 @@ window.views.reports = {
     const tbody = document.getElementById("rep-item-profit-tbody");
     if (!tbody || !this.currentData) return;
 
-    const { validOrders, categories, products, currency } = this.currentData;
+    const { validOrders, directValidOrders, categories, products, currency } = this.currentData;
+    const directList = directValidOrders || validOrders;
     const cogsRate = this.cogsPercent / 100;
 
-    // Aggregate items sold
+    // Aggregate items sold (Direct POS bills only)
     const itemMap = {};
-    validOrders.forEach(o => {
+    directList.forEach(o => {
       if (Array.isArray(o.items)) {
         o.items.forEach(it => {
           const name = it.name || "Unknown Item";
@@ -2302,7 +2303,8 @@ window.views.reports = {
       this.hourlyRushChart.destroy();
     }
 
-    const { validOrders } = this.currentData;
+    const { validOrders, directValidOrders } = this.currentData;
+    const directRushOrders = directValidOrders || validOrders;
     const textMuted = '#64748b';
     const borderColor = 'rgba(202, 213, 226, 0.6)';
 
@@ -2318,7 +2320,7 @@ window.views.reports = {
       return "#4f46e5"; // Late Night
     });
 
-    validOrders.forEach(o => {
+    directRushOrders.forEach(o => {
       const d = new Date(o.createdAt);
       if (isNaN(d.getTime())) return;
       const h = d.getHours();
@@ -2679,6 +2681,7 @@ window.views.reports = {
 
     const {
       validOrders,
+      directValidOrders,
       currency,
       grossSales,
       netSales,
@@ -2709,7 +2712,7 @@ window.views.reports = {
         <div style="border-top: 1.5px dashed #000; border-bottom: 1.5px dashed #000; padding: 8px 0; margin-bottom: 10px;">
           <div style="display: flex; justify-content: space-between;">
             <span>Completed Customer Orders:</span>
-            <strong>${validOrders.length} orders</strong>
+            <strong>${(directValidOrders || validOrders).length} orders</strong>
           </div>
           <div style="display: flex; justify-content: space-between; margin-top: 2px;">
             <span>Gross Sales (100%):</span>
