@@ -261,7 +261,7 @@ const INITIAL_PRODUCTS = [
 
   // 1. Burger (cat1)
   // Classic
-  { id: "p1", name: "Classic Burger", price: 49, ingredientCost: 26.5, packagingCost: 3.5, costPrice: 30, grossProfit: 19, category: "cat1", subCategory: "Classic", available: true, veg: true, recipe: {} },
+  { id: "p1", name: "Classic Burger", price: 49, ingredientCost: 36.5, packagingCost: 3.5, costPrice: 40, grossProfit: 9, category: "cat1", subCategory: "Classic", available: true, veg: true, recipe: {} },
   { id: "p2", name: "Veg Delight Burger", price: 59, ingredientCost: 27.5, packagingCost: 3.5, costPrice: 31, grossProfit: 28, category: "cat1", subCategory: "Classic", available: true, veg: true, recipe: {} },
   { id: "p3", name: "Aloo Tikki Burger", price: 69, ingredientCost: 30, packagingCost: 3.5, costPrice: 33.5, grossProfit: 35.5, category: "cat1", subCategory: "Classic", available: true, veg: true, recipe: {} },
   // Signature
@@ -2827,4 +2827,32 @@ if (localStorage.getItem("cc_pos_cost_sync_v4") !== "1") {
     if (updated) db.set("products", nextProducts);
   }
   localStorage.setItem("cc_pos_cost_sync_v4", "1");
+}
+
+// One-time safe cost sync v5: Classic Burger (p1) cost updated to ₹40
+if (localStorage.getItem("cc_pos_cost_sync_v5") !== "1") {
+  const existingProducts = db.get("products");
+  if (Array.isArray(existingProducts) && existingProducts.length > 0) {
+    let updated = false;
+    const nextProducts = existingProducts.map(p => {
+      if (p && (p.id === "p1" || String(p.name || "").trim().toLowerCase() === "classic burger")) {
+        const pkg = (p.packagingCost !== undefined && p.packagingCost !== null && !isNaN(Number(p.packagingCost)))
+          ? Number(p.packagingCost)
+          : 3.5;
+        const newCost = 40;
+        const price = Number(p.price) || 49;
+        updated = true;
+        return {
+          ...p,
+          ingredientCost: Math.max(0, Math.round((newCost - pkg) * 100) / 100),
+          packagingCost: pkg,
+          costPrice: newCost,
+          grossProfit: Math.round((price - newCost) * 100) / 100
+        };
+      }
+      return p;
+    });
+    if (updated) db.set("products", nextProducts);
+  }
+  localStorage.setItem("cc_pos_cost_sync_v5", "1");
 }
