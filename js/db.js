@@ -82,7 +82,7 @@ const LOGIN_LOCKOUT_MS = 60 * 1000; // 60 seconds
         } else {
           localStorage.setItem(TEST_DATE_KEY, String(ymd));
         }
-      } catch (e) {}
+      } catch (e) { }
       offsetMs = computeOffsetMs();
       window.dispatchEvent(new CustomEvent("test-clock-changed", { detail: { testDate: ymd || "" } }));
     },
@@ -262,8 +262,8 @@ const INITIAL_PRODUCTS = [
   // 1. Burger (cat1)
   // Classic
   { id: "p1", name: "Classic Burger", price: 49, ingredientCost: 36.5, packagingCost: 3.5, costPrice: 40, grossProfit: 9, category: "cat1", subCategory: "Classic", available: true, veg: true, recipe: {} },
-  { id: "p2", name: "Veg Delight Burger", price: 59, ingredientCost: 27.5, packagingCost: 3.5, costPrice: 31, grossProfit: 28, category: "cat1", subCategory: "Classic", available: true, veg: true, recipe: {} },
-  { id: "p3", name: "Aloo Tikki Burger", price: 69, ingredientCost: 30, packagingCost: 3.5, costPrice: 33.5, grossProfit: 35.5, category: "cat1", subCategory: "Classic", available: true, veg: true, recipe: {} },
+  { id: "p2", name: "Veg Delight Burger", price: 59, ingredientCost: 38.5, packagingCost: 3.5, costPrice: 42, grossProfit: 17, category: "cat1", subCategory: "Classic", available: true, veg: true, recipe: {} },
+  { id: "p3", name: "Aloo Tikki Burger", price: 69, ingredientCost: 41.5, packagingCost: 3.5, costPrice: 45, grossProfit: 24, category: "cat1", subCategory: "Classic", available: true, veg: true, recipe: {} },
   // Signature
   { id: "p4", name: "Makhani Burger", price: 109, ingredientCost: 42.5, packagingCost: 3.5, costPrice: 46, grossProfit: 63, category: "cat1", subCategory: "Signature", available: true, veg: true, recipe: {} },
   { id: "p5", name: "Peri Peri Burger", price: 119, ingredientCost: 42.5, packagingCost: 3.5, costPrice: 46, grossProfit: 73, category: "cat1", subCategory: "Signature", available: true, veg: true, recipe: {} },
@@ -418,7 +418,7 @@ const db = {
     if (key === "users" && Array.isArray(parsed)) {
       const normUsers = sanitizeUsersList(parsed);
       if (normUsers.updated) {
-        try { localStorage.setItem(DB_PREFIX + "users", JSON.stringify(normUsers.list)); } catch (e) {}
+        try { localStorage.setItem(DB_PREFIX + "users", JSON.stringify(normUsers.list)); } catch (e) { }
         return normUsers.list;
       }
     }
@@ -465,7 +465,7 @@ const db = {
     // Trigger storage event locally for SPA notification sync if needed
     try {
       window.dispatchEvent(new CustomEvent("db-update", { detail: { key, val: storedVal, source: "local" } }));
-    } catch (e) {}
+    } catch (e) { }
     if (key === "orders") {
       changedOrders.forEach(ord => this.syncSingleOrderToFirebase(ord));
     } else {
@@ -523,7 +523,7 @@ const db = {
         window.crypto.getRandomValues(bytes);
         return "cc_pos_" + Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
       }
-    } catch (e) {}
+    } catch (e) { }
     return "cc_pos_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
   },
 
@@ -554,7 +554,7 @@ const db = {
       if (!currentSettings.targetPrepMinutes) { currentSettings.targetPrepMinutes = 15; settingsChanged = true; }
       if (settingsChanged) {
         localStorage.setItem(DB_PREFIX + "settings", JSON.stringify(currentSettings));
-        try { localStorage.setItem(DB_PREFIX + "settings", JSON.stringify(currentSettings)); } catch (e) {}
+        try { localStorage.setItem(DB_PREFIX + "settings", JSON.stringify(currentSettings)); } catch (e) { }
       }
 
       // Populate 88 new items catalog with exact food costing if not yet seeded or empty
@@ -600,9 +600,9 @@ const db = {
     // Environment Isolation:
     // When running locally on 127.0.0.1 or localhost, keep Cloud Sync completely OFF so local test data never pollutes live Firebase!
     // Live Cloud Sync to Firebase ONLY activates on the real live production site (sanketbusiness.aitoolcor.com).
-    const isLocalhost = window.location.hostname === "localhost" || 
-                        window.location.hostname === "127.0.0.1" || 
-                        window.location.protocol === "file:";
+    const isLocalhost = window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1" ||
+      window.location.protocol === "file:";
 
     if (isLocalhost) {
       updateSyncStatus("local-only", "Local Sandbox (Live Cloud Sync Disabled on Localhost)");
@@ -638,231 +638,231 @@ const db = {
         this._firestoreUnsubs = this._firestoreUnsubs || [];
         const attachAllListeners = () => {
           // Detach any old listeners before re-attaching (e.g., right after Firebase Auth login)
-          this._firestoreUnsubs.forEach(unsub => { try { if (typeof unsub === "function") unsub(); } catch (e) {} });
+          this._firestoreUnsubs.forEach(unsub => { try { if (typeof unsub === "function") unsub(); } catch (e) { } });
           this._firestoreUnsubs = [];
 
           // Listen to individual order documents collection (new_pos_orders) so no single-doc overwrite can ever lose an order!
           const unsubOrders = this.fs.collection("new_pos_orders").onSnapshot(
-          { includeMetadataChanges: true },
-          (snap) => {
-            const isFromCache = Boolean(snap.metadata && snap.metadata.fromCache);
-            if (snap.empty) return;
-            const localOrders = this.get("orders") || [];
-            const mergedMap = new Map(localOrders.filter(o => o && o.id).map(o => [o.id, o]));
-            let changed = false;
+            { includeMetadataChanges: true },
+            (snap) => {
+              const isFromCache = Boolean(snap.metadata && snap.metadata.fromCache);
+              if (snap.empty) return;
+              const localOrders = this.get("orders") || [];
+              const mergedMap = new Map(localOrders.filter(o => o && o.id).map(o => [o.id, o]));
+              let changed = false;
 
-            snap.forEach((docSnap) => {
-              const remoteO = docSnap.data();
-              if (!remoteO || !remoteO.id) return;
-              const existing = mergedMap.get(remoteO.id);
-              if (!existing) {
-                mergedMap.set(remoteO.id, remoteO);
-                changed = true;
-              } else {
-                const rTime = new Date(remoteO.updatedAt || remoteO.createdAt || 0).getTime();
-                const lTime = new Date(existing.updatedAt || existing.createdAt || 0).getTime();
-                if (rTime > lTime) {
+              snap.forEach((docSnap) => {
+                const remoteO = docSnap.data();
+                if (!remoteO || !remoteO.id) return;
+                const existing = mergedMap.get(remoteO.id);
+                if (!existing) {
                   mergedMap.set(remoteO.id, remoteO);
                   changed = true;
-                }
-              }
-            });
-
-            if (changed) {
-              const merged = Array.from(mergedMap.values()).sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
-              try { localStorage.setItem(DB_PREFIX + "orders", JSON.stringify(merged)); } catch (e) {}
-              this.saveToIndexedDbVault("orders", merged);
-              window.dispatchEvent(new CustomEvent("db-update", { detail: { key: "orders", val: merged, source: "cloud" } }));
-              if (!isFromCache) {
-                this.syncToFirebase("orders", merged);
-              }
-            }
-          },
-          (err) => console.warn("Individual orders collection sync warning:", err)
-        );
-
-        // Real-time synchronization of local keys with Firestore documents
-        const SYNC_KEYS = ["users", "categories", "ingredients", "products", "settings", "permissions", "orders", "expenses", "deletedExpenseIds", "purchases", "orderCounter", "aggregatorSettlements"];
-        SYNC_KEYS.forEach(key => {
-          const unsubKey = this.fs.collection("new_pos").doc(key).onSnapshot(
-            { includeMetadataChanges: true },
-            (doc) => {
-              const isFromCache = Boolean(doc.metadata && doc.metadata.fromCache);
-              if (!isFromCache) {
-                updateSyncStatus("connected", "Live Synced with Cloud");
-              } else if (window.cloudSyncStatus !== "connected") {
-                updateSyncStatus("connecting", "Syncing with Cloud...");
-              }
-              if (doc.exists) {
-                const dataObj = doc.data() || {};
-                let val = null;
-                if (key === "settings" || key === "permissions") {
-                  val = dataObj.data;
-                } else if (key === "orderCounter") {
-                  val = dataObj.value;
                 } else {
-                  val = dataObj.list;
-                }
-
-                if (val !== undefined && val !== null) {
-                  // --- BI-DIRECTIONAL MERGE FOR ORDERS (Never lose any order across PC & Laptop) ---
-                  if (key === "orders" && Array.isArray(val)) {
-                    const localOrders = this.get("orders") || [];
-                    const mergedMap = new Map();
-
-                    // 1. Ingest all incoming remote orders from cloud
-                    val.forEach(o => {
-                      if (o && o.id) mergedMap.set(o.id, o);
-                    });
-
-                    // 2. Ingest local orders: preserve any locally created orders not yet in cloud, and preserve newest status
-                    let hasLocalAdditions = false;
-                    localOrders.forEach(localO => {
-                      if (!localO || !localO.id) return;
-                      if (!mergedMap.has(localO.id)) {
-                        mergedMap.set(localO.id, localO);
-                        hasLocalAdditions = true;
-                      } else {
-                        const remoteO = mergedMap.get(localO.id);
-                        const localTime = new Date(localO.updatedAt || localO.createdAt || 0).getTime();
-                        const remoteTime = new Date(remoteO.updatedAt || remoteO.createdAt || 0).getTime();
-                        if (localTime > remoteTime) {
-                          mergedMap.set(localO.id, localO);
-                          hasLocalAdditions = true;
-                        }
-                      }
-                    });
-
-                    // Sort newest first
-                    val = Array.from(mergedMap.values()).sort((a, b) => {
-                      return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
-                    });
-
-                    // Only push merged orders back to cloud after a real server snapshot (never overwrite server with stale local cache!)
-                    if (hasLocalAdditions && !isFromCache) {
-                      this.syncToFirebase("orders", val);
-                    }
-                  }
-
-                  // --- UNION MERGE FOR DELETED EXPENSE TOMBSTONES ---
-                  if (key === "deletedExpenseIds" && Array.isArray(val)) {
-                    const localDel = this.get("deletedExpenseIds") || [];
-                    const unionSet = new Set([...val, ...localDel].filter(Boolean));
-                    val = Array.from(unionSet).slice(-500);
-                    const localExpenses = this.get("expenses") || [];
-                    const cleanedExpenses = localExpenses.filter(e => e && !unionSet.has(e.id));
-                    if (cleanedExpenses.length !== localExpenses.length) {
-                      this.set("expenses", cleanedExpenses);
-                    }
-                  }
-
-                  // --- BI-DIRECTIONAL MERGE FOR EXPENSES & PURCHASES (with Tombstone filter) ---
-                  if ((key === "expenses" || key === "purchases") && Array.isArray(val)) {
-                    const deletedSet = key === "expenses" ? new Set(this.get("deletedExpenseIds") || []) : new Set();
-                    const localList = this.get(key) || [];
-                    const mergedMap = new Map();
-                    val.forEach(item => {
-                      if (item && item.id && !deletedSet.has(item.id)) mergedMap.set(item.id, item);
-                    });
-                    let hasLocalAdditions = false;
-                    localList.forEach(localItem => {
-                      if (!localItem || !localItem.id || deletedSet.has(localItem.id)) return;
-                      if (!mergedMap.has(localItem.id)) {
-                        mergedMap.set(localItem.id, localItem);
-                        hasLocalAdditions = true;
-                      }
-                    });
-                    val = Array.from(mergedMap.values()).sort((a, b) => {
-                      return new Date(b.createdAt || b.date || 0) - new Date(a.createdAt || a.date || 0);
-                    });
-                    if (hasLocalAdditions && !isFromCache) {
-                      this.syncToFirebase(key, val);
-                    }
-                  }
-
-                  // --- ORDER COUNTER KEEP HIGHEST ---
-                  if (key === "orderCounter") {
-                    const localCounter = this.get("orderCounter") || 1000;
-                    const remoteCounter = Number(val) || 1000;
-                    val = Math.max(localCounter, remoteCounter);
-                  }
-
-                  // Ensure Cold Drinks & Water (cat10) exists in synced categories
-                  if (key === "categories" && Array.isArray(val)) {
-                    if (!val.some(c => c && c.id === "cat10")) {
-                      const cat10 = INITIAL_CATEGORIES.find(c => c.id === "cat10");
-                      if (cat10) {
-                        val = [...val, cat10];
-                        this.syncToFirebase("categories", val);
-                      }
-                    }
-                  }
-
-                  // Normalize products from cloud without overwriting user edits or newly added items
-                  if (key === "products" && Array.isArray(val)) {
-                    if (val.length === 0) {
-                      val = INITIAL_PRODUCTS;
-                      if (!isFromCache) this.syncToFirebase("products", val);
-                    } else {
-                      const normCloud = this.normalizeProducts(val);
-                      val = normCloud.list;
-                      if (normCloud.updated && !isFromCache) {
-                        this.syncToFirebase("products", val);
-                      }
-                    }
-                  }
-
-                  // Sanitize cloud users so plaintext passwords are never stored locally or in Firestore
-                  if (key === "users" && Array.isArray(val)) {
-                    const normUsers = sanitizeUsersList(val);
-                    val = normUsers.list;
-                    if (normUsers.updated) {
-                      this.syncToFirebase("users", val);
-                    }
-                  }
-
-                  const localStr = localStorage.getItem(DB_PREFIX + key);
-                  const remoteStr = JSON.stringify(val);
-                  if (localStr !== remoteStr) {
-                    try { localStorage.setItem(DB_PREFIX + key, remoteStr); } catch (e) {}
-                    window.dispatchEvent(new CustomEvent("db-update", { detail: { key, val, source: "cloud" } }));
-
-                    // Trigger reactive UI update in app controller
-                    if (window.app && typeof window.app.onCloudUpdate === "function") {
-                      window.app.onCloudUpdate(key, val);
-                    }
-                    if (key === "orders") {
-                      this.processAutoOrderTransitions();
-                    }
+                  const rTime = new Date(remoteO.updatedAt || remoteO.createdAt || 0).getTime();
+                  const lTime = new Date(existing.updatedAt || existing.createdAt || 0).getTime();
+                  if (rTime > lTime) {
+                    mergedMap.set(remoteO.id, remoteO);
+                    changed = true;
                   }
                 }
-              } else if (!isFromCache) {
-                // If document does NOT exist in cloud (verified from server):
-                // For live business orders, expenses, and purchases: start with a clean slate ([]) in new cloud!
-                // Never push old local test orders to a clean live cloud database!
-                if (["orders", "expenses", "purchases", "aggregatorSettlements"].includes(key)) {
-                  this.syncToFirebase(key, []);
-                } else if (key === "orderCounter") {
-                  this.syncToFirebase(key, 1000);
-                } else {
-                  const localData = this.get(key);
-                  if (localData !== null) {
-                    this.syncToFirebase(key, localData);
-                  }
+              });
+
+              if (changed) {
+                const merged = Array.from(mergedMap.values()).sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+                try { localStorage.setItem(DB_PREFIX + "orders", JSON.stringify(merged)); } catch (e) { }
+                this.saveToIndexedDbVault("orders", merged);
+                window.dispatchEvent(new CustomEvent("db-update", { detail: { key: "orders", val: merged, source: "cloud" } }));
+                if (!isFromCache) {
+                  this.syncToFirebase("orders", merged);
                 }
               }
             },
-            (err) => {
-              console.warn(`Firestore sync error on doc '${key}':`, err);
-              if (err.code === "permission-denied" || (err.message && err.message.toLowerCase().includes("permission"))) {
-                updateSyncStatus("permission-denied", "Firebase Firestore Rules Permission Denied. Please enable read/write in Firebase Console.");
-              } else {
-                updateSyncStatus("error", err.message || "Cloud connection error");
-              }
-            }
+            (err) => console.warn("Individual orders collection sync warning:", err)
           );
-          this._firestoreUnsubs.push(unsubKey);
-        });
+
+          // Real-time synchronization of local keys with Firestore documents
+          const SYNC_KEYS = ["users", "categories", "ingredients", "products", "settings", "permissions", "orders", "expenses", "deletedExpenseIds", "purchases", "orderCounter", "aggregatorSettlements"];
+          SYNC_KEYS.forEach(key => {
+            const unsubKey = this.fs.collection("new_pos").doc(key).onSnapshot(
+              { includeMetadataChanges: true },
+              (doc) => {
+                const isFromCache = Boolean(doc.metadata && doc.metadata.fromCache);
+                if (!isFromCache) {
+                  updateSyncStatus("connected", "Live Synced with Cloud");
+                } else if (window.cloudSyncStatus !== "connected") {
+                  updateSyncStatus("connecting", "Syncing with Cloud...");
+                }
+                if (doc.exists) {
+                  const dataObj = doc.data() || {};
+                  let val = null;
+                  if (key === "settings" || key === "permissions") {
+                    val = dataObj.data;
+                  } else if (key === "orderCounter") {
+                    val = dataObj.value;
+                  } else {
+                    val = dataObj.list;
+                  }
+
+                  if (val !== undefined && val !== null) {
+                    // --- BI-DIRECTIONAL MERGE FOR ORDERS (Never lose any order across PC & Laptop) ---
+                    if (key === "orders" && Array.isArray(val)) {
+                      const localOrders = this.get("orders") || [];
+                      const mergedMap = new Map();
+
+                      // 1. Ingest all incoming remote orders from cloud
+                      val.forEach(o => {
+                        if (o && o.id) mergedMap.set(o.id, o);
+                      });
+
+                      // 2. Ingest local orders: preserve any locally created orders not yet in cloud, and preserve newest status
+                      let hasLocalAdditions = false;
+                      localOrders.forEach(localO => {
+                        if (!localO || !localO.id) return;
+                        if (!mergedMap.has(localO.id)) {
+                          mergedMap.set(localO.id, localO);
+                          hasLocalAdditions = true;
+                        } else {
+                          const remoteO = mergedMap.get(localO.id);
+                          const localTime = new Date(localO.updatedAt || localO.createdAt || 0).getTime();
+                          const remoteTime = new Date(remoteO.updatedAt || remoteO.createdAt || 0).getTime();
+                          if (localTime > remoteTime) {
+                            mergedMap.set(localO.id, localO);
+                            hasLocalAdditions = true;
+                          }
+                        }
+                      });
+
+                      // Sort newest first
+                      val = Array.from(mergedMap.values()).sort((a, b) => {
+                        return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+                      });
+
+                      // Only push merged orders back to cloud after a real server snapshot (never overwrite server with stale local cache!)
+                      if (hasLocalAdditions && !isFromCache) {
+                        this.syncToFirebase("orders", val);
+                      }
+                    }
+
+                    // --- UNION MERGE FOR DELETED EXPENSE TOMBSTONES ---
+                    if (key === "deletedExpenseIds" && Array.isArray(val)) {
+                      const localDel = this.get("deletedExpenseIds") || [];
+                      const unionSet = new Set([...val, ...localDel].filter(Boolean));
+                      val = Array.from(unionSet).slice(-500);
+                      const localExpenses = this.get("expenses") || [];
+                      const cleanedExpenses = localExpenses.filter(e => e && !unionSet.has(e.id));
+                      if (cleanedExpenses.length !== localExpenses.length) {
+                        this.set("expenses", cleanedExpenses);
+                      }
+                    }
+
+                    // --- BI-DIRECTIONAL MERGE FOR EXPENSES & PURCHASES (with Tombstone filter) ---
+                    if ((key === "expenses" || key === "purchases") && Array.isArray(val)) {
+                      const deletedSet = key === "expenses" ? new Set(this.get("deletedExpenseIds") || []) : new Set();
+                      const localList = this.get(key) || [];
+                      const mergedMap = new Map();
+                      val.forEach(item => {
+                        if (item && item.id && !deletedSet.has(item.id)) mergedMap.set(item.id, item);
+                      });
+                      let hasLocalAdditions = false;
+                      localList.forEach(localItem => {
+                        if (!localItem || !localItem.id || deletedSet.has(localItem.id)) return;
+                        if (!mergedMap.has(localItem.id)) {
+                          mergedMap.set(localItem.id, localItem);
+                          hasLocalAdditions = true;
+                        }
+                      });
+                      val = Array.from(mergedMap.values()).sort((a, b) => {
+                        return new Date(b.createdAt || b.date || 0) - new Date(a.createdAt || a.date || 0);
+                      });
+                      if (hasLocalAdditions && !isFromCache) {
+                        this.syncToFirebase(key, val);
+                      }
+                    }
+
+                    // --- ORDER COUNTER KEEP HIGHEST ---
+                    if (key === "orderCounter") {
+                      const localCounter = this.get("orderCounter") || 1000;
+                      const remoteCounter = Number(val) || 1000;
+                      val = Math.max(localCounter, remoteCounter);
+                    }
+
+                    // Ensure Cold Drinks & Water (cat10) exists in synced categories
+                    if (key === "categories" && Array.isArray(val)) {
+                      if (!val.some(c => c && c.id === "cat10")) {
+                        const cat10 = INITIAL_CATEGORIES.find(c => c.id === "cat10");
+                        if (cat10) {
+                          val = [...val, cat10];
+                          this.syncToFirebase("categories", val);
+                        }
+                      }
+                    }
+
+                    // Normalize products from cloud without overwriting user edits or newly added items
+                    if (key === "products" && Array.isArray(val)) {
+                      if (val.length === 0) {
+                        val = INITIAL_PRODUCTS;
+                        if (!isFromCache) this.syncToFirebase("products", val);
+                      } else {
+                        const normCloud = this.normalizeProducts(val);
+                        val = normCloud.list;
+                        if (normCloud.updated && !isFromCache) {
+                          this.syncToFirebase("products", val);
+                        }
+                      }
+                    }
+
+                    // Sanitize cloud users so plaintext passwords are never stored locally or in Firestore
+                    if (key === "users" && Array.isArray(val)) {
+                      const normUsers = sanitizeUsersList(val);
+                      val = normUsers.list;
+                      if (normUsers.updated) {
+                        this.syncToFirebase("users", val);
+                      }
+                    }
+
+                    const localStr = localStorage.getItem(DB_PREFIX + key);
+                    const remoteStr = JSON.stringify(val);
+                    if (localStr !== remoteStr) {
+                      try { localStorage.setItem(DB_PREFIX + key, remoteStr); } catch (e) { }
+                      window.dispatchEvent(new CustomEvent("db-update", { detail: { key, val, source: "cloud" } }));
+
+                      // Trigger reactive UI update in app controller
+                      if (window.app && typeof window.app.onCloudUpdate === "function") {
+                        window.app.onCloudUpdate(key, val);
+                      }
+                      if (key === "orders") {
+                        this.processAutoOrderTransitions();
+                      }
+                    }
+                  }
+                } else if (!isFromCache) {
+                  // If document does NOT exist in cloud (verified from server):
+                  // For live business orders, expenses, and purchases: start with a clean slate ([]) in new cloud!
+                  // Never push old local test orders to a clean live cloud database!
+                  if (["orders", "expenses", "purchases", "aggregatorSettlements"].includes(key)) {
+                    this.syncToFirebase(key, []);
+                  } else if (key === "orderCounter") {
+                    this.syncToFirebase(key, 1000);
+                  } else {
+                    const localData = this.get(key);
+                    if (localData !== null) {
+                      this.syncToFirebase(key, localData);
+                    }
+                  }
+                }
+              },
+              (err) => {
+                console.warn(`Firestore sync error on doc '${key}':`, err);
+                if (err.code === "permission-denied" || (err.message && err.message.toLowerCase().includes("permission"))) {
+                  updateSyncStatus("permission-denied", "Firebase Firestore Rules Permission Denied. Please enable read/write in Firebase Console.");
+                } else {
+                  updateSyncStatus("error", err.message || "Cloud connection error");
+                }
+              }
+            );
+            this._firestoreUnsubs.push(unsubKey);
+          });
           this._firestoreUnsubs.push(unsubOrders);
         };
 
@@ -891,9 +891,9 @@ const db = {
     // Skip writing the monolithic 'orders' array doc (1 MiB Firestore limit risk);
     // every order is synced individually to the 'new_pos_orders' collection via syncSingleOrderToFirebase().
     if (key === "orders") return;
-    const isLocalhost = window.location.hostname === "localhost" || 
-                        window.location.hostname === "127.0.0.1" || 
-                        window.location.protocol === "file:";
+    const isLocalhost = window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1" ||
+      window.location.protocol === "file:";
     if (isLocalhost) return; // Hard-prevent any local data from ever saving to live Firebase!
     try {
       // Clean undefined values so Firestore does not throw serialization error
@@ -927,14 +927,14 @@ const db = {
   syncSingleOrderToFirebase(order) {
     if (!this.fs || !order || !order.id) return;
     const isLocalhost = window.location.hostname === "localhost" ||
-                        window.location.hostname === "127.0.0.1" ||
-                        window.location.protocol === "file:";
+      window.location.hostname === "127.0.0.1" ||
+      window.location.protocol === "file:";
     if (isLocalhost) return;
     try {
       const cleanOrder = JSON.parse(JSON.stringify(order));
       this.fs.collection("new_pos_orders").doc(String(order.id)).set(cleanOrder, { merge: true })
         .catch(err => console.warn(`Single order sync warning (${order.id}):`, err));
-    } catch (e) {}
+    } catch (e) { }
   },
 
   // Atomic Firestore transaction BEFORE order creation & print so orderNumber/tokenNumber never change after printing
@@ -960,8 +960,8 @@ const db = {
     const fallback = { orderNumber: localOrderNo, tokenNumber: localTokenNo };
 
     const isLocalhost = window.location.hostname === "localhost" ||
-                        window.location.hostname === "127.0.0.1" ||
-                        window.location.protocol === "file:";
+      window.location.hostname === "127.0.0.1" ||
+      window.location.protocol === "file:";
     if (!this.fs || isLocalhost || typeof this.fs.runTransaction !== "function") {
       return Promise.resolve(fallback);
     }
@@ -1007,9 +1007,9 @@ const db = {
           const idb = ev.target.result;
           const tx = idb.transaction("vault", "readwrite");
           tx.objectStore("vault").put(val, key);
-        } catch (e) {}
+        } catch (e) { }
       };
-    } catch (e) {}
+    } catch (e) { }
   },
 
   restoreOrdersFromIndexedDbIfMissing() {
@@ -1045,9 +1045,9 @@ const db = {
               }
             }
           };
-        } catch (e) {}
+        } catch (e) { }
       };
-    } catch (e) {}
+    } catch (e) { }
   },
 
   downloadFullBackupFile() {
@@ -1186,14 +1186,14 @@ const db = {
           lockedUntil: Number(parsed.lockedUntil) || 0
         };
       }
-    } catch (e) {}
+    } catch (e) { }
     return { attempts: 0, lockedUntil: 0 };
   },
 
   setLoginGuardState(state) {
     try {
       localStorage.setItem("cc_pos_login_guard", JSON.stringify(state));
-    } catch (e) {}
+    } catch (e) { }
   },
 
   login(username, password) {
@@ -1248,7 +1248,7 @@ const db = {
       try {
         sessionStorage.setItem("cc_session_user", serialized);
         localStorage.setItem("cc_session_user", serialized);
-      } catch (e) {}
+      } catch (e) { }
       return { success: true, user: safeUser };
     }
 
@@ -1316,7 +1316,7 @@ const db = {
     try {
       if (!sessionStorage.getItem("cc_session_user")) sessionStorage.setItem("cc_session_user", raw);
       if (!localStorage.getItem("cc_session_user")) localStorage.setItem("cc_session_user", raw);
-    } catch (e) {}
+    } catch (e) { }
 
     return {
       id: matchedUser.id,
@@ -1327,13 +1327,13 @@ const db = {
   },
 
   logout() {
-    try { sessionStorage.removeItem("cc_session_user"); } catch (e) {}
-    try { localStorage.removeItem("cc_session_user"); } catch (e) {}
+    try { sessionStorage.removeItem("cc_session_user"); } catch (e) { }
+    try { localStorage.removeItem("cc_session_user"); } catch (e) { }
     try {
       if (typeof firebase !== "undefined" && firebase.auth) {
-        firebase.auth().signOut().catch(() => {});
+        firebase.auth().signOut().catch(() => { });
       }
-    } catch (e) {}
+    } catch (e) { }
   },
 
   // Hybrid login: if Firebase Auth Email/Password is used (or configured), authenticates with Firebase Auth first
@@ -1348,7 +1348,7 @@ const db = {
           const users = sanitizeUsersList(this.get("users")).list;
           const matched = users.find(u => u.username.toLowerCase() === emailPrefix && u.role === "admin");
           if (!matched) {
-            try { firebase.auth().signOut(); } catch (e) {}
+            try { firebase.auth().signOut(); } catch (e) { }
             return { success: false, message: "Unauthorized: Only Admin accounts can access this POS." };
           }
           const realNowMs = (window.testClock && typeof window.testClock.realNow === "function") ? window.testClock.realNow() : Date.now();
@@ -1367,7 +1367,7 @@ const db = {
           try {
             sessionStorage.setItem("cc_session_user", serialized);
             localStorage.setItem("cc_session_user", serialized);
-          } catch (e) {}
+          } catch (e) { }
           return { success: true, user: safeUser };
         }
       } catch (err) {
@@ -2855,4 +2855,41 @@ if (localStorage.getItem("cc_pos_cost_sync_v5") !== "1") {
     if (updated) db.set("products", nextProducts);
   }
   localStorage.setItem("cc_pos_cost_sync_v5", "1");
+}
+
+// One-time safe cost sync v6: Veg Delight Burger (p2=42) & Aloo Tikki Burger (p3=45)
+if (localStorage.getItem("cc_pos_cost_sync_v6") !== "1") {
+  const costOverridesV6 = {
+    p2: 42,
+    "veg delight burger": 42,
+    p3: 45,
+    "aloo tikki burger": 45
+  };
+  const existingProducts = db.get("products");
+  if (Array.isArray(existingProducts) && existingProducts.length > 0) {
+    let updated = false;
+    const nextProducts = existingProducts.map(p => {
+      if (!p) return p;
+      const nameKey = String(p.name || "").trim().toLowerCase();
+      const hasOverride = Object.prototype.hasOwnProperty.call(costOverridesV6, p.id) || Object.prototype.hasOwnProperty.call(costOverridesV6, nameKey);
+      if (hasOverride) {
+        const newCost = Object.prototype.hasOwnProperty.call(costOverridesV6, p.id) ? costOverridesV6[p.id] : costOverridesV6[nameKey];
+        const pkg = (p.packagingCost !== undefined && p.packagingCost !== null && !isNaN(Number(p.packagingCost)))
+          ? Number(p.packagingCost)
+          : 3.5;
+        const price = Number(p.price) || 0;
+        updated = true;
+        return {
+          ...p,
+          ingredientCost: Math.max(0, Math.round((newCost - pkg) * 100) / 100),
+          packagingCost: pkg,
+          costPrice: newCost,
+          grossProfit: Math.round((price - newCost) * 100) / 100
+        };
+      }
+      return p;
+    });
+    if (updated) db.set("products", nextProducts);
+  }
+  localStorage.setItem("cc_pos_cost_sync_v6", "1");
 }
