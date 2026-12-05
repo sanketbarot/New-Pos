@@ -35,6 +35,7 @@ window.views.dashboard = {
   dashAggPlatform: "Swiggy", // 'Swiggy' | 'Zomato'
   dashAggFromDate: null,
   dashAggToDate: null,
+  dashAggWeekOffset: 0,
 
   // Auto-Refresh Timers
   autoRefreshEnabled: true,
@@ -3300,8 +3301,31 @@ window.views.dashboard = {
     }
   },
 
+  getDashAggCycleRange(plat, offset = 0) {
+    const now = this.getReferenceNow();
+    if (window.db && typeof window.db.getAggregatorDefaultDateRange === "function") {
+      return window.db.getAggregatorDefaultDateRange(plat, now, offset);
+    }
+    const todayStr = this.getLocalDateStr(now);
+    const start = new Date(now.getTime());
+    start.setDate(now.getDate() - 6);
+    return { fromDate: this.getLocalDateStr(start), toDate: todayStr, cycleLabel: "7 Days" };
+  },
+
   setDashAggPlatform(plat) {
     this.dashAggPlatform = plat === "Zomato" ? "Zomato" : "Swiggy";
+    this.dashAggWeekOffset = 0;
+    const range = this.getDashAggCycleRange(this.dashAggPlatform, 0);
+    this.dashAggFromDate = range.fromDate;
+    this.dashAggToDate = range.toDate;
+    this.renderAggregatorDashboardHub();
+  },
+
+  setDashAggWeekOffset(offset) {
+    this.dashAggWeekOffset = Number(offset) || 0;
+    const range = this.getDashAggCycleRange(this.dashAggPlatform, this.dashAggWeekOffset);
+    this.dashAggFromDate = range.fromDate;
+    this.dashAggToDate = range.toDate;
     this.renderAggregatorDashboardHub();
   },
 
@@ -3392,13 +3416,11 @@ window.views.dashboard = {
     const settings = (window.db && window.db.get("settings")) || {};
     const currency = settings.currencySymbol || "₹";
     const now = this.getReferenceNow();
-    const todayStr = this.getLocalDateStr(now);
-    const weekAgo = new Date(now.getTime());
-    weekAgo.setDate(now.getDate() - 6);
-    const weekStartDefault = this.getLocalDateStr(weekAgo);
+    const activePlat = this.dashAggPlatform === "Zomato" ? "Zomato" : "Swiggy";
+    const defaultRange = this.getDashAggCycleRange(activePlat, this.dashAggWeekOffset || 0);
 
-    if (!this.dashAggFromDate) this.dashAggFromDate = weekStartDefault;
-    if (!this.dashAggToDate) this.dashAggToDate = todayStr;
+    if (!this.dashAggFromDate) this.dashAggFromDate = defaultRange.fromDate;
+    if (!this.dashAggToDate) this.dashAggToDate = defaultRange.toDate;
 
     const activePayEl = document.getElementById("dash-agg-payout");
     const activeNoteEl = document.getElementById("dash-agg-note");
@@ -3438,7 +3460,6 @@ window.views.dashboard = {
       }
     }
 
-    const activePlat = this.dashAggPlatform === "Zomato" ? "Zomato" : "Swiggy";
     const renderMiniPlat = (m, accentColor, softBg, borderColor, iconClass) => {
       const isSelected = activePlat === m.platform;
       const netM = Math.round(Number(m.netMarginAmount) || 0);
@@ -3480,8 +3501,9 @@ window.views.dashboard = {
       <!-- Point 1: Direct Manual Weekly Payout Entry Form -->
       <div class="dash-agg-form-box">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-          <span style="font-size:11px; font-weight:850; color:#0f172a; text-transform:uppercase; letter-spacing:0.3px;">
-            <i class="fa-solid fa-pen-to-square" style="color:${activePlat === 'Zomato' ? '#e11d48' : '#ea580c'};"></i> Manual Weekly Payout Entry
+          <span style="font-size:11px; font-weight:850; color:#0f172a; text-transform:uppercase; letter-spacing:0.3px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            <span><i class="fa-solid fa-pen-to-square" style="color:${activePlat === 'Zomato' ? '#e11d48' : '#ea580c'};"></i> Manual Weekly Payout Entry</span>
+            ${activePlat === 'Zomato' ? `<button type="button" onclick="views.dashboard.setDashAggWeekOffset(${(this.dashAggWeekOffset || 0) === -1 ? 0 : -1})" style="font-size:9.5px; font-weight:800; padding:2px 7px; border-radius:99px; border:1px solid #fecdd3; background:#fff1f2; color:#be123c; cursor:pointer;" title="Toggle This Week / Last Week (Monday–Sunday)">${(this.dashAggWeekOffset || 0) === -1 ? "Last Mon–Sun ↺ This" : "Mon–Sun · Last Week?"}</button>` : ""}
           </span>
           <div class="dash-agg-plat-switch">
             <button type="button" class="dash-agg-plat-pill ${activePlat === 'Swiggy' ? 'active-swiggy' : ''}" onclick="views.dashboard.setDashAggPlatform('Swiggy')">Swiggy</button>

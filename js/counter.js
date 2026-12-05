@@ -228,17 +228,17 @@ window.views.counter = {
             </div>
           </div>
 
-          <!-- Card 4: Swiggy & Zomato Collection Tracker -->
+          <!-- Card 4: Swiggy & Zomato Bank Payout Tracker -->
           <div class="rep-kpi-card counter-kpi-card counter-kpi-interactive" id="counter-card-card" title="Click to filter Swiggy &amp; Zomato orders">
             <div class="dash-kpi-icon-wrap rep-ring-cyan" style="background: #fff7ed; color: #ea580c; border-color: #fed7aa;">
               <i class="fa-solid fa-motorcycle"></i>
             </div>
             <div class="rep-kpi-info">
               <div class="rep-kpi-val" id="counter-card-sales" style="color: #ea580c;">₹0</div>
-              <div class="rep-kpi-label">Swiggy &amp; Zomato Collection</div>
+              <div class="rep-kpi-label">Swiggy &amp; Zomato Payout</div>
               <div class="rep-kpi-badges">
                 <span class="dash-sub-pill pill-neutral" id="counter-card-pct-pill">S: 0 · Z: 0 orders</span>
-                <span class="dash-sub-pill pill-neutral" id="counter-aov-sub">S ₹0 · Z ₹0</span>
+                <span class="dash-sub-pill pill-neutral" id="counter-aov-sub">Awaiting Payout</span>
               </div>
             </div>
           </div>
@@ -523,6 +523,37 @@ window.views.counter = {
     this.recalculateDrawerMath();
   },
 
+  getPeriodDateRange() {
+    const now = this.getReferenceNow();
+    const todayStr = this.getLocalDateStr(now);
+
+    if (this.selectedPeriod === "all") {
+      return { startStr: null, endStr: null };
+    }
+    if (this.selectedPeriod === "today") {
+      return { startStr: todayStr, endStr: todayStr };
+    }
+    if (this.selectedPeriod === "yesterday") {
+      const yest = new Date(now.getTime());
+      yest.setDate(yest.getDate() - 1);
+      const yestStr = this.getLocalDateStr(yest);
+      return { startStr: yestStr, endStr: yestStr };
+    }
+    if (this.selectedPeriod === "week") {
+      const sevenDaysAgo = new Date(now.getTime());
+      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
+      return { startStr: this.getLocalDateStr(sevenDaysAgo), endStr: todayStr };
+    }
+    if (this.selectedPeriod === "month") {
+      const yr = now.getFullYear();
+      const mo = this.pad2(now.getMonth() + 1);
+      const lastDay = this.pad2(new Date(yr, now.getMonth() + 1, 0).getDate());
+      return { startStr: `${yr}-${mo}-01`, endStr: `${yr}-${mo}-${lastDay}` };
+    }
+    const targetDate = this.activeDateStr || todayStr;
+    return { startStr: targetDate, endStr: targetDate };
+  },
+
   getFilteredOrdersByPeriod(allOrders) {
     const now = this.getReferenceNow();
     const todayStr = this.getLocalDateStr(now);
@@ -648,6 +679,13 @@ window.views.counter = {
     const aggMenuTotal = Math.round(fin.aggregatorMenuValue !== undefined
       ? fin.aggregatorMenuValue
       : (swiggyMenuVal + zomatoMenuVal));
+    const periodRange = this.getPeriodDateRange();
+    const settleSummary = (window.db && typeof window.db.getAggregatorSettlementsSummary === "function")
+      ? window.db.getAggregatorSettlementsSummary(periodRange.startStr, periodRange.endStr)
+      : { totalPayout: 0, swiggyPayout: 0, zomatoPayout: 0 };
+    const payoutTotal = Math.round(Number(settleSummary.totalPayout) || 0);
+    const swiggyPayout = Math.round(Number(settleSummary.swiggyPayout) || 0);
+    const zomatoPayout = Math.round(Number(settleSummary.zomatoPayout) || 0);
     const avgTicketVal = directValidOrders.length > 0 ? Math.round(netSales / directValidOrders.length) : 0;
 
     // Percentage shares
@@ -705,15 +743,19 @@ window.views.counter = {
     if (upiCountEl) upiCountEl.textContent = `${upiBillsCount} bills`;
     if (upiPctPill) upiPctPill.textContent = `${upiPct}% share`;
 
-    if (cardEl) cardEl.textContent = `${currency}${aggMenuTotal.toLocaleString("en-IN")}`;
+    if (cardEl) cardEl.textContent = `${currency}${payoutTotal.toLocaleString("en-IN")}`;
     if (cardCountEl) cardCountEl.textContent = `${aggValidOrders.length} orders`;
     if (cardPctPill) cardPctPill.textContent = `S: ${swiggyCnt} · Z: ${zomatoCnt} orders`;
-    if (aovSubEl) aovSubEl.textContent = `S ${currency}${swiggyMenuVal.toLocaleString("en-IN")} · Z ${currency}${zomatoMenuVal.toLocaleString("en-IN")}`;
+    if (aovSubEl) {
+      aovSubEl.textContent = payoutTotal > 0
+        ? `S ${currency}${swiggyPayout.toLocaleString("en-IN")} · Z ${currency}${zomatoPayout.toLocaleString("en-IN")}`
+        : (aggMenuTotal > 0 ? `Orders: ${currency}${aggMenuTotal.toLocaleString("en-IN")} (Pending)` : "Awaiting Payout");
+    }
     if (foodCostEl) foodCostEl.textContent = `${currency}${totalFoodCost.toLocaleString("en-IN")}`;
     if (posCostPill) posCostPill.textContent = `POS: ${currency}${directCOGSVal.toLocaleString("en-IN")}`;
     if (szCostPill) szCostPill.textContent = `S/Z: ${currency}${aggCOGS.toLocaleString("en-IN")}`;
     if (digitalShareBadge) digitalShareBadge.textContent = `${digitalPct}% Cashless`;
-    if (pulseHintEl) pulseHintEl.textContent = `${directValidOrders.length} POS bills · Avg ${currency}${avgTicketVal.toLocaleString("en-IN")}${aggValidOrders.length > 0 ? ` · ${aggValidOrders.length} Swiggy/Zomato (${currency}${aggMenuTotal.toLocaleString("en-IN")})` : ""}`;
+    if (pulseHintEl) pulseHintEl.textContent = `${directValidOrders.length} POS bills · Avg ${currency}${avgTicketVal.toLocaleString("en-IN")}${aggValidOrders.length > 0 ? ` · ${aggValidOrders.length} Swiggy/Zomato (Orders ${currency}${aggMenuTotal.toLocaleString("en-IN")})` : ""}`;
 
     // Update Visual Payment Split Ribbon
     const ribbonCash = document.getElementById("ribbon-bar-cash");
@@ -728,7 +770,7 @@ window.views.counter = {
     if (ribbonCard) ribbonCard.style.width = `${cardPct}%`;
     if (ribbonCashPct) ribbonCashPct.textContent = `${cashPct}% (₹${Math.round(cashSales).toLocaleString("en-IN")})`;
     if (ribbonUpiPct) ribbonUpiPct.textContent = `${upiPct}% (₹${Math.round(upiSales).toLocaleString("en-IN")})`;
-    if (ribbonCardPct) ribbonCardPct.textContent = `${aggValidOrders.length} orders (${currency}${aggMenuTotal.toLocaleString("en-IN")} · Cost ${currency}${aggCOGS.toLocaleString("en-IN")})`;
+    if (ribbonCardPct) ribbonCardPct.textContent = `${aggValidOrders.length} orders (Orders ${currency}${aggMenuTotal.toLocaleString("en-IN")} · Payout ${currency}${payoutTotal.toLocaleString("en-IN")} · Cost ${currency}${aggCOGS.toLocaleString("en-IN")})`;
 
     this.recalculateDrawerMath();
   },

@@ -2257,6 +2257,33 @@ const db = {
     return p === "zomato" ? "Zomato" : "Swiggy";
   },
 
+  // Platform payout cycle default range: Zomato = Monday to Sunday; Swiggy = rolling 7 days (until custom cycle provided)
+  getAggregatorDefaultDateRange(platform = "Swiggy", refDateInput = null, weekOffset = 0) {
+    const platNorm = String(platform || "Swiggy").trim().toLowerCase() === "zomato" ? "Zomato" : "Swiggy";
+    const base = refDateInput ? new Date(refDateInput.getTime ? refDateInput.getTime() : refDateInput) : new Date();
+    const offset = Number(weekOffset) || 0;
+    if (platNorm === "Zomato") {
+      const day = base.getDay(); // 0=Sun, 1=Mon..6=Sat
+      const diffToMon = (day === 0) ? -6 : (1 - day);
+      const mon = new Date(base.getFullYear(), base.getMonth(), base.getDate() + diffToMon + (offset * 7));
+      const sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
+      return {
+        platform: "Zomato",
+        fromDate: this.getLocalDateKey(mon),
+        toDate: this.getLocalDateKey(sun),
+        cycleLabel: offset < 0 ? "Last Mon–Sun" : "Mon–Sun"
+      };
+    }
+    const end = new Date(base.getFullYear(), base.getMonth(), base.getDate() + (offset * 7));
+    const start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 6);
+    return {
+      platform: "Swiggy",
+      fromDate: this.getLocalDateKey(start),
+      toDate: this.getLocalDateKey(end),
+      cycleLabel: "7 Days"
+    };
+  },
+
   // Get Weekly Swiggy / Zomato settlements filtered optionally by [startStr, endStr]
   getAggregatorSettlementsSummary(startStr = null, endStr = null) {
     const all = this.get("aggregatorSettlements") || [];

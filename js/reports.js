@@ -3089,20 +3089,27 @@ window.views.reports = {
     const currency = settings.currencySymbol || "₹";
     const today = this.getReferenceNow();
     const todayStr = this.getLocalDateStr(today);
-    const weekAgo = new Date(today.getTime());
-    weekAgo.setDate(today.getDate() - 6);
-    const fromDefault = this.getLocalDateStr(weekAgo);
     const platInit = defaultPlatform === "Zomato" ? "Zomato" : "Swiggy";
+    const defRange = (window.db && typeof window.db.getAggregatorDefaultDateRange === "function")
+      ? window.db.getAggregatorDefaultDateRange(platInit, today, 0)
+      : (() => {
+        const w = new Date(today.getTime());
+        w.setDate(today.getDate() - 6);
+        return { fromDate: this.getLocalDateStr(w), toDate: todayStr };
+      })();
+    const fromDefault = defRange.fromDate;
+    const toDefault = defRange.toDate;
+    this._aggModalManualDates = false;
 
     const bodyHtml = `
       <div style="display: flex; flex-direction: column; gap: 12px; font-size: 13px;">
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;" id="agg-modal-plat-group">
           <label style="border: 1.5px solid ${platInit === 'Swiggy' ? '#ea580c' : '#e2e8f0'}; background: ${platInit === 'Swiggy' ? '#fff7ed' : '#ffffff'}; border-radius: 10px; padding: 9px 12px; cursor: pointer; display: flex; align-items: center; gap: 8px; font-weight: 800; color: #ea580c;">
-            <input type="radio" name="agg-settle-plat" value="Swiggy" ${platInit === 'Swiggy' ? 'checked' : ''} onchange="views.reports.refreshAggregatorModalPreview()">
+            <input type="radio" name="agg-settle-plat" value="Swiggy" ${platInit === 'Swiggy' ? 'checked' : ''} onchange="views.reports.onAggregatorModalPlatformChange()">
             <i class="fa-solid fa-motorcycle"></i> Swiggy Payout
           </label>
           <label style="border: 1.5px solid ${platInit === 'Zomato' ? '#e11d48' : '#e2e8f0'}; background: ${platInit === 'Zomato' ? '#fff1f2' : '#ffffff'}; border-radius: 10px; padding: 9px 12px; cursor: pointer; display: flex; align-items: center; gap: 8px; font-weight: 800; color: #e11d48;">
-            <input type="radio" name="agg-settle-plat" value="Zomato" ${platInit === 'Zomato' ? 'checked' : ''} onchange="views.reports.refreshAggregatorModalPreview()">
+            <input type="radio" name="agg-settle-plat" value="Zomato" ${platInit === 'Zomato' ? 'checked' : ''} onchange="views.reports.onAggregatorModalPlatformChange()">
             <i class="fa-solid fa-utensils"></i> Zomato Payout
           </label>
         </div>
@@ -3110,16 +3117,23 @@ window.views.reports = {
         <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;">
           <div>
             <label class="form-label" style="font-size: 11px;">Week From</label>
-            <input type="date" id="agg-settle-from" class="form-input" value="${fromDefault}" onchange="views.reports.refreshAggregatorModalPreview()">
+            <input type="date" id="agg-settle-from" class="form-input" value="${fromDefault}" onchange="views.reports._aggModalManualDates = true; views.reports.refreshAggregatorModalPreview()">
           </div>
           <div>
             <label class="form-label" style="font-size: 11px;">Week To</label>
-            <input type="date" id="agg-settle-to" class="form-input" value="${todayStr}" onchange="views.reports.refreshAggregatorModalPreview()">
+            <input type="date" id="agg-settle-to" class="form-input" value="${toDefault}" onchange="views.reports._aggModalManualDates = true; views.reports.refreshAggregatorModalPreview()">
           </div>
           <div>
             <label class="form-label" style="font-size: 11px;">Bank Payout Date</label>
             <input type="date" id="agg-settle-date" class="form-input" value="${todayStr}">
           </div>
+        </div>
+        <div id="agg-modal-cycle-bar" style="display: ${platInit === 'Zomato' ? 'flex' : 'none'}; justify-content: space-between; align-items: center; font-size: 11px; background: #fff1f2; border: 1px solid #fecdd3; border-radius: 8px; padding: 5px 10px; color: #be123c; font-weight: 700;">
+          <span><i class="fa-solid fa-calendar-week"></i> Zomato Weekly Cycle: Monday → Sunday</span>
+          <span style="display:flex; gap:6px;">
+            <button type="button" onclick="views.reports.setAggregatorModalCycle(0)" style="font-size:10px; font-weight:800; padding:2px 7px; border-radius:99px; border:1px solid #fda4af; background:#ffffff; color:#be123c; cursor:pointer;">This Mon–Sun</button>
+            <button type="button" onclick="views.reports.setAggregatorModalCycle(-1)" style="font-size:10px; font-weight:800; padding:2px 7px; border-radius:99px; border:1px solid #fda4af; background:#ffffff; color:#be123c; cursor:pointer;">Last Mon–Sun</button>
+          </span>
         </div>
 
         <div id="agg-modal-orders-preview" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 11px; padding: 10px 12px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center;">
@@ -3197,6 +3211,27 @@ window.views.reports = {
     });
 
     setTimeout(() => this.refreshAggregatorModalPreview(), 30);
+  },
+
+  onAggregatorModalPlatformChange() {
+    this._aggModalManualDates = false;
+    this.setAggregatorModalCycle(0);
+  },
+
+  setAggregatorModalCycle(weekOffset = 0) {
+    const platRadio = document.querySelector('input[name="agg-settle-plat"]:checked');
+    const platform = platRadio ? platRadio.value : "Swiggy";
+    const today = this.getReferenceNow();
+    if (window.db && typeof window.db.getAggregatorDefaultDateRange === "function") {
+      const r = window.db.getAggregatorDefaultDateRange(platform, today, weekOffset);
+      const fromEl = document.getElementById("agg-settle-from");
+      const toEl = document.getElementById("agg-settle-to");
+      if (fromEl) fromEl.value = r.fromDate;
+      if (toEl) toEl.value = r.toDate;
+    }
+    const barEl = document.getElementById("agg-modal-cycle-bar");
+    if (barEl) barEl.style.display = platform === "Zomato" ? "flex" : "none";
+    this.refreshAggregatorModalPreview();
   },
 
   refreshAggregatorModalPreview() {
