@@ -14105,39 +14105,6 @@ table:not(.receipt-table) td,
   border-color: #cbd5e1;
 }
 
-.dash-prep-tile {
-  padding: 9px 11px;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 11px;
-  cursor: pointer;
-  transition: all 0.16s ease;
-  user-select: none;
-}
-
-.dash-prep-tile:hover {
-  border-color: #93c5fd;
-  background: #eff6ff;
-}
-
-.dash-prep-tile.checked {
-  background: #ecfdf5;
-  border-color: #86efac;
-}
-
-.dash-prep-tile.checked .dash-prep-lbl {
-  text-decoration: line-through;
-  color: #059669;
-}
-
-.dash-prep-head-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 6px;
-}
-
 /* ==========================================================================
    ADVANCE LIVE REGISTER BILLS STREAM UI
    ========================================================================== */
@@ -15229,5 +15196,161 @@ table:not(.receipt-table) td,
   .dash-agg-plat-grid,
   .dash-agg-inputs-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+
+/* ==========================================================================
+   EXECUTIVE DASHBOARD PRO UI POLISH (v1.9.1)
+   ========================================================================== */
+.dash-container {
+  --dash-card-border: #e2e8f0;
+  --dash-card-shadow: 0 4px 16px -4px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.03);
+  --dash-card-shadow-hover: 0 12px 28px -6px rgba(15, 23, 42, 0.09), 0 4px 10px -2px rgba(15, 23, 42, 0.04);
+}
+
+.dash-container .rep-kpi-val,
+.dash-container .dash-be-stat-val,
+.dash-container .dash-chart-stat-chip strong,
+.dash-container .dash-sub-pill,
+.dash-container .dash-doughnut-center strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.dash-container > .glass-card,
+.dash-container .dash-card-box,
+.dash-container .dash-chart-card,
+.dash-container .dash-stream-card,
+.dash-container .dash-be-card {
+  border-color: var(--dash-card-border) !important;
+  box-shadow: var(--dash-card-shadow);
+  transition: box-shadow 0.22s ease, border-color 0.22s ease, transform 0.22s ease;
+}
+
+.dash-container .dash-kpi-card {
+  border: 1px solid var(--dash-card-border);
+  box-shadow: var(--dash-card-shadow);
+  border-radius: 18px;
+}
+
+.dash-container .dash-kpi-card:hover {
+  box-shadow: var(--dash-card-shadow-hover);
+  border-color: #cbd5e1;
+}
+
+#dash-card-sales::before { background: linear-gradient(90deg, #ff8a5c, #fb923c); }
+#dash-card-profit::before { background: linear-gradient(90deg, #10b981, #34d399); }
+#dash-card-orders::before { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+#dash-card-kitchen::before { background: linear-gradient(90deg, #8b5cf6, #a78bfa); }
+#dash-card-drawer::before { background: linear-gradient(90deg, #0284c7, #38bdf8); }
+
+/* Quick-Jump Section Bar + Live Clock */
+.dash-quick-nav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(10px);
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  position: sticky;
+  top: 8px;
+  z-index: 25;
+}
+
+.dash-quick-nav-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.dash-jump-pill {
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 5px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: all 0.18s ease;
+}
+
+.dash-jump-pill:hover {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+  transform: translateY(-1px);
+}
+
+.dash-jump-pill.active {
+  background: #0f172a;
+  color: #ffffff;
+  border-color: #0f172a;
+  box-shadow: 0 3px 8px rgba(15, 23, 42, 0.18);
+}
+
+.dash-live-clock-pill {
+  font-size: 11px;
+  font-weight: 800;
+  color: #334155;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  padding: 5px 11px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dash-sec-anchor {
+  scroll-margin-top: 68px;
+}
+
+/* Focus & Interactive Polish */
+.dash-search-input:focus,
+.dash-bestseller-search:focus {
+  outline: none;
+  border-color: #3b82f6 !important;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.14);
+}
+
+.dash-chart-toggle-btn:hover,
+.dash-mini-seg-btn:hover,
+.dash-be-mode-btn:hover {
+  border-color: #cbd5e1;
+}
+
+@media (max-width: 1280px) {
+  .dash-kpi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .dash-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dash-charts-row,
+  .dash-menu-stock-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+@media (max-width: 560px) {
+  .dash-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+  .dash-quick-nav-bar {
+    position: static;
   }
 }

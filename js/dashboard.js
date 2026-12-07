@@ -82,273 +82,6 @@ window.views.dashboard = {
     return isNaN(d.getTime()) ? "--:--" : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   },
 
-  buildTomorrowForecastMessage(f) {
-    const settings = (window.db && window.db.get("settings")) || {};
-    const currency = settings.currencySymbol || "₹";
-    const lines = [
-      `*Crust & Chilly — Tomorrow Stock Forecast*`,
-      `📅 ${f.tomorrowDayName} (${f.tomorrowDateLabel})`,
-      `📊 Est. Load: ~${f.estOrders} bills | ~${currency}${f.estRevenue.toLocaleString("en-IN")} (+${f.bufferPct}% buffer)`,
-      `--------------------------`,
-      `*Prep & Purchase List:*`,
-      ...f.prepSummary.filter(p => p.qty > 0).map(p => `${p.icon} ${p.label}: *${p.qty} ${p.unit}*`)
-    ];
-    if (f.beverageForecasts.length > 0) {
-      lines.push(`--------------------------`);
-      lines.push(`*Cold Drinks & Water:*`);
-      f.beverageForecasts.forEach(b => lines.push(`• ${b.name}: *${b.qty} pcs*`));
-    }
-    return lines.join("\n");
-  },
-
-  forecastBufferPct: 10,
-
-  setForecastBuffer(pct) {
-    this.forecastBufferPct = Number(pct) || 10;
-    document.querySelectorAll(".forecast-buf-btn").forEach(btn => {
-      const active = Number(btn.dataset.buf) === this.forecastBufferPct;
-      btn.style.background = active ? "#2563eb" : "transparent";
-      btn.style.color = active ? "#fff" : "#475569";
-    });
-    this.renderInventoryWatch();
-  },
-
-  forecastModalItems: [],
-
-  openTomorrowForecastModal() {
-    if (!window.db || typeof window.db.getTomorrowStockForecast !== "function") return;
-    const bodyHtml = `<div id="forecast-modal-root"></div>`;
-    window.customModal.show({
-      title: "Smart Tomorrow Stock Forecast & Prep Planner",
-      bodyHtml,
-      modalClass: "modal-wide-hub",
-      hideFooter: true
-    });
-    this.renderTomorrowForecastModalBody();
-  },
-
-  setModalForecastBuffer(pct) {
-    this.setForecastBuffer(pct);
-    this.renderTomorrowForecastModalBody();
-  },
-
-  adjustForecastModalQty(idx, delta) {
-    const item = this.forecastModalItems[idx];
-    if (!item) return;
-    item.qty = Math.max(0, (Number(item.qty) || 0) + delta);
-    item.checked = item.qty > 0;
-    const qtyEl = document.getElementById(`fm-qty-${idx}`);
-    const chkEl = document.getElementById(`fm-chk-${idx}`);
-    if (qtyEl) qtyEl.textContent = item.qty;
-    if (chkEl) chkEl.checked = item.checked;
-  },
-
-  toggleForecastModalCheck(idx, checked) {
-    if (this.forecastModalItems[idx]) {
-      this.forecastModalItems[idx].checked = Boolean(checked);
-    }
-  },
-
-  filterForecastDishes(query) {
-    const q = String(query || "").trim().toLowerCase();
-    document.querySelectorAll(".fm-dish-row").forEach(row => {
-      const name = (row.getAttribute("data-name") || "").toLowerCase();
-      row.style.display = (!q || name.includes(q)) ? "flex" : "none";
-    });
-  },
-
-  buildEditedForecastMessage() {
-    const f = window.db.getTomorrowStockForecast(this.forecastBufferPct || 10);
-    const settings = (window.db && window.db.get("settings")) || {};
-    const currency = settings.currencySymbol || "₹";
-    const selectedPrep = (this.forecastModalItems || []).filter(p => p.checked && p.qty > 0);
-    const prepList = selectedPrep.length > 0 ? selectedPrep : f.prepSummary.filter(p => p.qty > 0);
-
-    const lines = [
-      `*Crust & Chilly — Tomorrow Stock Order*`,
-      `📅 ${f.tomorrowDayName} (${f.tomorrowDateLabel})`,
-      `📊 Est. Load: ~${f.estOrders} bills | ~${currency}${f.estRevenue.toLocaleString("en-IN")} (+${f.bufferPct}% buffer)`,
-      `--------------------------`,
-      `*Prep & Purchase List:*`,
-      ...prepList.map(p => `${p.icon} ${p.label}: *${p.qty} ${p.unit}*`)
-    ];
-    if (f.beverageForecasts.length > 0) {
-      lines.push(`--------------------------`);
-      lines.push(`*Cold Drinks & Water:*`);
-      f.beverageForecasts.forEach(b => lines.push(`• ${b.name}: *${b.qty} pcs*`));
-    }
-    return lines.join("\n");
-  },
-
-  copyModalForecastList() {
-    const text = this.buildEditedForecastMessage();
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(() => {
-        if (window.showToast) window.showToast("Customized supplier list copied!", "success");
-      }).catch(() => {
-        if (window.showToast) window.showToast("Copy blocked by browser. Use WhatsApp button.", "warning");
-      });
-    }
-  },
-
-  shareModalForecastWhatsApp() {
-    const text = this.buildEditedForecastMessage();
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
-  },
-
-  renderTomorrowForecastModalBody() {
-    const root = document.getElementById("forecast-modal-root");
-    if (!root || !window.db) return;
-
-    const buf = this.forecastBufferPct || 10;
-    const f = window.db.getTomorrowStockForecast(buf);
-    const settings = window.db.get("settings") || {};
-    const currency = settings.currencySymbol || "₹";
-
-    this.forecastModalItems = f.prepSummary.map(p => ({ ...p, checked: p.qty > 0 }));
-    const maxDishQty = Math.max(1, ...(f.topItems || []).map(i => i.qty));
-
-    root.innerHTML = `
-      <div style="display: flex; flex-direction: column; gap: 14px;">
-        <!-- Hero Banner + Buffer Controls -->
-        <div style="background: linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%); border: 1px solid #bfdbfe; border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px;">
-          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-            <div>
-              <div style="font-size: 15px; font-weight: 900; color: #1e3a8a; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                <span>📅 ${f.tomorrowDayName}, ${f.tomorrowDateLabel}</span>
-                <span style="font-size: 11px; font-weight: 800; background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa; padding: 2px 9px; border-radius: 99px;">🔥 Peak Window: ${f.peakPrepWindow}</span>
-              </div>
-              <div style="font-size: 11.5px; color: #475569; font-weight: 600; margin-top: 2px;">
-                Analyzed ${f.activeDaysAnalyzed} active days${f.usedWeekdayWeight ? ` (60% ${f.tomorrowDayName} pattern + 40% 7-day trend)` : ""}
-              </div>
-            </div>
-            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-              <div style="display: inline-flex; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 9px; padding: 3px; gap: 3px;">
-                ${[10, 25, 40].map(p => `
-                  <button type="button" onclick="views.dashboard.setModalForecastBuffer(${p})" style="border:none; border-radius:7px; padding:4px 10px; font-size:11px; font-weight:800; cursor:pointer; background:${buf === p ? '#2563eb' : 'transparent'}; color:${buf === p ? '#fff' : '#475569'};">
-                    ${p === 10 ? 'Normal +10%' : p === 25 ? 'Busy +25%' : 'Weekend +40%'}
-                  </button>
-                `).join("")}
-              </div>
-              <div style="display: flex; align-items: center; gap: 6px; background: #fff; border: 1px solid #cbd5e1; border-radius: 9px; padding: 4px 10px;">
-                <span style="font-size: 10.5px; font-weight: 800; color: #64748b;">Buffer:</span>
-                <input type="range" min="0" max="60" step="5" value="${buf}" onchange="views.dashboard.setModalForecastBuffer(this.value)" style="width: 72px; accent-color: #2563eb; cursor: pointer;">
-                <strong style="font-size: 11.5px; color: #2563eb;">+${buf}%</strong>
-              </div>
-            </div>
-          </div>
-
-          <!-- 4 KPI Strip -->
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 10px;">
-            <div style="background:#fff; border:1px solid #e2e8f0; border-radius:11px; padding:9px 12px;">
-              <div style="font-size:10px; font-weight:700; color:#64748b; text-transform:uppercase;">Est. Bills</div>
-              <div style="font-size:16px; font-weight:900; color:#1e3a8a;">~${f.estOrders} Bills</div>
-            </div>
-            <div style="background:#fff; border:1px solid #e2e8f0; border-radius:11px; padding:9px 12px;">
-              <div style="font-size:10px; font-weight:700; color:#64748b; text-transform:uppercase;">Est. Sales</div>
-              <div style="font-size:16px; font-weight:900; color:#2563eb;">${currency}${f.estRevenue.toLocaleString("en-IN")}</div>
-            </div>
-            <div style="background:#fff; border:1px solid #e2e8f0; border-radius:11px; padding:9px 12px;">
-              <div style="font-size:10px; font-weight:700; color:#64748b; text-transform:uppercase;">Est. Food Cost</div>
-              <div style="font-size:16px; font-weight:900; color:#d97706;">${currency}${(f.estCogs || 0).toLocaleString("en-IN")}</div>
-            </div>
-            <div style="background:#fff; border:1px solid #e2e8f0; border-radius:11px; padding:9px 12px;">
-              <div style="font-size:10px; font-weight:700; color:#64748b; text-transform:uppercase;">Est. Gross Profit</div>
-              <div style="font-size:16px; font-weight:900; color:#059669;">+${currency}${(f.estGrossProfit || 0).toLocaleString("en-IN")}</div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 2-Column Interactive Workspace -->
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px;">
-          <!-- Left: Editable Prep & Purchase Checklist -->
-          <div style="background:#fff; border:1px solid #e2e8f0; border-radius:14px; padding:14px; display:flex; flex-direction:column; gap:9px;">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <span style="font-size:12px; font-weight:850; color:#0f172a; text-transform:uppercase;"><i class="fa-solid fa-list-check" style="color:#2563eb;"></i> Editable Supplier Checklist</span>
-              <span style="font-size:10.5px; color:#64748b; font-weight:600;">Tick & adjust qty</span>
-            </div>
-            <div style="display:flex; flex-direction:column; gap:7px; max-height:280px; overflow-y:auto; padding-right:2px;">
-              ${this.forecastModalItems.map((p, idx) => `
-                <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border-radius:10px; background:#f8fafc; border:1px solid #e2e8f0; gap:8px;">
-                  <label style="display:flex; align-items:center; gap:8px; cursor:pointer; min-width:0; flex:1;">
-                    <input type="checkbox" id="fm-chk-${idx}" ${p.checked ? "checked" : ""} onchange="views.dashboard.toggleForecastModalCheck(${idx}, this.checked)" style="width:15px; height:15px; accent-color:#2563eb; cursor:pointer;">
-                    <div style="min-width:0;">
-                      <div style="font-size:12px; font-weight:800; color:#0f172a;">${p.icon} ${p.label}</div>
-                      <div style="font-size:10px; color:#64748b; font-weight:600;">${p.hint}</div>
-                    </div>
-                  </label>
-                  <div style="display:inline-flex; align-items:center; gap:6px; background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:2px 5px;">
-                    <button type="button" onclick="views.dashboard.adjustForecastModalQty(${idx}, -1)" style="border:none; background:#f1f5f9; color:#334155; width:22px; height:22px; border-radius:6px; font-weight:900; cursor:pointer;">-</button>
-                    <span id="fm-qty-${idx}" style="font-size:13px; font-weight:900; color:#2563eb; min-width:20px; text-align:center;">${p.qty}</span>
-                    <button type="button" onclick="views.dashboard.adjustForecastModalQty(${idx}, 1)" style="border:none; background:#eff6ff; color:#2563eb; width:22px; height:22px; border-radius:6px; font-weight:900; cursor:pointer;">+</button>
-                    <span style="font-size:10px; color:#64748b; font-weight:700; margin-left:2px;">${p.unit}</span>
-                  </div>
-                </div>
-              `).join("")}
-            </div>
-          </div>
-
-          <!-- Right: Searchable Top Fast-Moving Dishes -->
-          <div style="background:#fff; border:1px solid #e2e8f0; border-radius:14px; padding:14px; display:flex; flex-direction:column; gap:9px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-              <span style="font-size:12px; font-weight:850; color:#0f172a; text-transform:uppercase;"><i class="fa-solid fa-fire" style="color:#ff7a45;"></i> Top Expected Dishes</span>
-              <input type="text" id="forecast-dish-search" oninput="views.dashboard.filterForecastDishes(this.value)" placeholder="Search dish..." style="height:28px; width:145px; font-size:11.5px; padding:2px 9px; border-radius:8px; border:1px solid #cbd5e1; outline:none;">
-            </div>
-            <div style="display:flex; flex-direction:column; gap:6px; max-height:280px; overflow-y:auto; padding-right:2px;">
-              ${f.topItems.length > 0 ? f.topItems.map((it, i) => {
-      const pct = Math.min(100, Math.round((it.qty / maxDishQty) * 100));
-      return `
-                  <div class="fm-dish-row" data-name="${window.escapeHtml(it.name)}" style="display:flex; flex-direction:column; gap:4px; padding:7px 10px; border-radius:10px; background:#f8fafc; border:1px solid #e2e8f0;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px;">
-                      <span style="font-weight:750; color:#1e293b;">#${i + 1} ${window.escapeHtml(it.name)}</span>
-                      <strong style="color:#059669; background:#ecfdf5; border:1px solid #a7f3d0; padding:1px 8px; border-radius:99px; font-size:11px;">~${it.qty} pcs</strong>
-                    </div>
-                    <div style="height:4px; background:#e2e8f0; border-radius:99px; overflow:hidden;">
-                      <div style="height:100%; width:${pct}%; background:linear-gradient(90deg, #ff7a45, #2563eb); border-radius:99px;"></div>
-                    </div>
-                  </div>
-                `;
-    }).join("") : `<div style="font-size:12px; color:#64748b; text-align:center; padding:18px;">Place bills in POS to unlock dish-level forecasts.</div>`}
-            </div>
-          </div>
-        </div>
-
-        <!-- Bottom Action Bar -->
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding-top:6px; border-top:1px solid #e2e8f0;">
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" onclick="views.dashboard.copyModalForecastList()" class="btn btn-secondary" style="height:36px; padding:0 14px; font-size:12px; font-weight:800; border-radius:10px;">
-              <i class="fa-regular fa-copy"></i> Copy Supplier List
-            </button>
-            <button type="button" onclick="views.dashboard.shareModalForecastWhatsApp()" class="btn btn-secondary" style="height:36px; padding:0 14px; font-size:12px; font-weight:800; border-radius:10px; border:1.5px solid #16a34a; background:#dcfce7; color:#15803d;">
-              <i class="fa-brands fa-whatsapp"></i> Share on WhatsApp
-            </button>
-          </div>
-          <button type="button" onclick="window.customModal.hide()" class="btn btn-primary" style="height:36px; padding:0 18px; font-size:12.5px; font-weight:800; border-radius:10px;">
-            Done
-          </button>
-        </div>
-      </div>
-    `;
-  },
-
-  copyTomorrowForecastList() {
-    const f = window.db.getTomorrowStockForecast(this.forecastBufferPct || 10);
-    const text = this.buildTomorrowForecastMessage(f);
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(() => {
-        if (window.showToast) window.showToast("Tomorrow stock list copied!", "success");
-      }).catch(() => {
-        if (window.showToast) window.showToast("Copy blocked by browser. Use WhatsApp button instead.", "warning");
-      });
-    }
-  },
-
-  shareTomorrowForecastWhatsApp() {
-    const f = window.db.getTomorrowStockForecast(this.forecastBufferPct || 10);
-    const text = this.buildTomorrowForecastMessage(f);
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
-  },
-
   buildSparklineSvg(values, strokeColor, fillColor) {
     const pts = (values && values.length > 1) ? values : [0, 0];
     const max = Math.max(1, ...pts);
@@ -1076,23 +809,15 @@ window.views.dashboard = {
     this.renderBestSellers(filteredOrders, products, categories, settings.currencySymbol || "₹");
   },
 
-  getPrepCheckMap(dateKey) {
-    try {
-      const raw = localStorage.getItem(`cc_prep_check_${dateKey}`);
-      return raw ? JSON.parse(raw) : {};
-    } catch (e) {
-      return {};
+  scrollToSection(sectionId, btnEl) {
+    if (btnEl) {
+      document.querySelectorAll(".dash-jump-pill").forEach(b => b.classList.remove("active"));
+      btnEl.classList.add("active");
     }
-  },
-
-  togglePrepItemChecked(dateKey, itemKey) {
-    if (!dateKey || !itemKey) return;
-    const map = this.getPrepCheckMap(dateKey);
-    map[itemKey] = !map[itemKey];
-    try {
-      localStorage.setItem(`cc_prep_check_${dateKey}`, JSON.stringify(map));
-    } catch (e) { }
-    this.renderInventoryWatch();
+    const target = document.getElementById(sectionId);
+    if (target) {
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   },
 
   init(container) {
@@ -1163,10 +888,10 @@ window.views.dashboard = {
         </div>
 
         <!-- 2. Executive 5-Metric Scorecard Grid (Pastel Executive Design) -->
-        <div class="dash-kpi-grid">
+        <div id="dash-sec-kpi" class="dash-kpi-grid dash-sec-anchor">
           
           <!-- Card 1: Gross Sales Revenue (Tangerine Coral Ring) -->
-          <div class="rep-kpi-card dash-kpi-card" id="dash-card-sales">
+          <div class="rep-kpi-card dash-kpi-card" id="dash-card-sales" style="cursor: pointer;" onclick="views.dashboard.scrollToSection('dash-sec-charts')" title="Click to jump to Revenue &amp; Profit Charts">
             <div class="dash-kpi-icon-wrap rep-ring-coral">
               <i class="fa-solid fa-indian-rupee-sign"></i>
             </div>
@@ -1211,7 +936,7 @@ window.views.dashboard = {
           </div>
 
           <!-- Card 3: Total Bills & AOV (Sunburst Amber Ring) -->
-          <div class="rep-kpi-card dash-kpi-card" id="dash-card-orders">
+          <div class="rep-kpi-card dash-kpi-card" id="dash-card-orders" style="cursor: pointer;" onclick="views.dashboard.scrollToSection('dash-sec-bills')" title="Click to view Live Register Bills">
             <div class="dash-kpi-icon-wrap rep-ring-amber">
               <i class="fa-solid fa-receipt"></i>
             </div>
@@ -1227,7 +952,7 @@ window.views.dashboard = {
           </div>
 
           <!-- Card 4: Kitchen Live Queue (Orchid Purple Ring) -->
-          <div class="rep-kpi-card dash-kpi-card" id="dash-card-kitchen">
+          <div class="rep-kpi-card dash-kpi-card" id="dash-card-kitchen" style="cursor: pointer;" onclick="views.dashboard.setRecentBillsFilter('active'); views.dashboard.scrollToSection('dash-sec-bills');" title="Click to inspect Active Kitchen Bills">
             <div class="dash-kpi-icon-wrap rep-ring-purple">
               <i class="fa-solid fa-fire-burner"></i>
             </div>
@@ -1252,6 +977,8 @@ window.views.dashboard = {
               <div class="rep-kpi-badges">
                 <span class="dash-sub-pill pill-cash" id="dash-cash-sales-pill"><i class="fa-solid fa-money-bill-wave"></i> Cash: ₹0</span>
                 <span class="dash-sub-pill pill-neutral" id="dash-digital-sub" style="color: #2563eb;">UPI: ₹0</span>
+                <span class="dash-sub-pill" id="dash-swiggy-pill" style="background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa;"><i class="fa-solid fa-motorcycle"></i> Swiggy: ₹0</span>
+                <span class="dash-sub-pill" id="dash-zomato-pill" style="background: #fff1f2; color: #be123c; border: 1px solid #fecdd3;"><i class="fa-solid fa-utensils"></i> Zomato: ₹0</span>
               </div>
             </div>
           </div>
@@ -1262,7 +989,7 @@ window.views.dashboard = {
         <div id="dash-smart-insights-strip" class="dash-smart-insights-strip"></div>
 
         <!-- 2C. Fixed Monthly Overhead & Real Daily Breakeven Command Card -->
-        <div id="dash-breakeven-card" class="glass-card dash-be-card">
+        <div id="dash-breakeven-card" class="glass-card dash-be-card dash-sec-anchor">
           <div class="dash-be-header">
             <div style="display: flex; align-items: center; gap: 11px; flex-wrap: wrap;">
               <div style="width: 38px; height: 38px; border-radius: 12px; background: linear-gradient(135deg, #eff6ff, #dbeafe); color: #2563eb; display: flex; align-items: center; justify-content: center; font-size: 16px; border: 1px solid #bfdbfe; flex-shrink: 0;">
@@ -1384,7 +1111,7 @@ window.views.dashboard = {
         </div>
 
         <!-- 2D. Monthly Fixed Cost Recovery Tracker + 1 PM - 11:50 PM Hourly Rush Heatmap -->
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px;">
+        <div id="dash-sec-recovery" class="dash-sec-anchor" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px;">
           <!-- Monthly Fixed Cost Recovery Tracker -->
           <div class="glass-card" style="padding: 16px 18px; border-radius: 16px; background: #ffffff; border: 1px solid #e2e8f0; display: flex; flex-direction: column; gap: 11px;">
             <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
@@ -1433,7 +1160,7 @@ window.views.dashboard = {
         </div>
 
         <!-- 3. Smart Store Pulse & Revenue Target Pacing Ribbon (Executive Pastel Suite) -->
-        <div class="glass-card" style="padding: 16px 20px; border-radius: 16px; background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 4px 16px -2px rgba(22, 27, 46, 0.04); display: flex; flex-direction: column; gap: 12px;">
+        <div id="dash-sec-pulse" class="glass-card dash-sec-anchor" style="padding: 16px 20px; border-radius: 16px; background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 4px 16px -2px rgba(22, 27, 46, 0.04); display: flex; flex-direction: column; gap: 12px;">
           
           <!-- Top Row: Operational Status, Shift & Badges -->
           <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
@@ -1524,7 +1251,7 @@ window.views.dashboard = {
         </div>
 
         <!-- 4. Performance & Collections Row (2-Column Grid: 62% / 38%) -->
-        <div class="dash-charts-row" style="display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px;">
+        <div id="dash-sec-charts" class="dash-charts-row dash-sec-anchor" style="display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px;">
           
           <!-- Main Chart: 7-Day Trend / Profit Mix / Hourly Rush -->
           <div class="glass-card dash-chart-card" style="padding: 18px 20px; border-radius: 18px; background: #ffffff; border: 1px solid #e2e8f0;">
@@ -1612,7 +1339,7 @@ window.views.dashboard = {
         </div>
 
         <!-- 5. Operational Intelligence Row (2-Column Grid: 50% / 50%) -->
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;" class="dash-menu-stock-grid">
+        <div id="dash-sec-ops" style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;" class="dash-menu-stock-grid dash-sec-anchor">
           
           <!-- Best Selling Menu Items Leaderboard -->
           <div class="glass-card dash-card-box" style="padding: 18px 20px; border-radius: 18px; background: #ffffff; border: 1px solid #e2e8f0;">
@@ -1658,11 +1385,6 @@ window.views.dashboard = {
               </div>
               <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-top: 10px; border-top: 1px dashed #e2e8f0; flex-wrap: wrap;">
                 <span id="dash-agg-last-hint" style="font-size: 11px; font-weight: 700; color: #64748b;">🛵 Cost added daily · Payout sets true margin</span>
-                <div style="display: flex; align-items: center; gap: 6px;">
-                  <button type="button" onclick="views.dashboard.openTomorrowForecastModal()" class="btn btn-secondary" style="height: 28px; padding: 0 9px; font-size: 10.5px; font-weight: 800; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;" title="Open Tomorrow Stock &amp; Prep Forecast">
-                    <i class="fa-solid fa-wand-magic-sparkles"></i> Prep Forecast
-                  </button>
-                </div>
               </div>
             </div>
           </div>
@@ -1670,7 +1392,7 @@ window.views.dashboard = {
         </div>
 
         <!-- 6. Recent Register Bills Stream (Searchable & Filterable) -->
-        <div class="glass-card dash-stream-card" style="padding: 18px 20px; border-radius: 18px; background: #ffffff; border: 1px solid #e2e8f0;">
+        <div id="dash-sec-bills" class="glass-card dash-stream-card dash-sec-anchor" style="padding: 18px 20px; border-radius: 18px; background: #ffffff; border: 1px solid #e2e8f0;">
           <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
             <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
               <h3 style="font-size: 14px; font-weight: 850; color: var(--text-dark); margin: 0; display: flex; align-items: center; gap: 8px;">
@@ -2777,6 +2499,21 @@ window.views.dashboard = {
     const cashSalesPill = document.getElementById("dash-cash-sales-pill");
     if (cashSalesPill) cashSalesPill.innerHTML = `<i class="fa-solid fa-money-bill-wave"></i> Cash: ${currencySymbol}${Math.round(cashTotal).toLocaleString("en-IN")}`;
 
+    let swiggySales = 0;
+    let zomatoSales = 0;
+    validOrders.forEach(o => {
+      const pmLower = String((o && o.paymentMethod) || "").trim().toLowerCase();
+      const amt = Number(o && o.total) || 0;
+      if (pmLower === "swiggy") swiggySales += amt;
+      else if (pmLower === "zomato") zomatoSales += amt;
+    });
+
+    const swiggyPill = document.getElementById("dash-swiggy-pill");
+    if (swiggyPill) swiggyPill.innerHTML = `<i class="fa-solid fa-motorcycle"></i> Swiggy: ${currencySymbol}${Math.round(swiggySales).toLocaleString("en-IN")}`;
+
+    const zomatoPill = document.getElementById("dash-zomato-pill");
+    if (zomatoPill) zomatoPill.innerHTML = `<i class="fa-solid fa-utensils"></i> Zomato: ${currencySymbol}${Math.round(zomatoSales).toLocaleString("en-IN")}`;
+
     // Customer Retention & Counts (Direct POS bills only)
     const custMap = {};
     directValidOrders.forEach(o => {
@@ -3294,10 +3031,12 @@ window.views.dashboard = {
     if (window.views && window.views.reports) {
       window.views.reports.activeTab = "aggregators";
     }
-    if (typeof app !== "undefined" && app && typeof app.switchView === "function") {
-      app.switchView("reports");
-    } else if (window.app && typeof window.app.switchView === "function") {
-      window.app.switchView("reports");
+    if (window.location.hash === "#reports") {
+      if (window.app && typeof window.app.route === "function") {
+        window.app.route();
+      }
+    } else {
+      window.location.hash = "#reports";
     }
   },
 
@@ -3540,112 +3279,11 @@ window.views.dashboard = {
     this.refreshDashAggPreview();
   },
 
-  // Smart Tomorrow Stock Forecast Card (Interactive Checkable Executive UI)
+  // Refresh Aggregator Margin Hub
   renderInventoryWatch() {
     if (document.getElementById("dash-agg-hub-body")) {
       this.renderAggregatorDashboardHub();
-      return;
     }
-    const container = document.getElementById("dash-inventory-watch-list");
-    if (!container) return;
-
-    const badgeEl = document.getElementById("dash-inventory-badge");
-    const peakHintEl = document.getElementById("dash-forecast-peak-hint");
-    const tabBadgeLow = document.getElementById("tab-badge-low-stock");
-    if (tabBadgeLow) tabBadgeLow.style.display = "none";
-
-    if (!window.db || typeof window.db.getTomorrowStockForecast !== "function") {
-      container.innerHTML = `<div style="font-size: 12px; color: var(--text-muted); text-align: center; padding: 12px;">Forecast engine loading...</div>`;
-      return;
-    }
-
-    const buf = this.forecastBufferPct || 10;
-    const f = window.db.getTomorrowStockForecast(buf);
-    const settings = window.db.get("settings") || {};
-    const currency = settings.currencySymbol || "₹";
-
-    const activePrep = f.prepSummary.filter(p => p.qty > 0);
-    const listToShow = (activePrep.length > 0 ? activePrep : f.prepSummary).slice(0, 6);
-    const maxPrepQty = Math.max(1, ...listToShow.map(p => p.qty));
-    const topDishes = (f.topItems || []).slice(0, 4);
-
-    const prepDateKey = f.tomorrowDateLabel || f.tomorrowDayName || "tomorrow";
-    const checkMap = this.getPrepCheckMap(prepDateKey);
-    const readyCount = listToShow.filter(p => checkMap[p.label]).length;
-    const prepReadyPct = listToShow.length > 0 ? Math.round((readyCount / listToShow.length) * 100) : 0;
-
-    if (badgeEl) {
-      badgeEl.className = "dash-tag tag-cash";
-      badgeEl.textContent = `📅 ${f.tomorrowDayName.slice(0, 3)} · Est. ${f.estOrders} Bills`;
-    }
-    if (peakHintEl) {
-      peakHintEl.innerHTML = `🔥 Peak Prep Window: <strong style="color:#0f172a;">${f.peakPrepWindow || "7PM–10PM"}</strong> · Based on ${f.activeDaysAnalyzed}d`;
-    }
-
-    container.innerHTML = `
-      <!-- 3-Metric Executive Summary Strip -->
-      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; background: linear-gradient(135deg, #eff6ff, #f0fdf4); border: 1px solid #bfdbfe; border-radius: 12px; padding: 10px 12px;">
-        <div>
-          <div style="font-size: 10px; font-weight: 700; color: #475569; text-transform: uppercase;">${f.tomorrowDayName.slice(0, 3)} (${f.tomorrowDateLabel.slice(0, 6)})</div>
-          <div style="font-size: 14px; font-weight: 900; color: #1e3a8a;">Est. ${f.estOrders} Bills</div>
-        </div>
-        <div>
-          <div style="font-size: 10px; font-weight: 700; color: #475569; text-transform: uppercase;">Est. Sales (+${f.bufferPct}%)</div>
-          <div style="font-size: 14px; font-weight: 900; color: #2563eb;">${currency}${f.estRevenue.toLocaleString("en-IN")}</div>
-        </div>
-        <div>
-          <div style="font-size: 10px; font-weight: 700; color: #475569; text-transform: uppercase;">Est. Gross Profit</div>
-          <div style="font-size: 14px; font-weight: 900; color: #059669;">+${currency}${(f.estGrossProfit || 0).toLocaleString("en-IN")}</div>
-        </div>
-      </div>
-
-      <!-- Interactive Checkable Prep & Purchase Quantities Grid -->
-      <div>
-        <div class="dash-prep-head-row">
-          <span style="font-size: 10.5px; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.3px;">Interactive Prep & Purchase Checklist (Tap to Check Off)</span>
-          <span style="font-size: 10.5px; font-weight: 800; color: ${readyCount === listToShow.length && listToShow.length > 0 ? '#059669' : '#2563eb'}; background: ${readyCount === listToShow.length && listToShow.length > 0 ? '#ecfdf5' : '#eff6ff'}; padding: 2px 8px; border-radius: 99px;">
-            ${readyCount}/${listToShow.length} Ready (${prepReadyPct}%)
-          </span>
-        </div>
-        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px;">
-          ${listToShow.map(p => {
-      const pct = Math.min(100, Math.round((p.qty / maxPrepQty) * 100));
-      const isChecked = Boolean(checkMap[p.label]);
-      const safeDateKey = window.escapeHtml(prepDateKey);
-      const safeItemKey = window.escapeHtml(p.label);
-      return `
-              <div class="dash-prep-tile ${isChecked ? 'checked' : ''}" data-prep-date="${safeDateKey}" data-prep-item="${safeItemKey}" onclick="views.dashboard.togglePrepItemChecked(this.getAttribute('data-prep-date'), this.getAttribute('data-prep-item'))">
-                <div style="display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; margin-bottom: 4px; gap: 6px;">
-                  <span class="dash-prep-lbl" style="font-weight: 750; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                    <i class="fa-${isChecked ? 'solid fa-circle-check' : 'regular fa-circle'}" style="color:${isChecked ? '#059669' : '#94a3b8'}; margin-right: 4px;"></i>
-                    ${p.icon} ${window.escapeHtml(p.label)}
-                  </span>
-                  <strong style="color: ${isChecked ? '#059669' : (p.qty > 0 ? '#2563eb' : '#94a3b8')}; font-weight: 900; flex-shrink: 0;">${p.qty} ${p.unit}</strong>
-                </div>
-                <div style="height: 4px; background: #e2e8f0; border-radius: 99px; overflow: hidden;">
-                  <div style="height: 100%; width: ${p.qty > 0 ? pct : 0}%; background: ${isChecked ? '#10b981' : 'linear-gradient(90deg, #3b82f6, #10b981)'}; border-radius: 99px;"></div>
-                </div>
-              </div>
-            `;
-    }).join("")}
-        </div>
-      </div>
-
-      <!-- Top Expected Items Tomorrow -->
-      <div>
-        <div style="font-size: 10.5px; font-weight: 800; color: #64748b; text-transform: uppercase; margin-bottom: 6px; letter-spacing: 0.3px;">Top Dishes Expected Tomorrow</div>
-        <div style="display: flex; flex-direction: column; gap: 5px;">
-          ${topDishes.length > 0 ? topDishes.map((it, idx) => `
-            <div style="display: flex; justify-content: space-between; align-items: center; padding: 7px 11px; background: #fff; border: 1px solid #e2e8f0; border-radius: 9px; font-size: 11.5px;">
-              <span style="font-weight: 700; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                <span style="color: #94a3b8; font-weight: 800; margin-right: 5px;">#${idx + 1}</span>${window.escapeHtml(it.name)}
-              </span>
-              <span style="font-weight: 850; color: #059669; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 2px 9px; border-radius: 99px; font-size: 10.5px; flex-shrink: 0;">Est. ${it.qty} pcs</span>
-            </div>
-          `).join("") : `<div style="font-size: 11.5px; color: #94a3b8; text-align: center; padding: 8px; background: #f8fafc; border-radius: 8px;">Place bills in POS to see tomorrow's top dish predictions.</div>`}
-        </div>
-      </div>
-    `;
   },
 
   _legacyRenderInventoryWatch_unused() {
