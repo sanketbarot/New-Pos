@@ -172,6 +172,11 @@ window.views.counter = {
               <i class="fa-solid fa-print" style="color: #2563eb;"></i> Day Summary
             </button>
 
+            <!-- 1-Click Share Counter Summary on WhatsApp -->
+            <button type="button" class="btn btn-secondary" onclick="views.counter.shareCounterWhatsApp()" style="height: 36px; padding: 0 13px; font-size: 12px; font-weight: 800; border-radius: 10px; display: inline-flex; align-items: center; gap: 6px; background: #ecfdf5; color: #059669; border-color: #a7f3d0;" title="Share Counter &amp; Drawer Summary on WhatsApp">
+              <i class="fa-brands fa-whatsapp"></i> Share
+            </button>
+
             <!-- Refresh Button -->
             <button class="btn btn-secondary" id="btn-counter-refresh" style="height: 36px; padding: 0 12px; font-size: 12px; font-weight: 800; border-radius: 10px; display: inline-flex; align-items: center; gap: 6px;" title="Refresh Counter Records">
               <i class="fa-solid fa-arrows-rotate"></i>
@@ -195,6 +200,10 @@ window.views.counter = {
                 <span class="dash-sub-pill pill-cash" id="counter-gross-profit-pill"><i class="fa-solid fa-coins"></i> +₹0 Profit</span>
                 <span class="dash-sub-pill pill-neutral" id="counter-orders-void-pill" style="display: none; color: #dc2626;"><i class="fa-solid fa-ban"></i> 0 Void</span>
               </div>
+              <div class="rep-kpi-mini-progress">
+                <div class="rep-kpi-mini-head"><span>Dish Profit Margin</span><span id="counter-margin-pct-lbl" style="color:#059669;">0%</span></div>
+                <div class="rep-kpi-mini-track"><div id="counter-margin-pct-bar" class="rep-kpi-mini-fill" style="width:0%; background:linear-gradient(90deg, #ff8a5c, #10b981);"></div></div>
+              </div>
             </div>
           </div>
 
@@ -209,6 +218,10 @@ window.views.counter = {
               <div class="rep-kpi-badges">
                 <span class="dash-sub-pill pill-cash" id="counter-cash-pct-pill">0% of collections</span>
                 <span class="dash-sub-pill pill-neutral" id="counter-cash-count">0 bills</span>
+              </div>
+              <div class="rep-kpi-mini-progress">
+                <div class="rep-kpi-mini-head"><span>Cash Share</span><span id="counter-cash-bar-lbl" style="color:#059669;">0%</span></div>
+                <div class="rep-kpi-mini-track"><div id="counter-cash-bar-fill" class="rep-kpi-mini-fill" style="width:0%; background:linear-gradient(90deg, #10b981, #059669);"></div></div>
               </div>
             </div>
           </div>
@@ -225,6 +238,10 @@ window.views.counter = {
                 <span class="dash-sub-pill pill-upi" id="counter-upi-pct-pill">0% of collections</span>
                 <span class="dash-sub-pill pill-neutral" id="counter-upi-count">0 bills</span>
               </div>
+              <div class="rep-kpi-mini-progress">
+                <div class="rep-kpi-mini-head"><span>UPI / Digital Share</span><span id="counter-upi-bar-lbl" style="color:#7c3aed;">0%</span></div>
+                <div class="rep-kpi-mini-track"><div id="counter-upi-bar-fill" class="rep-kpi-mini-fill" style="width:0%; background:linear-gradient(90deg, #8b5cf6, #7c3aed);"></div></div>
+              </div>
             </div>
           </div>
 
@@ -240,6 +257,10 @@ window.views.counter = {
                 <span class="dash-sub-pill pill-neutral" id="counter-card-pct-pill">S: 0 · Z: 0 orders</span>
                 <span class="dash-sub-pill pill-neutral" id="counter-aov-sub">Awaiting Payout</span>
               </div>
+              <div class="rep-kpi-mini-progress">
+                <div class="rep-kpi-mini-head"><span>Payout Ratio</span><span id="counter-sz-bar-lbl" style="color:#ea580c;">0%</span></div>
+                <div class="rep-kpi-mini-track"><div id="counter-sz-bar-fill" class="rep-kpi-mini-fill" style="width:0%; background:linear-gradient(90deg, #f97316, #ea580c);"></div></div>
+              </div>
             </div>
           </div>
 
@@ -254,6 +275,10 @@ window.views.counter = {
               <div class="rep-kpi-badges">
                 <span class="dash-sub-pill pill-neutral" id="counter-pos-cost-pill">POS: ₹0</span>
                 <span class="dash-sub-pill pill-neutral" id="counter-sz-cost-pill" style="color: #ea580c;">S/Z: ₹0</span>
+              </div>
+              <div class="rep-kpi-mini-progress">
+                <div class="rep-kpi-mini-head"><span>Food Cost %</span><span id="counter-food-cost-pct-lbl" style="color:#b45309;">0%</span></div>
+                <div class="rep-kpi-mini-track"><div id="counter-food-cost-pct-bar" class="rep-kpi-mini-fill" style="width:0%; background:#f59e0b;"></div></div>
               </div>
             </div>
           </div>
@@ -289,7 +314,7 @@ window.views.counter = {
           <div style="width: 100%; height: 10px; background: #f1f5f9; border-radius: 8px; overflow: hidden; display: flex; padding: 1.5px; border: 1px solid #e2e8f0;">
             <div id="ribbon-bar-cash" style="width: 0%; height: 100%; background: linear-gradient(90deg, #10b981, #059669); border-radius: 6px; transition: width 0.4s ease;" title="Cash Share"></div>
             <div id="ribbon-bar-upi" style="width: 0%; height: 100%; background: linear-gradient(90deg, #8b5cf6, #7c3aed); border-radius: 6px; transition: width 0.4s ease;" title="UPI Share"></div>
-            <div id="ribbon-bar-card" style="width: 0%; height: 100%; background: linear-gradient(90deg, #38bdf8, #0284c7); border-radius: 6px; transition: width 0.4s ease;" title="Card Share"></div>
+            <div id="ribbon-bar-card" style="width: 0%; height: 100%; background: linear-gradient(90deg, #f97316, #ea580c); border-radius: 6px; transition: width 0.4s ease;" title="Swiggy / Zomato Share"></div>
           </div>
         </div>
 
@@ -772,7 +797,65 @@ window.views.counter = {
     if (ribbonUpiPct) ribbonUpiPct.textContent = `${upiPct}% (₹${Math.round(upiSales).toLocaleString("en-IN")})`;
     if (ribbonCardPct) ribbonCardPct.textContent = `${aggValidOrders.length} orders (Orders ${currency}${aggMenuTotal.toLocaleString("en-IN")} · Payout ${currency}${payoutTotal.toLocaleString("en-IN")} · Cost ${currency}${aggCOGS.toLocaleString("en-IN")})`;
 
+    // Update 5 KPI Card Progress Bars
+    const counterMarginPct = netSales > 0 ? Math.max(0, Math.min(100, Math.round((grossDishProfit / netSales) * 100))) : 0;
+    const marginLblEl = document.getElementById("counter-margin-pct-lbl");
+    const marginBarEl = document.getElementById("counter-margin-pct-bar");
+    if (marginLblEl) marginLblEl.textContent = `${counterMarginPct}%`;
+    if (marginBarEl) marginBarEl.style.width = `${counterMarginPct}%`;
+
+    const cashBarLblEl = document.getElementById("counter-cash-bar-lbl");
+    const cashBarFillEl = document.getElementById("counter-cash-bar-fill");
+    if (cashBarLblEl) cashBarLblEl.textContent = `${cashPct}%`;
+    if (cashBarFillEl) cashBarFillEl.style.width = `${cashPct}%`;
+
+    const upiBarLblEl = document.getElementById("counter-upi-bar-lbl");
+    const upiBarFillEl = document.getElementById("counter-upi-bar-fill");
+    if (upiBarLblEl) upiBarLblEl.textContent = `${upiPct}%`;
+    if (upiBarFillEl) upiBarFillEl.style.width = `${upiPct}%`;
+
+    const szPayoutRatio = aggMenuTotal > 0 ? Math.min(100, Math.round((payoutTotal / aggMenuTotal) * 100)) : (payoutTotal > 0 ? 100 : 0);
+    const szBarLblEl = document.getElementById("counter-sz-bar-lbl");
+    const szBarFillEl = document.getElementById("counter-sz-bar-fill");
+    if (szBarLblEl) szBarLblEl.textContent = aggMenuTotal > 0 ? `${szPayoutRatio}%` : (payoutTotal > 0 ? "100%" : "0%");
+    if (szBarFillEl) szBarFillEl.style.width = `${szPayoutRatio}%`;
+
+    const totalRevenueBase = netSales + payoutTotal;
+    const foodCostRatioPct = totalRevenueBase > 0 ? Math.min(100, Math.round((totalFoodCost / totalRevenueBase) * 100)) : 0;
+    const foodCostLblEl = document.getElementById("counter-food-cost-pct-lbl");
+    const foodCostBarEl = document.getElementById("counter-food-cost-pct-bar");
+    if (foodCostLblEl) {
+      foodCostLblEl.textContent = `${foodCostRatioPct}%`;
+      foodCostLblEl.style.color = foodCostRatioPct <= 35 ? "#059669" : (foodCostRatioPct <= 45 ? "#b45309" : "#dc2626");
+    }
+    if (foodCostBarEl) {
+      foodCostBarEl.style.width = `${foodCostRatioPct}%`;
+      foodCostBarEl.style.background = foodCostRatioPct <= 35 ? "#10b981" : (foodCostRatioPct <= 45 ? "#f59e0b" : "#ef4444");
+    }
+
     this.recalculateDrawerMath();
+  },
+
+  shareCounterWhatsApp() {
+    const settings = (window.db && window.db.get("settings")) || {};
+    const currency = settings.currencySymbol || "₹";
+    const totalTxt = (document.getElementById("counter-total-sales") || {}).textContent || `${currency}0`;
+    const cashTxt = (document.getElementById("counter-cash-sales") || {}).textContent || `${currency}0`;
+    const upiTxt = (document.getElementById("counter-upi-sales") || {}).textContent || `${currency}0`;
+    const szTxt = (document.getElementById("counter-card-sales") || {}).textContent || `${currency}0`;
+    const costTxt = (document.getElementById("counter-food-cost-val") || {}).textContent || `${currency}0`;
+    const periodRange = this.getPeriodDateRange();
+    const lines = [
+      `*Crust & Chilly — Daily Counter Summary*`,
+      `📅 ${periodRange.startStr === periodRange.endStr ? periodRange.startStr : `${periodRange.startStr} to ${periodRange.endStr}`}`,
+      `--------------------------`,
+      `💰 Net Collection: *${totalTxt}*`,
+      `💵 Cash in Till: ${cashTxt}`,
+      `📱 UPI / QR: ${upiTxt}`,
+      `🛵 Swiggy/Zomato Payout: ${szTxt}`,
+      `🍔 Total Food Cost: ${costTxt}`
+    ];
+    window.open(`https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`, "_blank");
   },
 
   renderSubTab() {

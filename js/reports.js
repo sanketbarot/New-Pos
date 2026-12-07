@@ -111,11 +111,17 @@ window.views.reports = {
 
           <!-- Utility Operations Toolbar -->
           <div class="report-actions-group" style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+            <button type="button" class="btn btn-secondary" onclick="views.reports.sharePeriodPnLWhatsApp()" style="padding: 0 13px; height: 35px; font-size: 12px; border-radius: 10px; font-weight: 800; display: inline-flex; align-items: center; gap: 6px; background: #ecfdf5; color: #059669; border-color: #a7f3d0;" title="Share Period P&amp;L Summary on WhatsApp">
+              <i class="fa-brands fa-whatsapp"></i> Share P&amp;L
+            </button>
             <button class="btn btn-secondary" id="btn-report-export-csv" style="padding: 0 13px; height: 35px; font-size: 12px; border-radius: 10px; font-weight: 800; display: inline-flex; align-items: center; gap: 6px;" title="Export Detailed P&L CSV Sheet">
               <i class="fa-solid fa-file-csv" style="color: #2563eb;"></i> Export CSV
             </button>
             <button class="btn btn-secondary" id="btn-report-print-summary" style="padding: 0 13px; height: 35px; font-size: 12px; border-radius: 10px; font-weight: 800; display: inline-flex; align-items: center; gap: 6px;" title="Print Official 80mm / A4 P&L Report">
               <i class="fa-solid fa-print" style="color: #059669;"></i> Print P&L Report
+            </button>
+            <button type="button" class="btn btn-secondary" onclick="views.reports.processDataAndRender(); window.showToast && window.showToast('Analytics refreshed!', 'info');" style="height: 35px; width: 35px; padding: 0; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center;" title="Refresh Analytics">
+              <i class="fa-solid fa-rotate-right"></i>
             </button>
           </div>
         </div>
@@ -135,6 +141,10 @@ window.views.reports = {
                 <span class="dash-sub-pill pill-neutral" id="rep-gross-orders-badge"><i class="fa-solid fa-receipt"></i> 0 Bills</span>
                 <span id="rep-growth-gross-badge" class="growth-tag growth-up"><i class="fa-solid fa-arrow-trend-up"></i> +0% vs prev</span>
               </div>
+              <div class="rep-kpi-mini-progress">
+                <div class="rep-kpi-mini-head"><span>Net Realization</span><span id="rep-gross-realize-pct" style="color:#ea580c;">100%</span></div>
+                <div class="rep-kpi-mini-track"><div id="rep-gross-realize-bar" class="rep-kpi-mini-fill" style="width:100%; background:linear-gradient(90deg, #ff8a5c, #fb923c);"></div></div>
+              </div>
             </div>
           </div>
 
@@ -150,11 +160,15 @@ window.views.reports = {
                 <span class="dash-sub-pill pill-cash" id="rep-discounts-badge"><i class="fa-solid fa-tag"></i> Discounts: -₹0</span>
                 <span id="rep-growth-aov-badge" class="dash-sub-pill pill-neutral">AOV: ₹0</span>
               </div>
+              <div class="rep-kpi-mini-progress">
+                <div class="rep-kpi-mini-head"><span>Daily Average</span><span id="rep-net-daily-lbl" style="color:#0284c7;">₹0/day</span></div>
+                <div class="rep-kpi-mini-track"><div id="rep-net-daily-bar" class="rep-kpi-mini-fill" style="width:0%; background:linear-gradient(90deg, #0284c7, #38bdf8);"></div></div>
+              </div>
             </div>
           </div>
 
           <!-- Card 3: Food Cost / Recipe COGS Benchmarking -->
-          <div class="rep-kpi-card" id="rep-card-cogs">
+          <div class="rep-kpi-card" id="rep-card-cogs" style="cursor: pointer;" onclick="document.getElementById('subtab-rep-menu')?.click()" title="Click to inspect Menu Item Margins">
             <div class="dash-kpi-icon-wrap rep-ring-amber">
               <i class="fa-solid fa-boxes-stacked"></i>
             </div>
@@ -164,11 +178,15 @@ window.views.reports = {
               <div class="rep-kpi-badges">
                 <span class="dash-sub-pill pill-neutral" id="rep-gross-margin-badge"><i class="fa-solid fa-percent"></i> 68% Margin</span>
               </div>
+              <div class="rep-kpi-mini-progress">
+                <div class="rep-kpi-mini-head"><span>Food Cost Ratio</span><span id="rep-cogs-pct-lbl" style="color:#b45309;">0%</span></div>
+                <div class="rep-kpi-mini-track"><div id="rep-cogs-pct-bar" class="rep-kpi-mini-fill" style="width:0%; background:#f59e0b;"></div></div>
+              </div>
             </div>
           </div>
 
           <!-- Card 4: Operating Expenses -->
-          <div class="rep-kpi-card" id="rep-card-expense">
+          <div class="rep-kpi-card" id="rep-card-expense" style="cursor: pointer;" onclick="views.reports.openFixedOverheadModal()" title="Click to configure Monthly Fixed Costs">
             <div class="dash-kpi-icon-wrap rep-ring-rose">
               <i class="fa-solid fa-receipt"></i>
             </div>
@@ -179,11 +197,15 @@ window.views.reports = {
                 <span class="dash-sub-pill pill-neutral" id="rep-expense-entries-badge"><i class="fa-solid fa-list-check"></i> 0 Expenses</span>
                 <span class="dash-sub-pill pill-neutral" id="rep-fixed-overhead-pill">Fixed: ₹0</span>
               </div>
+              <div class="rep-kpi-mini-progress">
+                <div class="rep-kpi-mini-head"><span>Expense Ratio</span><span id="rep-exp-ratio-lbl" style="color:#e11d48;">0%</span></div>
+                <div class="rep-kpi-mini-track"><div id="rep-exp-ratio-bar" class="rep-kpi-mini-fill" style="width:0%; background:linear-gradient(90deg, #e11d48, #fb7185);"></div></div>
+              </div>
             </div>
           </div>
 
           <!-- Card 5: Net Operating Profit (Integer-Aligned with Dashboard) -->
-          <div class="rep-kpi-card accent-green" id="rep-profit-card">
+          <div class="rep-kpi-card accent-green" id="rep-profit-card" style="cursor: pointer;" onclick="document.getElementById('subtab-rep-financial')?.click()" title="Click to view Executive P&amp;L Waterfall">
             <div class="dash-kpi-icon-wrap rep-ring-green" id="rep-profit-icon">
               <i class="fa-solid fa-sack-dollar"></i>
             </div>
@@ -194,6 +216,10 @@ window.views.reports = {
                 <span class="dash-sub-pill pill-cash" id="rep-profit-earned-pill">Earned: ₹0</span>
                 <span class="dash-sub-pill pill-neutral" id="rep-profit-left-pill">Left: ₹0</span>
                 <span class="growth-tag growth-up" id="rep-profit-margin-badge"><i class="fa-solid fa-arrow-trend-up"></i> 0% Net Margin</span>
+              </div>
+              <div class="rep-kpi-mini-progress">
+                <div class="rep-kpi-mini-head"><span>Expense Coverage</span><span id="rep-profit-cov-lbl" style="color:#059669;">0%</span></div>
+                <div class="rep-kpi-mini-track"><div id="rep-profit-cov-bar" class="rep-kpi-mini-fill" style="width:0%; background:linear-gradient(90deg, #f59e0b, #10b981);"></div></div>
               </div>
             </div>
           </div>
@@ -267,6 +293,29 @@ window.views.reports = {
 
     this.bindEvents();
     this.processDataAndRender();
+  },
+
+  sharePeriodPnLWhatsApp() {
+    const d = this.currentData || {};
+    const currency = d.currency || "₹";
+    const netSales = Math.round(d.netSales || 0);
+    const settledPayout = Math.round(d.settledPayout || 0);
+    const cogs = Math.round(d.estimatedCOGS || 0);
+    const exp = Math.round(d.totalOperatingExpenses || 0);
+    const netProf = Math.round(d.netProfit || 0);
+    const billsCount = (d.directValidOrders || d.validOrders || []).length;
+    const sign = netProf >= 0 ? "+" : "-";
+    const lines = [
+      `*Crust & Chilly — Sales & Profit Report*`,
+      `📅 Period: ${this.startDate} to ${this.endDate}`,
+      `🧾 POS Bills: ${billsCount}`,
+      `--------------------------`,
+      `💰 Net Sales: ${currency}${netSales.toLocaleString("en-IN")}${settledPayout > 0 ? ` (+${currency}${settledPayout.toLocaleString("en-IN")} S/Z Payout)` : ""}`,
+      `🍔 Food Cost (COGS): ${currency}${cogs.toLocaleString("en-IN")}`,
+      `🏪 Overheads & Fixed: ${currency}${exp.toLocaleString("en-IN")}`,
+      `📈 *Estimated Net Profit: ${sign}${currency}${Math.abs(netProf).toLocaleString("en-IN")}* (${d.netMarginPct || 0}%)`
+    ];
+    window.open(`https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`, "_blank");
   },
 
   render() {
@@ -705,6 +754,20 @@ window.views.reports = {
     }
     if (aovBadge) aovBadge.textContent = `AOV: ${currency}${Math.round(aov)}`;
 
+    const realizePct = grossBilling > 0 ? Math.min(100, Math.round((netSalesRealized / grossBilling) * 100)) : 100;
+    const grossRealizePctEl = document.getElementById("rep-gross-realize-pct");
+    const grossRealizeBarEl = document.getElementById("rep-gross-realize-bar");
+    if (grossRealizePctEl) grossRealizePctEl.textContent = `${realizePct}%`;
+    if (grossRealizeBarEl) grossRealizeBarEl.style.width = `${realizePct}%`;
+
+    const avgDailyNetSales = daysInPeriod > 0 ? Math.round(netSalesRealized / daysInPeriod) : Math.round(netSalesRealized);
+    const dailyTargetRef = Number((window.db && window.db.get("settings") && window.db.get("settings").dailySalesTarget) || 15000);
+    const netDailyPct = dailyTargetRef > 0 ? Math.min(100, Math.round((avgDailyNetSales / dailyTargetRef) * 100)) : 0;
+    const netDailyLblEl = document.getElementById("rep-net-daily-lbl");
+    const netDailyBarEl = document.getElementById("rep-net-daily-bar");
+    if (netDailyLblEl) netDailyLblEl.textContent = `${currency}${avgDailyNetSales.toLocaleString("en-IN")}/day`;
+    if (netDailyBarEl) netDailyBarEl.style.width = `${netDailyPct}%`;
+
     if (cogsValEl) cogsValEl.textContent = `${currency}${Math.round(estimatedCOGS).toLocaleString("en-IN")}`;
     if (cogsSubEl) {
       cogsSubEl.textContent = aggregatorCOGS > 0
@@ -725,11 +788,40 @@ window.views.reports = {
     }
     if (fixedOverheadPill) fixedOverheadPill.textContent = `Fixed: ${currency}${Math.round(periodFixedOverhead).toLocaleString("en-IN")}`;
 
+    const cogsRatioPct = netSalesRealized > 0 ? Math.min(100, Math.round((estimatedCOGS / netSalesRealized) * 100)) : 0;
+    const cogsPctLblEl = document.getElementById("rep-cogs-pct-lbl");
+    const cogsPctBarEl = document.getElementById("rep-cogs-pct-bar");
+    if (cogsPctLblEl) {
+      cogsPctLblEl.textContent = `${cogsRatioPct}%`;
+      cogsPctLblEl.style.color = cogsRatioPct <= 35 ? "#059669" : (cogsRatioPct <= 45 ? "#b45309" : "#dc2626");
+    }
+    if (cogsPctBarEl) {
+      cogsPctBarEl.style.width = `${cogsRatioPct}%`;
+      cogsPctBarEl.style.background = cogsRatioPct <= 35 ? "#10b981" : (cogsRatioPct <= 45 ? "#f59e0b" : "#ef4444");
+    }
+
+    const expRatioPct = netSalesRealized > 0 ? Math.min(100, Math.round((totalOperatingExpenses / netSalesRealized) * 100)) : 0;
+    const expRatioLblEl = document.getElementById("rep-exp-ratio-lbl");
+    const expRatioBarEl = document.getElementById("rep-exp-ratio-bar");
+    if (expRatioLblEl) expRatioLblEl.textContent = `${expRatioPct}% of Sales`;
+    if (expRatioBarEl) expRatioBarEl.style.width = `${expRatioPct}%`;
+
     const directCOGS = financials ? (financials.directCOGS !== undefined ? financials.directCOGS : financials.totalCOGS) : estimatedCOGS;
     const directEarnedRounded = Math.max(0, Math.round((netSalesRealized - directCOGS) + settledPayout));
 
     if (profitEarnedPill) {
       profitEarnedPill.innerHTML = `Earned: ${currency}${directEarnedRounded.toLocaleString("en-IN")}`;
+    }
+    const covPctRep = totalOperatingExpenses > 0 ? Math.min(100, Math.round((directEarnedRounded / totalOperatingExpenses) * 100)) : (directEarnedRounded > 0 ? 100 : 0);
+    const profitCovLblEl = document.getElementById("rep-profit-cov-lbl");
+    const profitCovBarEl = document.getElementById("rep-profit-cov-bar");
+    if (profitCovLblEl) {
+      profitCovLblEl.textContent = `${covPctRep}% Covered`;
+      profitCovLblEl.style.color = covPctRep >= 100 ? "#059669" : "#b45309";
+    }
+    if (profitCovBarEl) {
+      profitCovBarEl.style.width = `${covPctRep}%`;
+      profitCovBarEl.style.background = covPctRep >= 100 ? "linear-gradient(90deg, #10b981, #059669)" : "linear-gradient(90deg, #f59e0b, #10b981)";
     }
     if (profitLeftPill) {
       if (leftToBreakeven > 0) {

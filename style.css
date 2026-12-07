@@ -15374,3 +15374,87 @@ table:not(.receipt-table) td,
   transform: translateY(-1px);
   transition: all 0.18s ease;
 }
+
+/* ==========================================================================
+   SALES & PROFIT ANALYTICS PRO UI POLISH (v1.9.5)
+   ========================================================================== */
+.rep-kpi-grid .rep-kpi-card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  border-radius: 18px;
+  box-shadow: 0 4px 16px -4px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.03);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.rep-kpi-grid .rep-kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 26px -6px rgba(15, 23, 42, 0.09);
+  border-color: #cbd5e1;
+}
+
+.rep-kpi-grid .rep-kpi-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+}
+
+#rep-card-gross::before { background: linear-gradient(90deg, #ff8a5c, #fb923c); }
+#rep-card-net::before { background: linear-gradient(90deg, #0284c7, #38bdf8); }
+#rep-card-cogs::before { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+#rep-card-expense::before { background: linear-gradient(90deg, #e11d48, #fb7185); }
+#rep-profit-card.accent-green::before { background: linear-gradient(90deg, #10b981, #34d399); }
+#rep-profit-card.accent-rose::before { background: linear-gradient(90deg, #dc2626, #f87171); }
+
+.rep-kpi-grid .rep-kpi-val,
+.rep-kpi-grid .dash-sub-pill,
+.rep-pnl-waterfall-card {
+  font-variant-numeric: tabular-nums;
+}
+
+.rep-kpi-mini-progress {
+  width: 100%;
+  margin-top: 6px;
+}
+
+.rep-kpi-mini-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #64748b;
+  margin-bottom: 3px;
+}
+
+.rep-kpi-mini-track {
+  height: 5px;
+  width: 100%;
+  background: #e2e8f0;
+  border-radius: 99px;
+  overflow: hidden;
+}
+
+.rep-kpi-mini-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 99px;
+  transition: width 0.35s ease;
+}
+
+.rep-pnl-waterfall-card,
+.rep-charts-row .dash-chart-card {
+  border: 1px solid #e2e8f0 !important;
+  box-shadow: 0 4px 16px -4px rgba(15, 23, 42, 0.05);
+}
+
+/* ==========================================================================
+   DAILY COUNTER & BILLS PRO UI POLISH (v1.9.6)
+   ========================================================================== */
+#counter-card-total::before { background: linear-gradient(90deg, #ff8a5c, #fb923c); }
+#counter-card-cash::before { background: linear-gradient(90deg, #10b981, #34d399); }
+#counter-card-upi::before { background: linear-gradient(90deg, #8b5cf6, #a78bfa); }
+#counter-card-card::before { background: linear-gradient(90deg, #f97316, #fb923c); }
+#counter-card-food-cost::before { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
