@@ -15354,3 +15354,23 @@ table:not(.receipt-table) td,
     position: static;
   }
 }
+
+/* Daily Breakeven & Fixed Overhead Card Polish */
+.dash-be-story-banner.working {
+  background: linear-gradient(135deg, #fffbeb 0%, #fff7ed 100%);
+  border-color: #fed7aa;
+  color: #9a3412;
+}
+
+.dash-be-story-banner.surplus {
+  background: linear-gradient(135deg, #ecfdf5 0%, #f0fdf4 100%);
+  border-color: #a7f3d0;
+  color: #065f46;
+}
+
+.dash-be-stat:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 6px 16px -6px rgba(15, 23, 42, 0.08);
+  transform: translateY(-1px);
+  transition: all 0.18s ease;
+}

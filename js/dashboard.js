@@ -233,9 +233,15 @@ window.views.dashboard = {
     const pureProfitEarned = Math.max(0, mtdNetBeforeFixed - monthlyFixedTotal);
     const isRecovered = monthlyFixedTotal > 0 && mtdNetBeforeFixed >= monthlyFixedTotal;
 
+    const daysInMonth = new Date(refNow.getFullYear(), refNow.getMonth() + 1, 0).getDate();
     const dayOfMonth = Math.max(1, refNow.getDate());
+    const daysLeftInMonth = Math.max(0, daysInMonth - dayOfMonth);
+    const monthElapsedPct = Math.min(100, Math.round((dayOfMonth / daysInMonth) * 100));
     const avgDailyNet = mtdNetBeforeFixed > 0 ? (mtdNetBeforeFixed / dayOfMonth) : 0;
     const estDaysLeft = (remainingToRecover > 0 && avgDailyNet > 0) ? Math.ceil(remainingToRecover / avgDailyNet) : null;
+    const neededPerDay = remainingToRecover > 0 ? Math.round(remainingToRecover / Math.max(1, daysLeftInMonth)) : 0;
+    const projMonthEndNet = Math.round(avgDailyNet * daysInMonth) - monthlyFixedTotal;
+    const paceDeltaPct = recoveryPct - monthElapsedPct;
 
     if (statusPill) {
       if (monthlyFixedTotal <= 0) {
@@ -246,7 +252,7 @@ window.views.dashboard = {
         statusPill.className = "dash-tag tag-green";
       } else {
         statusPill.textContent = `${recoveryPct}% Recovered`;
-        statusPill.className = recoveryPct >= 65 ? "dash-tag tag-blue" : "dash-tag tag-orange";
+        statusPill.className = recoveryPct >= monthElapsedPct ? "dash-tag tag-blue" : "dash-tag tag-orange";
       }
     }
 
@@ -265,29 +271,39 @@ window.views.dashboard = {
 
     let pool = recoveredAmt;
     const buckets = [
-      { label: "Shop Rent", icon: "fa-store", total: rent, color: "#4f46e5" },
-      { label: "Staff Salaries", icon: "fa-users", total: salaries, color: "#2563eb" },
-      { label: "Utilities / Gas", icon: "fa-bolt", total: utilities, color: "#d97706" },
-      { label: "Other Fixed", icon: "fa-receipt", total: other, color: "#64748b" }
+      { label: "Shop Rent", icon: "fa-store", total: rent, color: "#4f46e5", bg: "#eef2ff" },
+      { label: "Staff Salaries", icon: "fa-users", total: salaries, color: "#2563eb", bg: "#eff6ff" },
+      { label: "Utilities / Gas", icon: "fa-bolt", total: utilities, color: "#d97706", bg: "#fffbeb" },
+      { label: "Other Fixed", icon: "fa-receipt", total: other, color: "#0891b2", bg: "#ecfeff" }
     ].filter(b => b.total > 0).map(b => {
       const covered = Math.min(b.total, pool);
       pool = Math.max(0, pool - covered);
       const pct = Math.round((covered / b.total) * 100);
-      return { ...b, covered, pct };
+      const rem = Math.max(0, b.total - covered);
+      return { ...b, covered, pct, rem };
     });
 
     const barColor = isRecovered
       ? "linear-gradient(90deg, #10b981, #059669)"
-      : recoveryPct >= 60
+      : recoveryPct >= monthElapsedPct
         ? "linear-gradient(90deg, #3b82f6, #2563eb)"
         : "linear-gradient(90deg, #f97316, #ea580c)";
 
+    const pacePillHtml = isRecovered
+      ? `<span style="font-size:10px; font-weight:800; padding:2px 8px; border-radius:999px; background:#dcfce7; color:#15803d;">✓ 100% Covered</span>`
+      : paceDeltaPct >= 0
+        ? `<span style="font-size:10px; font-weight:800; padding:2px 8px; border-radius:999px; background:#dbeafe; color:#1d4ed8;">▲ +${paceDeltaPct}% Ahead of Calendar</span>`
+        : `<span style="font-size:10px; font-weight:800; padding:2px 8px; border-radius:999px; background:#ffedd5; color:#c2410c;">▼ ${Math.abs(paceDeltaPct)}% Behind Calendar</span>`;
+
     coachEl.innerHTML = `
-      <div style="background: ${isRecovered ? "#ecfdf5" : "#f8fafc"}; border: 1px solid ${isRecovered ? "#a7f3d0" : "#e2e8f0"}; border-radius: 12px; padding: 12px 14px;">
-        <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap;">
+      <div style="background: ${isRecovered ? "linear-gradient(135deg, #ecfdf5 0%, #f0fdf4 100%)" : "linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%)"}; border: 1px solid ${isRecovered ? "#a7f3d0" : "#dbeafe"}; border-radius: 14px; padding: 13px 15px;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap;">
           <div>
-            <div style="font-size: 10.5px; font-weight: 800; color: #64748b; text-transform: uppercase;">${monthName} Profit Toward Fixed Costs</div>
-            <div style="font-size: 20px; font-weight: 900; color: ${isRecovered ? "#059669" : "#0f172a"}; margin-top: 2px;">
+            <div style="display: flex; align-items: center; gap: 7px; flex-wrap: wrap;">
+              <span style="font-size: 10.5px; font-weight: 850; color: #475569; text-transform: uppercase; letter-spacing: 0.3px;">${monthName} Recovery</span>
+              ${pacePillHtml}
+            </div>
+            <div style="font-size: 21px; font-weight: 900; color: ${isRecovered ? "#059669" : "#0f172a"}; margin-top: 3px; font-variant-numeric: tabular-nums;">
               ${currencySymbol}${recoveredAmt.toLocaleString("en-IN")}
               <span style="font-size: 12px; font-weight: 700; color: #64748b;">/ ${currencySymbol}${monthlyFixedTotal.toLocaleString("en-IN")}</span>
             </div>
@@ -297,30 +313,44 @@ window.views.dashboard = {
               <span style="display:inline-block; background:#059669; color:#fff; font-size:11px; font-weight:800; padding:4px 10px; border-radius:999px;">
                 +${currencySymbol}${pureProfitEarned.toLocaleString("en-IN")} Pure Profit
               </span>
+              <div style="font-size: 10.5px; color: #059669; font-weight: 700; margin-top: 3px;">Est. Month-End: +${currencySymbol}${Math.max(0, projMonthEndNet).toLocaleString("en-IN")}</div>
             ` : `
-              <div style="font-size: 12px; font-weight: 800; color: #dc2626;">${currencySymbol}${remainingToRecover.toLocaleString("en-IN")} left</div>
-              <div style="font-size: 10.5px; color: #64748b; font-weight: 600;">${estDaysLeft ? `~${estDaysLeft}d at current pace` : "Need more sales"}</div>
+              <div style="font-size: 12.5px; font-weight: 850; color: #dc2626; font-variant-numeric: tabular-nums;">${currencySymbol}${remainingToRecover.toLocaleString("en-IN")} left</div>
+              <div style="font-size: 10.5px; color: #475569; font-weight: 700;">Need ${currencySymbol}${neededPerDay.toLocaleString("en-IN")}/day (${daysLeftInMonth}d left)</div>
             `}
           </div>
         </div>
-        <div style="width: 100%; height: 9px; background: rgba(148, 163, 184, 0.25); border-radius: 999px; overflow: hidden; margin-top: 9px;">
+
+        <!-- Progress bar with Calendar Pace Marker -->
+        <div style="position: relative; width: 100%; height: 10px; background: rgba(148, 163, 184, 0.25); border-radius: 999px; overflow: visible; margin-top: 10px;">
           <div style="width: ${recoveryPct}%; height: 100%; background: ${barColor}; border-radius: 999px; transition: width 0.35s ease;"></div>
+          <div title="Calendar Progress: Day ${dayOfMonth}/${daysInMonth} (${monthElapsedPct}%)" style="position: absolute; left: ${monthElapsedPct}%; top: -2px; bottom: -2px; width: 2px; background: #0f172a; border-radius: 2px; opacity: 0.65;"></div>
         </div>
-        <div style="display: flex; justify-content: space-between; font-size: 10.5px; color: #64748b; font-weight: 700; margin-top: 5px;">
-          <span>Dish Profit: ${currencySymbol}${mtdGrossProfit.toLocaleString("en-IN")}</span>
-          <span>Shop Exp: -${currencySymbol}${mtdLoggedExp.toLocaleString("en-IN")}</span>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 10.5px; color: #475569; font-weight: 700; margin-top: 8px;">
+          <span>Dish Profit: <strong style="color:#059669;">${currencySymbol}${mtdGrossProfit.toLocaleString("en-IN")}</strong></span>
+          <span>Shop Exp: <strong style="color:#dc2626;">-${currencySymbol}${mtdLoggedExp.toLocaleString("en-IN")}</strong></span>
+          <span>Avg/Day: <strong style="color:#1e3a8a;">${currencySymbol}${Math.round(avgDailyNet).toLocaleString("en-IN")}/d</strong></span>
+          <span>${estDaysLeft ? `~${estDaysLeft}d to recover` : `Day ${dayOfMonth}/${daysInMonth}`}</span>
         </div>
       </div>
 
-      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;">
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px;">
         ${buckets.map(b => `
-          <div style="padding: 8px 10px; border-radius: 10px; border: 1px solid #e2e8f0; background: #ffffff;">
+          <div style="padding: 9px 11px; border-radius: 11px; border: 1px solid ${b.pct >= 100 ? '#a7f3d0' : '#e2e8f0'}; background: ${b.pct >= 100 ? '#f0fdf4' : '#ffffff'}; display: flex; flex-direction: column; gap: 5px;">
             <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; font-weight:800; color:#334155;">
-              <span><i class="fa-solid ${b.icon}" style="color:${b.color}; margin-right:4px;"></i>${b.label}</span>
-              <span style="color:${b.pct >= 100 ? "#059669" : "#64748b"};">${b.pct >= 100 ? "✓ Paid" : `${b.pct}%`}</span>
+              <span style="display:inline-flex; align-items:center; gap:5px;">
+                <span style="width:20px; height:20px; border-radius:6px; background:${b.bg}; color:${b.color}; display:inline-flex; align-items:center; justify-content:center; font-size:10px;"><i class="fa-solid ${b.icon}"></i></span>
+                ${b.label}
+              </span>
+              <span style="color:${b.pct >= 100 ? "#059669" : b.color}; font-weight:850;">${b.pct >= 100 ? "✓ Paid" : `${b.pct}%`}</span>
             </div>
-            <div style="font-size: 11.5px; font-weight: 800; color: #0f172a; margin-top: 3px;">
-              ${currencySymbol}${Math.round(b.covered).toLocaleString("en-IN")} <span style="color:#94a3b8; font-weight:600;">/ ${currencySymbol}${b.total.toLocaleString("en-IN")}</span>
+            <div style="display:flex; justify-content:space-between; align-items:baseline; font-size: 12px; font-weight: 850; color: #0f172a; font-variant-numeric: tabular-nums;">
+              <span>${currencySymbol}${Math.round(b.covered).toLocaleString("en-IN")} <span style="color:#94a3b8; font-weight:600; font-size:10.5px;">/ ${currencySymbol}${b.total.toLocaleString("en-IN")}</span></span>
+              <span style="font-size:10px; font-weight:700; color:${b.rem === 0 ? '#059669' : '#64748b'};">${b.rem === 0 ? 'Done' : `${currencySymbol}${Math.round(b.rem).toLocaleString("en-IN")} left`}</span>
+            </div>
+            <div style="height: 4px; background: #f1f5f9; border-radius: 999px; overflow: hidden;">
+              <div style="height: 100%; width: ${b.pct}%; background: ${b.pct >= 100 ? '#10b981' : b.color}; border-radius: 999px; transition: width 0.3s ease;"></div>
             </div>
           </div>
         `).join("")}
@@ -644,43 +674,98 @@ window.views.dashboard = {
     const projNetProfit = Math.round(projNetBeforeFixed - monthlyFixedTotal);
     const projMarginPct = projSales > 0 ? Math.round((projNetBeforeFixed / projSales) * 100) : 0;
 
+    const monthElapsedPct = Math.min(100, Math.round((dayOfMonth / daysInMonth) * 100));
+    const dailyTarget = Number(settings.dailySalesTarget) || 15000;
+    const monthlySalesGoal = dailyTarget * daysInMonth;
+    const goalAttainPct = monthlySalesGoal > 0 ? Math.min(100, Math.round((projSales / monthlySalesGoal) * 100)) : 0;
+    const fixedCovPct = monthlyFixedTotal > 0 ? Math.min(100, Math.round((Math.max(0, projNetBeforeFixed) / monthlyFixedTotal) * 100)) : 100;
+    const marginRate = projSales > 0 ? Math.max(0.1, projNetBeforeFixed / projSales) : 0.45;
+    const remFixedMonth = Math.max(0, monthlyFixedTotal - mtdNetBeforeFixed);
+    const reqDailyProfit = daysLeft > 0 ? Math.round(remFixedMonth / daysLeft) : remFixedMonth;
+    const reqDailySales = marginRate > 0 ? Math.round(reqDailyProfit / marginRate) : 0;
+    const avgTicket = mtdBills > 0 ? (mtdSales / mtdBills) : 0;
+    const reqDailyBills = avgTicket > 0 ? Math.ceil(reqDailySales / avgTicket) : 0;
+
     if (subEl) {
-      subEl.textContent = `${monthLabel} • Day ${dayOfMonth} of ${daysInMonth} (${daysLeft}d left)`;
+      const statusBadge = projNetProfit >= 0
+        ? `<span style="background:#dcfce7; color:#15803d; padding:2px 8px; border-radius:999px; font-weight:800; font-size:10.5px; margin-left:6px;">✓ Surplus Projected</span>`
+        : `<span style="background:#fee2e2; color:#b91c1c; padding:2px 8px; border-radius:999px; font-weight:800; font-size:10.5px; margin-left:6px;">⚠ Need +${currency}${reqDailyProfit.toLocaleString("en-IN")}/d</span>`;
+      subEl.innerHTML = `${monthLabel} • Day ${dayOfMonth} of ${daysInMonth} (${daysLeft}d left) ${statusBadge}`;
     }
 
-    container.style.display = "grid";
-    container.style.gridTemplateColumns = "repeat(auto-fit, minmax(195px, 1fr))";
+    container.style.display = "flex";
+    container.style.flexDirection = "column";
     container.style.gap = "10px";
 
     const netColor = projNetProfit >= 0 ? "#059669" : "#dc2626";
-    const netBg = projNetProfit >= 0 ? "#ecfdf5" : "#fef2f2";
+    const netBg = projNetProfit >= 0 ? "linear-gradient(135deg, #ecfdf5 0%, #f0fdf4 100%)" : "linear-gradient(135deg, #fef2f2 0%, #fff1f2 100%)";
     const netBorder = projNetProfit >= 0 ? "#a7f3d0" : "#fecaca";
     const netSign = projNetProfit >= 0 ? "+" : "-";
+    const projNetMarginPct = projSales > 0 ? Math.round((projNetProfit / projSales) * 100) : 0;
 
     container.innerHTML = `
-      <div style="padding: 10px 13px; border-radius: 12px; background: #f8fafc; border: 1px solid #e2e8f0;">
-        <div style="font-size: 10.5px; font-weight: 800; color: #64748b; text-transform: uppercase;">MTD Actual Sales</div>
-        <div style="font-size: 18px; font-weight: 900; color: #0f172a; margin-top: 2px;">${currency}${mtdSales.toLocaleString("en-IN")}</div>
-        <div style="font-size: 11px; color: #64748b; font-weight: 600; margin-top: 2px;">${mtdBills} Bills • Avg ${currency}${Math.round(avgDailySales).toLocaleString("en-IN")}/day</div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 10px;">
+        <div style="padding: 12px 14px; border-radius: 13px; background: #f8fafc; border: 1px solid #e2e8f0; display: flex; flex-direction: column; gap: 6px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-size: 10.5px; font-weight: 800; color: #64748b; text-transform: uppercase;">MTD Actual Sales</span>
+            <span style="width:22px; height:22px; border-radius:7px; background:#e2e8f0; color:#334155; display:inline-flex; align-items:center; justify-content:center; font-size:10.5px;"><i class="fa-solid fa-calendar-day"></i></span>
+          </div>
+          <div style="font-size: 19px; font-weight: 900; color: #0f172a; font-variant-numeric: tabular-nums;">${currency}${mtdSales.toLocaleString("en-IN")}</div>
+          <div style="height: 4px; background: #e2e8f0; border-radius: 999px; overflow: hidden;">
+            <div style="height: 100%; width: ${monthElapsedPct}%; background: #475569; border-radius: 999px;"></div>
+          </div>
+          <div style="font-size: 11px; color: #64748b; font-weight: 600;">${mtdBills} Bills • Avg ${currency}${Math.round(avgDailySales).toLocaleString("en-IN")}/day (${monthElapsedPct}% mo)</div>
+        </div>
+
+        <div style="padding: 12px 14px; border-radius: 13px; background: linear-gradient(135deg, #eff6ff 0%, #f8fafc 100%); border: 1px solid #bfdbfe; display: flex; flex-direction: column; gap: 6px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-size: 10.5px; font-weight: 800; color: #1d4ed8; text-transform: uppercase;">Est. Month-End Sales</span>
+            <span style="width:22px; height:22px; border-radius:7px; background:#dbeafe; color:#1d4ed8; display:inline-flex; align-items:center; justify-content:center; font-size:10.5px;"><i class="fa-solid fa-chart-line"></i></span>
+          </div>
+          <div style="font-size: 19px; font-weight: 900; color: #1e40af; font-variant-numeric: tabular-nums;">${currency}${projSales.toLocaleString("en-IN")}</div>
+          <div style="height: 4px; background: #dbeafe; border-radius: 999px; overflow: hidden;">
+            <div style="height: 100%; width: ${goalAttainPct}%; background: linear-gradient(90deg, #3b82f6, #1d4ed8); border-radius: 999px;"></div>
+          </div>
+          <div style="font-size: 11px; color: #2563eb; font-weight: 600;">~${projBills} Bills • ${goalAttainPct}% of ${currency}${monthlySalesGoal.toLocaleString("en-IN")} goal</div>
+        </div>
+
+        <div style="padding: 12px 14px; border-radius: 13px; background: linear-gradient(135deg, #fffbeb 0%, #fefce8 100%); border: 1px solid #fde68a; display: flex; flex-direction: column; gap: 6px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-size: 10.5px; font-weight: 800; color: #b45309; text-transform: uppercase;">Est. Profit (Before Fixed)</span>
+            <span style="width:22px; height:22px; border-radius:7px; background:#fef3c7; color:#b45309; display:inline-flex; align-items:center; justify-content:center; font-size:10.5px;"><i class="fa-solid fa-coins"></i></span>
+          </div>
+          <div style="font-size: 19px; font-weight: 900; color: #92400e; font-variant-numeric: tabular-nums;">${currency}${projNetBeforeFixed.toLocaleString("en-IN")}</div>
+          <div style="height: 4px; background: #fef3c7; border-radius: 999px; overflow: hidden;">
+            <div style="height: 100%; width: ${fixedCovPct}%; background: linear-gradient(90deg, #f59e0b, #d97706); border-radius: 999px;"></div>
+          </div>
+          <div style="font-size: 11px; color: #b45309; font-weight: 600;">~${projMarginPct}% Margin • Covers ${fixedCovPct}% of fixed</div>
+        </div>
+
+        <div style="padding: 12px 14px; border-radius: 13px; background: ${netBg}; border: 1px solid ${netBorder}; display: flex; flex-direction: column; gap: 6px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-size: 10.5px; font-weight: 800; color: ${netColor}; text-transform: uppercase;">Est. Month-End Net Profit</span>
+            <span style="width:22px; height:22px; border-radius:7px; background:${projNetProfit >= 0 ? '#dcfce7' : '#fee2e2'}; color:${netColor}; display:inline-flex; align-items:center; justify-content:center; font-size:10.5px;"><i class="fa-solid ${projNetProfit >= 0 ? 'fa-trophy' : 'fa-triangle-exclamation'}"></i></span>
+          </div>
+          <div style="font-size: 19px; font-weight: 900; color: ${netColor}; font-variant-numeric: tabular-nums;">${netSign}${currency}${Math.abs(projNetProfit).toLocaleString("en-IN")}</div>
+          <div style="height: 4px; background: ${projNetProfit >= 0 ? '#dcfce7' : '#fee2e2'}; border-radius: 999px; overflow: hidden;">
+            <div style="height: 100%; width: ${fixedCovPct}%; background: ${netColor}; border-radius: 999px;"></div>
+          </div>
+          <div style="font-size: 11px; color: ${netColor}; font-weight: 600;">${projNetProfit >= 0 ? `${projNetMarginPct}% Net Margin after ${currency}${monthlyFixedTotal.toLocaleString("en-IN")}` : `After ${currency}${monthlyFixedTotal.toLocaleString("en-IN")} Fixed Costs`}</div>
+        </div>
       </div>
 
-      <div style="padding: 10px 13px; border-radius: 12px; background: #eff6ff; border: 1px solid #bfdbfe;">
-        <div style="font-size: 10.5px; font-weight: 800; color: #1d4ed8; text-transform: uppercase;">Est. Month-End Sales</div>
-        <div style="font-size: 18px; font-weight: 900; color: #1e40af; margin-top: 2px;">${currency}${projSales.toLocaleString("en-IN")}</div>
-        <div style="font-size: 11px; color: #2563eb; font-weight: 600; margin-top: 2px;">~${projBills} Projected Bills</div>
-      </div>
-
-      <div style="padding: 10px 13px; border-radius: 12px; background: #fffbeb; border: 1px solid #fde68a;">
-        <div style="font-size: 10.5px; font-weight: 800; color: #b45309; text-transform: uppercase;">Est. Profit (Before Fixed)</div>
-        <div style="font-size: 18px; font-weight: 900; color: #92400e; margin-top: 2px;">${currency}${projNetBeforeFixed.toLocaleString("en-IN")}</div>
-        <div style="font-size: 11px; color: #b45309; font-weight: 600; margin-top: 2px;">~${projMarginPct}% Operating Margin</div>
-      </div>
-
-      <div style="padding: 10px 13px; border-radius: 12px; background: ${netBg}; border: 1px solid ${netBorder};">
-        <div style="font-size: 10.5px; font-weight: 800; color: ${netColor}; text-transform: uppercase;">Est. Month-End Net Profit</div>
-        <div style="font-size: 18px; font-weight: 900; color: ${netColor}; margin-top: 2px;">${netSign}${currency}${Math.abs(projNetProfit).toLocaleString("en-IN")}</div>
-        <div style="font-size: 11px; color: ${netColor}; font-weight: 600; margin-top: 2px;">After ${currency}${monthlyFixedTotal.toLocaleString("en-IN")} Fixed Costs</div>
-      </div>
+      ${monthlyFixedTotal > 0 ? `
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px; border-radius: 10px; background: ${projNetProfit >= 0 ? '#f0fdf4' : '#fff7ed'}; border: 1px dashed ${projNetProfit >= 0 ? '#86efac' : '#fdba74'}; font-size: 11.5px; font-weight: 700; color: ${projNetProfit >= 0 ? '#166534' : '#9a3412'};">
+          <span>
+            <i class="fa-solid ${projNetProfit >= 0 ? 'fa-circle-check' : 'fa-bullseye'}" style="margin-right: 5px;"></i>
+            ${projNetProfit >= 0
+              ? `At current ${currency}${Math.round(avgDailySales).toLocaleString("en-IN")}/day pace, you are projected to finish ${monthLabel} with <strong>+${currency}${projNetProfit.toLocaleString("en-IN")}</strong> pure profit.`
+              : `To break even by month-end (${daysLeft}d left), aim for <strong>${currency}${reqDailySales.toLocaleString("en-IN")}/day</strong> sales${reqDailyBills > 0 ? ` (~${reqDailyBills} bills/day)` : ""}.`
+            }
+          </span>
+          <span style="font-size: 10.5px; opacity: 0.85;">Current Pace: ${currency}${Math.round(avgDailySales).toLocaleString("en-IN")}/day</span>
+        </div>
+      ` : ""}
     `;
   },
 
@@ -902,6 +987,15 @@ window.views.dashboard = {
                 <span id="dash-growth-indicator"></span>
                 <span class="dash-sub-pill pill-cash" id="dash-card-goal-pill"><i class="fa-solid fa-bullseye"></i> Goal Track</span>
               </div>
+              <div style="width: 100%; margin-top: 6px;">
+                <div style="display: flex; justify-content: space-between; font-size: 9.5px; font-weight: 800; color: #64748b; margin-bottom: 3px;">
+                  <span>Daily Goal Pace</span>
+                  <span id="dash-sales-goal-pct" style="color: #ea580c;">0%</span>
+                </div>
+                <div style="height: 5px; width: 100%; background: #e2e8f0; border-radius: 99px; overflow: hidden;">
+                  <div id="dash-sales-goal-bar" style="height: 100%; width: 0%; background: linear-gradient(90deg, #ff8a5c, #10b981); border-radius: 99px; transition: width 0.35s ease;"></div>
+                </div>
+              </div>
               <div id="dash-sales-sparkline" style="margin-top: 6px; height: 22px; width: 100%;"></div>
             </div>
           </div>
@@ -947,6 +1041,15 @@ window.views.dashboard = {
                 <span class="dash-sub-pill pill-neutral" id="dash-aov-pill"><i class="fa-solid fa-calculator"></i> Avg: ₹0</span>
                 <span class="dash-sub-pill pill-cash" id="dash-fulfillment-pill"><i class="fa-solid fa-check"></i> 100% Fulfilled</span>
               </div>
+              <div style="width: 100%; margin-top: 6px;">
+                <div style="display: flex; justify-content: space-between; font-size: 9.5px; font-weight: 800; color: #64748b; margin-bottom: 3px;">
+                  <span>Order Completion</span>
+                  <span id="dash-orders-fulfill-pct" style="color: #d97706;">100%</span>
+                </div>
+                <div style="height: 5px; width: 100%; background: #e2e8f0; border-radius: 99px; overflow: hidden;">
+                  <div id="dash-orders-fulfill-bar" style="height: 100%; width: 100%; background: linear-gradient(90deg, #f59e0b, #10b981); border-radius: 99px; transition: width 0.35s ease;"></div>
+                </div>
+              </div>
               <div id="dash-orders-sparkline" style="margin-top: 6px; height: 22px; width: 100%;"></div>
             </div>
           </div>
@@ -959,6 +1062,19 @@ window.views.dashboard = {
             <div class="rep-kpi-info">
               <div class="rep-kpi-val" id="dash-active-val" style="color: #8b5cf6;">0</div>
               <div class="rep-kpi-label">Kitchen Live Prep</div>
+              <div style="width: 100%; margin-top: 6px;">
+                <div style="display: flex; justify-content: space-between; font-size: 9.5px; font-weight: 800; color: #64748b; margin-bottom: 3px;">
+                  <span>On-Time SLA</span>
+                  <span id="dash-kitchen-sla-pct" style="color: #059669;">100%</span>
+                </div>
+                <div style="height: 5px; width: 100%; background: #e2e8f0; border-radius: 99px; overflow: hidden;">
+                  <div id="dash-kitchen-sla-bar" style="height: 100%; width: 100%; background: #10b981; border-radius: 99px; transition: width 0.35s ease;"></div>
+                </div>
+              </div>
+              <div id="dash-kitchen-stage-pill" style="width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 6px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 9px; padding: 5px 9px; margin-top: 6px; font-size: 10.5px; font-weight: 700; color: #475569; box-sizing: border-box;">
+                <span>Pending: <strong style="color:#0f172a;">0</strong></span>
+                <span>Preparing: <strong style="color:#7c3aed;">0</strong></span>
+              </div>
               <div class="rep-kpi-badges">
                 <span class="dash-sub-pill pill-neutral" id="dash-queue-status"><i class="fa-solid fa-stopwatch"></i> Avg: --m</span>
                 <span class="dash-sub-pill pill-cash" id="dash-delay-pill"><i class="fa-solid fa-circle-check"></i> On-Time</span>
@@ -974,6 +1090,18 @@ window.views.dashboard = {
             <div class="rep-kpi-info">
               <div class="rep-kpi-val" id="dash-drawer-val" style="color: #0284c7;">₹0</div>
               <div class="rep-kpi-label">Cash in Till (Drawer)</div>
+              <div style="width: 100%; margin-top: 6px;">
+                <div style="display: flex; justify-content: space-between; font-size: 9.5px; font-weight: 800; color: #64748b; margin-bottom: 3px;">
+                  <span>Collection Mix</span>
+                  <span id="dash-drawer-total-lbl" style="color: #0284c7;">₹0</span>
+                </div>
+                <div style="height: 6px; width: 100%; background: #e2e8f0; border-radius: 99px; overflow: hidden; display: flex;">
+                  <div id="dash-mix-cash-bar" style="height: 100%; width: 0%; background: #10b981; transition: width 0.35s ease;"></div>
+                  <div id="dash-mix-upi-bar" style="height: 100%; width: 0%; background: #2563eb; transition: width 0.35s ease;"></div>
+                  <div id="dash-mix-swiggy-bar" style="height: 100%; width: 0%; background: #ea580c; transition: width 0.35s ease;"></div>
+                  <div id="dash-mix-zomato-bar" style="height: 100%; width: 0%; background: #e11d48; transition: width 0.35s ease;"></div>
+                </div>
+              </div>
               <div class="rep-kpi-badges">
                 <span class="dash-sub-pill pill-cash" id="dash-cash-sales-pill"><i class="fa-solid fa-money-bill-wave"></i> Cash: ₹0</span>
                 <span class="dash-sub-pill pill-neutral" id="dash-digital-sub" style="color: #2563eb;">UPI: ₹0</span>
@@ -1081,6 +1209,9 @@ window.views.dashboard = {
                     <i class="fa-solid fa-coins" style="color:#10b981;"></i>
                   </div>
                   <div id="dash-be-true-profit" class="dash-be-stat-val" style="color: #10b981;">₹0</div>
+                  <div class="dash-be-mini-track">
+                    <div id="dash-be-profit-bar" class="dash-be-mini-fill" style="width:0%; background:#10b981;"></div>
+                  </div>
                   <div id="dash-be-net-margin-sub" class="dash-be-stat-sub">Tap for full math →</div>
                 </div>
 
@@ -1217,23 +1348,30 @@ window.views.dashboard = {
           </div>
 
           <!-- Bottom Row: Milestone-Marked Daily Revenue Pacing Progress Bar -->
-          <div class="dash-pulse-goal-box">
-            <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 800; flex-wrap: wrap; gap: 6px;">
-              <span style="color: var(--text-dark); display: flex; align-items: center; gap: 6px;">
+          <div id="dash-pulse-goal-box" class="dash-pulse-goal-box" style="background: linear-gradient(135deg, #f8fafc 0%, #fff7ed 100%); border: 1px solid #fed7aa; border-radius: 14px; padding: 13px 15px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; font-weight: 850; flex-wrap: wrap; gap: 6px;">
+              <span style="color: var(--text-dark); display: flex; align-items: center; gap: 7px;">
                 <i class="fa-solid fa-flag-checkered" style="color: #ff8a5c;"></i>
                 <span id="dash-target-amounts">Today's Revenue Goal: ₹15,000</span>
               </span>
-              <span id="dash-target-badge" style="color: #ff8a5c; font-weight: 850; background: #fff5f2; border: 1px solid #ffd6cc; padding: 2px 9px; border-radius: 10px;">0% Met</span>
+              <span id="dash-target-badge" style="color: #ea580c; font-weight: 850; background: #fff5f2; border: 1px solid #ffd6cc; padding: 3px 11px; border-radius: 999px; font-size: 11px;">0% Met</span>
             </div>
-            <div class="dash-pulse-track-wrap">
-              <span class="dash-pulse-tick" style="left: 25%;"></span>
-              <span class="dash-pulse-tick" style="left: 50%;"></span>
-              <span class="dash-pulse-tick" style="left: 75%;"></span>
+            <div class="dash-pulse-track-wrap" style="margin: 10px 0 6px;">
+              <span class="dash-pulse-tick" style="left: 25%;" title="25% Milestone"></span>
+              <span class="dash-pulse-tick" style="left: 50%;" title="50% Milestone"></span>
+              <span class="dash-pulse-tick" style="left: 75%;" title="75% Milestone"></span>
               <div id="dash-target-bar" class="dash-pacing-progress-fill" style="width: 0%; height: 100%; background: linear-gradient(90deg, #ff8a5c 0%, #10b981 100%); border-radius: 99px; transition: width 0.4s ease;"></div>
             </div>
-            <div id="dash-pulse-meta-row" class="dash-pulse-meta-row">
-              <span>Achieved: ₹0</span>
-              <span>Remaining: ₹0</span>
+            <div style="display: flex; justify-content: space-between; font-size: 9.5px; font-weight: 750; color: #94a3b8; margin-bottom: 8px; padding: 0 2px;">
+              <span>0%</span>
+              <span>25%</span>
+              <span>50%</span>
+              <span>75%</span>
+              <span>100% Goal</span>
+            </div>
+            <div id="dash-pulse-meta-row" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 8px;">
+              <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:7px 10px; font-size:11px;">Achieved: <strong>₹0</strong></div>
+              <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:7px 10px; font-size:11px;">Remaining: <strong>₹0</strong></div>
             </div>
           </div>
 
@@ -1923,6 +2061,13 @@ window.views.dashboard = {
     const salesValEl = document.getElementById("dash-sales-val");
     if (salesValEl) this.animateCounter(salesValEl, grossSales, currencySymbol);
 
+    const dailyGoal = Number(settings.dailySalesTarget) || 15000;
+    const goalMetPct = dailyGoal > 0 ? Math.min(100, Math.round((grossSales / dailyGoal) * 100)) : 0;
+    const salesGoalPctEl = document.getElementById("dash-sales-goal-pct");
+    const salesGoalBarEl = document.getElementById("dash-sales-goal-bar");
+    if (salesGoalPctEl) salesGoalPctEl.textContent = `${goalMetPct}%`;
+    if (salesGoalBarEl) salesGoalBarEl.style.width = `${goalMetPct}%`;
+
     const itemsSoldSub = document.getElementById("dash-items-sold-sub");
     if (itemsSoldSub) itemsSoldSub.textContent = `${totalItemsServed} items served across bills`;
 
@@ -2004,8 +2149,30 @@ window.views.dashboard = {
     const targetAmountsEl = document.getElementById("dash-target-amounts");
     const targetBarEl = document.getElementById("dash-target-bar");
     const projectedCloseEl = document.getElementById("dash-target-projected");
+    const pulseGoalBoxEl = document.getElementById("dash-pulse-goal-box");
 
-    if (targetBadgeEl) targetBadgeEl.textContent = `${targetPct}% Met`;
+    if (targetBadgeEl) {
+      targetBadgeEl.textContent = targetPct >= 100 ? `✓ ${targetPct}% Goal Met` : `${targetPct}% Met`;
+      if (targetPct >= 100) {
+        targetBadgeEl.style.background = "#dcfce7";
+        targetBadgeEl.style.color = "#15803d";
+        targetBadgeEl.style.borderColor = "#86efac";
+      } else if (targetPct >= 65) {
+        targetBadgeEl.style.background = "#dbeafe";
+        targetBadgeEl.style.color = "#1d4ed8";
+        targetBadgeEl.style.borderColor = "#93c5fd";
+      } else {
+        targetBadgeEl.style.background = "#fff5f2";
+        targetBadgeEl.style.color = "#ea580c";
+        targetBadgeEl.style.borderColor = "#ffd6cc";
+      }
+    }
+    if (pulseGoalBoxEl) {
+      pulseGoalBoxEl.style.background = targetPct >= 100
+        ? "linear-gradient(135deg, #ecfdf5 0%, #f0fdf4 100%)"
+        : "linear-gradient(135deg, #f8fafc 0%, #fff7ed 100%)";
+      pulseGoalBoxEl.style.borderColor = targetPct >= 100 ? "#a7f3d0" : "#fed7aa";
+    }
     if (cardGoalPill) cardGoalPill.innerHTML = `<i class="fa-solid fa-bullseye"></i> ${targetPct}% Goal`;
     if (targetAmountsEl) targetAmountsEl.textContent = `${periodLabel} Revenue Goal: ${currencySymbol}${Math.round(targetGoal).toLocaleString("en-IN")}`;
     if (targetBarEl) {
@@ -2018,8 +2185,8 @@ window.views.dashboard = {
       const now = this.getReferenceNow();
       const curHour = now.getHours() + (now.getMinutes() / 60);
       const closingHour = 23 + (50 / 60);
-      const clampedHour = Math.min(closingHour, Math.max(12, curHour));
-      const operatingHoursElapsed = Math.max(0.5, clampedHour - 12);
+      const clampedHour = Math.min(closingHour, Math.max(13, curHour));
+      const operatingHoursElapsed = Math.max(0.5, clampedHour - 13);
       const hourlyVelocity = Math.round(grossSales / operatingHoursElapsed);
       const remainingHours = Math.max(0, closingHour - clampedHour);
       const projectedClosingRevenue = Math.round(grossSales + (hourlyVelocity * remainingHours));
@@ -2034,8 +2201,22 @@ window.views.dashboard = {
       const pulseMetaEl = document.getElementById("dash-pulse-meta-row");
       if (pulseMetaEl) {
         pulseMetaEl.innerHTML = `
-          <span>Achieved: <strong style="color:#0f172a;">${currencySymbol}${Math.round(grossSales).toLocaleString("en-IN")}</strong> (${targetPct}%) · Pace: <strong>${currencySymbol}${hourlyVelocity.toLocaleString("en-IN")}/hr</strong></span>
-          <span>${gapToGoal > 0 ? `Remaining: <strong style="color:#ea580c;">${currencySymbol}${Math.round(gapToGoal).toLocaleString("en-IN")}</strong> (~${remainingHours.toFixed(1)}h shift left)` : `<strong style="color:#059669;">Goal Achieved! 🎉</strong>`}</span>
+          <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:7px 10px;">
+            <div style="font-size:9.5px; font-weight:800; color:#64748b; text-transform:uppercase;">Achieved</div>
+            <div style="font-size:13px; font-weight:900; color:#0f172a; font-variant-numeric:tabular-nums;">${currencySymbol}${Math.round(grossSales).toLocaleString("en-IN")} <span style="font-size:10.5px; font-weight:700; color:#059669;">(${targetPct}%)</span></div>
+          </div>
+          <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:7px 10px;">
+            <div style="font-size:9.5px; font-weight:800; color:#64748b; text-transform:uppercase;">Current Pace</div>
+            <div style="font-size:13px; font-weight:900; color:#2563eb; font-variant-numeric:tabular-nums;">${currencySymbol}${hourlyVelocity.toLocaleString("en-IN")}/hr</div>
+          </div>
+          <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:7px 10px;">
+            <div style="font-size:9.5px; font-weight:800; color:#64748b; text-transform:uppercase;">Required Speed</div>
+            <div style="font-size:13px; font-weight:900; color:${gapToGoal > 0 ? '#d97706' : '#059669'}; font-variant-numeric:tabular-nums;">${gapToGoal > 0 ? (reqPerHour > 0 ? `${currencySymbol}${reqPerHour.toLocaleString("en-IN")}/hr` : `${currencySymbol}${Math.round(gapToGoal).toLocaleString("en-IN")}`) : 'Target Hit ✓'}</div>
+          </div>
+          <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:7px 10px;">
+            <div style="font-size:9.5px; font-weight:800; color:#64748b; text-transform:uppercase;">Remaining</div>
+            <div style="font-size:13px; font-weight:900; color:${gapToGoal > 0 ? '#ea580c' : '#059669'}; font-variant-numeric:tabular-nums;">${gapToGoal > 0 ? `${currencySymbol}${Math.round(gapToGoal).toLocaleString("en-IN")} <span style="font-size:10.5px; font-weight:700; color:#64748b;">(~${remainingHours.toFixed(1)}h)</span>` : 'Goal Achieved! 🎉'}</div>
+          </div>
         `;
       }
     } else {
@@ -2046,8 +2227,14 @@ window.views.dashboard = {
       if (pulseMetaEl) {
         const gapToGoal = Math.max(0, targetGoal - grossSales);
         pulseMetaEl.innerHTML = `
-          <span>Achieved: <strong style="color:#0f172a;">${currencySymbol}${Math.round(grossSales).toLocaleString("en-IN")}</strong> (${targetPct}%)</span>
-          <span>${gapToGoal > 0 ? `Remaining: <strong style="color:#ea580c;">${currencySymbol}${Math.round(gapToGoal).toLocaleString("en-IN")}</strong>` : `<strong style="color:#059669;">Goal Achieved! 🎉</strong>`}</span>
+          <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:7px 10px;">
+            <div style="font-size:9.5px; font-weight:800; color:#64748b; text-transform:uppercase;">Achieved</div>
+            <div style="font-size:13px; font-weight:900; color:#0f172a; font-variant-numeric:tabular-nums;">${currencySymbol}${Math.round(grossSales).toLocaleString("en-IN")} <span style="font-size:10.5px; font-weight:700; color:#059669;">(${targetPct}%)</span></div>
+          </div>
+          <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:7px 10px;">
+            <div style="font-size:9.5px; font-weight:800; color:#64748b; text-transform:uppercase;">Remaining</div>
+            <div style="font-size:13px; font-weight:900; color:${gapToGoal > 0 ? '#ea580c' : '#059669'}; font-variant-numeric:tabular-nums;">${gapToGoal > 0 ? `${currencySymbol}${Math.round(gapToGoal).toLocaleString("en-IN")}` : 'Goal Achieved! 🎉'}</div>
+          </div>
         `;
       }
     }
@@ -2275,11 +2462,11 @@ window.views.dashboard = {
           gaugeChipEl.style.background = "#ecfdf5";
           gaugeChipEl.style.color = "#059669";
         } else if (beMetrics.status === "ON_TRACK") {
-          gaugeChipEl.textContent = `On Track · ${currencySymbol}${Math.round(beMetrics.remainingToBreakeven).toLocaleString("en-IN")} left`;
+          gaugeChipEl.textContent = `On Track · Need ${currencySymbol}${Math.round(beMetrics.remainingToBreakeven).toLocaleString("en-IN")} Sales`;
           gaugeChipEl.style.background = "#eff6ff";
           gaugeChipEl.style.color = "#1d4ed8";
         } else {
-          gaugeChipEl.textContent = `Working · ${currencySymbol}${Math.round(beMetrics.remainingToBreakeven).toLocaleString("en-IN")} left`;
+          gaugeChipEl.textContent = `Need ${currencySymbol}${Math.round(beMetrics.remainingToBreakeven).toLocaleString("en-IN")} Sales`;
           gaugeChipEl.style.background = "#fff7ed";
           gaugeChipEl.style.color = "#c2410c";
         }
@@ -2350,6 +2537,13 @@ window.views.dashboard = {
           ? `+${currencySymbol}${Math.round(rawNetProfit).toLocaleString("en-IN")} Profit`
           : `-${currencySymbol}${Math.abs(Math.round(rawNetProfit)).toLocaleString("en-IN")} Short`;
         trueProfEl.style.color = rawNetProfit >= 0 ? "#10b981" : "#dc2626";
+      }
+      const profitBarEl = document.getElementById("dash-be-profit-bar");
+      if (profitBarEl) {
+        profitBarEl.style.width = `${rawNetProfit >= 0 ? 100 : coveragePct}%`;
+        profitBarEl.style.background = rawNetProfit >= 0
+          ? "linear-gradient(90deg, #10b981, #059669)"
+          : (coveragePct >= 50 ? "linear-gradient(90deg, #f59e0b, #10b981)" : "linear-gradient(90deg, #ef4444, #f59e0b)");
       }
       const netMarginSubEl = document.getElementById("dash-be-net-margin-sub");
       if (netMarginSubEl) {
@@ -2429,6 +2623,10 @@ window.views.dashboard = {
     if (fulfillmentPillEl) {
       fulfillmentPillEl.innerHTML = `<i class="fa-solid fa-check"></i> ${fulfillmentRate}% Fulfilled`;
     }
+    const ordersFulfillPctEl = document.getElementById("dash-orders-fulfill-pct");
+    const ordersFulfillBarEl = document.getElementById("dash-orders-fulfill-bar");
+    if (ordersFulfillPctEl) ordersFulfillPctEl.textContent = `${fulfillmentRate}%`;
+    if (ordersFulfillBarEl) ordersFulfillBarEl.style.width = `${fulfillmentRate}%`;
 
     // Active Kitchen Queue
     const activeQueueOrders = orders.filter(o => o.status === "Pending" || o.status === "Preparing");
@@ -2488,6 +2686,25 @@ window.views.dashboard = {
       }
     }
 
+    const pendingQueueCnt = activeQueueOrders.filter(o => o.status === "Pending").length;
+    const preparingQueueCnt = activeQueueOrders.filter(o => o.status === "Preparing").length;
+    const onTimeQueueCnt = Math.max(0, activeQueueCount - overdueCount);
+    const slaPct = activeQueueCount > 0 ? Math.round((onTimeQueueCnt / activeQueueCount) * 100) : 100;
+    const kitchenSlaPctEl = document.getElementById("dash-kitchen-sla-pct");
+    const kitchenSlaBarEl = document.getElementById("dash-kitchen-sla-bar");
+    const kitchenStageEl = document.getElementById("dash-kitchen-stage-pill");
+    if (kitchenSlaPctEl) {
+      kitchenSlaPctEl.textContent = `${slaPct}%`;
+      kitchenSlaPctEl.style.color = slaPct >= 80 ? "#059669" : (slaPct >= 40 ? "#d97706" : "#dc2626");
+    }
+    if (kitchenSlaBarEl) {
+      kitchenSlaBarEl.style.width = `${slaPct}%`;
+      kitchenSlaBarEl.style.background = slaPct >= 80 ? "#10b981" : (slaPct >= 40 ? "#f59e0b" : "#ef4444");
+    }
+    if (kitchenStageEl) {
+      kitchenStageEl.innerHTML = `<span>Pending: <strong style="color:#0f172a;">${pendingQueueCnt}</strong></span><span>Preparing: <strong style="color:#7c3aed;">${preparingQueueCnt}</strong></span>`;
+    }
+
     // Expected Drawer Cash
     const expectedDrawerCash = Math.max(0, cashTotal - cashExpenses);
     const drawerValEl = document.getElementById("dash-drawer-val");
@@ -2513,6 +2730,18 @@ window.views.dashboard = {
 
     const zomatoPill = document.getElementById("dash-zomato-pill");
     if (zomatoPill) zomatoPill.innerHTML = `<i class="fa-solid fa-utensils"></i> Zomato: ${currencySymbol}${Math.round(zomatoSales).toLocaleString("en-IN")}`;
+
+    const totalCollectionAll = cashTotal + upiTotal + cardTotal + swiggySales + zomatoSales;
+    const drawerTotalLbl = document.getElementById("dash-drawer-total-lbl");
+    if (drawerTotalLbl) drawerTotalLbl.textContent = `Total ${currencySymbol}${Math.round(totalCollectionAll).toLocaleString("en-IN")}`;
+    const setMixW = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.style.width = totalCollectionAll > 0 ? `${Math.round((val / totalCollectionAll) * 100)}%` : "0%";
+    };
+    setMixW("dash-mix-cash-bar", cashTotal);
+    setMixW("dash-mix-upi-bar", upiTotal + cardTotal);
+    setMixW("dash-mix-swiggy-bar", swiggySales);
+    setMixW("dash-mix-zomato-bar", zomatoSales);
 
     // Customer Retention & Counts (Direct POS bills only)
     const custMap = {};
