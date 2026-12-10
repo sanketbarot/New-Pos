@@ -17,18 +17,18 @@ window.views.reports = {
   cogsPercent: 32, // Default 32% Food Cost / COGS benchmark
   activeChartMode: "both", // 'both' | 'revenue' | 'profit' | 'cumulative'
   activeDonutMode: "categories", // 'categories' | 'expenses' | 'payments'
-  
+
   // Menu Engineering filters
   menuCategoryFilter: "all",
   menuRoleFilter: "all", // 'all' | 'star' | 'horse' | 'puzzle' | 'slow' | 'lowmargin'
   itemSearchQuery: "",
   itemSortKey: "profit", // 'profit' | 'gross' | 'qty' | 'margin' | 'lowmargin'
-  
+
   // What-If Simulator state
   simSalesDelta: 0, // % change (-30 to +50)
   simCogsRate: 32, // % food cost (20 to 45)
   simExpenseDelta: 0, // % overhead change (-25 to +35)
-  
+
   // Chart instances
   mainTrendChart: null,
   donutBreakdownChart: null,
@@ -79,15 +79,15 @@ window.views.reports = {
 
     container.innerHTML = `
       <div class="view-animate" style="display: flex; flex-direction: column; gap: 14px; max-width: 100%; width: 100%; overflow-x: hidden;">
-        
+
         <!-- Top Executive Command Bar: Period Selector & Export Actions -->
         <div class="glass-card report-filter-bar" style="padding: 12px 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; border-radius: 14px;">
-          
+
           <div class="report-dates-group" style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
             <span style="font-size: 13.5px; font-weight: 800; color: var(--text-dark); white-space: nowrap; display: flex; align-items: center; gap: 7px;">
               <i class="fa-solid fa-chart-line" style="color: #2563eb; font-size: 15px;"></i> Analytics Period:
             </span>
-            
+
             <!-- Quick Date Preset Pills -->
             <div class="rep-preset-pills" id="rep-preset-group">
               <button type="button" class="btn-rep-preset" data-range="today">Today</button>
@@ -128,7 +128,7 @@ window.views.reports = {
 
         <!-- 5-Card Executive Financial Scorecard Grid with Growth Comparison -->
         <div class="rep-kpi-grid">
-          
+
           <!-- Card 1: Gross Sales Revenue -->
           <div class="rep-kpi-card" id="rep-card-gross">
             <div class="dash-kpi-icon-wrap rep-ring-coral">
@@ -460,7 +460,7 @@ window.views.reports = {
     const [eY, eM, eD] = endDateStr.split('-').map(Number);
     const sDate = new Date(sY, sM - 1, sD);
     const eDate = new Date(eY, eM - 1, eD);
-    
+
     const diffTime = Math.abs(eDate - sDate);
     const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
 
@@ -734,7 +734,7 @@ window.views.reports = {
     if (grossSalesEl) grossSalesEl.textContent = `${currency}${Math.round(grossBilling).toLocaleString("en-IN")}`;
     if (ordersSubEl) ordersSubEl.textContent = `${directValidOrders.length} POS transactions`;
     if (grossOrdersBadge) grossOrdersBadge.innerHTML = `<i class="fa-solid fa-receipt"></i> ${directValidOrders.length} Bills`;
-    
+
     if (grossGrowthBadge) {
       if (grossGrowthPct !== null) {
         const isUp = Number(grossGrowthPct) >= 0;
@@ -963,7 +963,7 @@ window.views.reports = {
 
     mount.innerHTML = `
       <div class="view-animate" style="display: flex; flex-direction: column; gap: 14px;">
-        
+
         <!-- Plain-English Period Story Banner (Dashboard Style) -->
         <div class="rep-v2-story-banner ${isProfit ? 'story-good' : 'story-warn'}">
           <div style="display: flex; align-items: center; gap: 10px;">
@@ -1001,7 +1001,7 @@ window.views.reports = {
 
         <!-- Charts Grid: Multi-Stream Trend + Dual Doughnut -->
         <div class="rep-charts-row">
-          
+
           <!-- Chart 1: Interactive Multi-Stream Trend Chart -->
           <div class="dash-chart-card" style="min-height: 370px;">
             <div class="chart-header">
@@ -1121,7 +1121,7 @@ window.views.reports = {
 
     mount.innerHTML = `
       <div class="view-animate" style="display: flex; flex-direction: column; gap: 14px;">
-        
+
         <!-- Menu Item Profitability Executive KPI Cards -->
         <div class="rep-kpi-grid" style="margin-bottom: 0px !important;">
           <div class="rep-kpi-card">
@@ -1335,7 +1335,7 @@ window.views.reports = {
 
     mount.innerHTML = `
       <div class="view-animate" style="display: flex; flex-direction: column; gap: 14px;">
-        
+
         <!-- Chart 3: Peak Hourly Rush Curve (2 PM – 12 AM) -->
         <div class="dash-chart-card" style="min-height: 330px; border-radius: 14px;">
           <div class="chart-header">
@@ -1376,7 +1376,7 @@ window.views.reports = {
 
         <!-- 3 Operational Insights Cards -->
         <div class="rep-insights-grid">
-          
+
           <!-- Insight Card 1: Fulfillment Channels -->
           <div class="rep-insight-box">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
@@ -1468,7 +1468,7 @@ window.views.reports = {
 
     mount.innerHTML = `
       <div class="view-animate" style="display: flex; flex-direction: column; gap: 14px;">
-        
+
         <!-- Header Info + 1-Tap Business Presets -->
         <div class="glass-card" style="padding: 18px 20px; border-radius: 14px; display: flex; flex-direction: column; gap: 12px;">
           <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
@@ -1495,7 +1495,7 @@ window.views.reports = {
 
         <!-- Simulator Grid: Sliders on Left, Live Projected Outcome on Right -->
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px;">
-          
+
           <!-- Controls Panel -->
           <div class="glass-card" style="padding: 20px; border-radius: 14px; display: flex; flex-direction: column; gap: 16px;">
             <h4 style="margin: 0; font-size: 14px; font-weight: 800; color: var(--text-dark); border-bottom: 1px solid var(--border-color); padding-bottom: 8px;">
@@ -1836,11 +1836,11 @@ window.views.reports = {
       const prod = products.find(p => p.id === i.productId || p.name === i.name);
       const cleanKey = String(i.name).trim().toLowerCase();
       const costInfo = (i.productId && costMap[i.productId]) || costMap[cleanKey];
-      
+
       const unitCost = (prod && prod.costPrice !== undefined && prod.costPrice !== null && !isNaN(prod.costPrice) && Number(prod.costPrice) > 0)
         ? Number(prod.costPrice)
         : (costInfo ? Number(costInfo.costPrice) : (i.price * cogsRate));
-      
+
       const unitMargin = Math.max(0, i.price - unitCost);
       const marginPct = i.price > 0 ? Math.round((unitMargin / i.price) * 100) : (100 - this.cogsPercent);
       const estimatedCost = unitCost * i.unitsSold;
@@ -1888,8 +1888,8 @@ window.views.reports = {
 
     // 2. Filter by search query
     if (this.itemSearchQuery) {
-      itemList = itemList.filter(i => 
-        i.name.toLowerCase().includes(this.itemSearchQuery) || 
+      itemList = itemList.filter(i =>
+        i.name.toLowerCase().includes(this.itemSearchQuery) ||
         i.categoryName.toLowerCase().includes(this.itemSearchQuery)
       );
     }
@@ -1947,10 +1947,10 @@ window.views.reports = {
         roleHtml = `<span class="badge-menu-slow">⚠️ Low Velocity</span>`;
       }
 
-      const costTypeTag = item.isFromRecipe 
-        ? `<span style="font-size: 9.5px; font-weight: 800; background: #fef3c7; color: #b45309; padding: 1px 5px; border-radius: 4px; border: 1px solid #fde68a;">Recipe</span>` 
-        : item.isCustom 
-          ? `<span style="font-size: 9.5px; font-weight: 800; background: #e0f2fe; color: #0284c7; padding: 1px 5px; border-radius: 4px; border: 1px solid #bae6fd;">Custom</span>` 
+      const costTypeTag = item.isFromRecipe
+        ? `<span style="font-size: 9.5px; font-weight: 800; background: #fef3c7; color: #b45309; padding: 1px 5px; border-radius: 4px; border: 1px solid #fde68a;">Recipe</span>`
+        : item.isCustom
+          ? `<span style="font-size: 9.5px; font-weight: 800; background: #e0f2fe; color: #0284c7; padding: 1px 5px; border-radius: 4px; border: 1px solid #bae6fd;">Custom</span>`
           : `<span style="font-size: 9.5px; font-weight: 800; background: #f1f5f9; color: #64748b; padding: 1px 5px; border-radius: 4px;">Std 32%</span>`;
 
       return `
@@ -2938,11 +2938,11 @@ window.views.reports = {
     link.setAttribute("href", url);
     link.setAttribute("download", `Crust_Chilly_Sales_Profit_${startStr}_to_${endStr}.csv`);
     link.style.visibility = 'hidden';
-    
+
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    
+
     window.showToast("Comprehensive P&L CSV file successfully downloaded.", "success");
   },
 

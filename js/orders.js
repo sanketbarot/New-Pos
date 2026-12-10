@@ -51,9 +51,6 @@ window.soundAlerts = {
     this.playTone(880, 0.18, 0.13);
   },
 
-  playOneMinWarningSound() {},
-  playOverdueSound() {},
-
   toggleSound() {
     this.soundEnabled = !this.soundEnabled;
     try {
@@ -189,7 +186,7 @@ window.views.orders = {
 
     container.innerHTML = `
       <div class="view-animate" style="display: flex; flex-direction: column; gap: 12px; width: 100%; min-width: 0;">
-        
+
         <!-- Simple Top Header Bar -->
         <div class="kds-top-header-bar">
           <div class="kds-subnav-group">
@@ -207,7 +204,7 @@ window.views.orders = {
               <i class="fa-solid fa-clock-rotate-left"></i> History & KOT
             </button>
           </div>
-          
+
           <div class="kds-util-group">
             <div class="kds-search-wrapper">
               <i class="fa-solid fa-magnifying-glass kds-search-icon"></i>
@@ -478,56 +475,6 @@ window.views.orders = {
     };
   },
 
-  renderExecutiveKpiGridHtml(m) {
-    const speedStatus = m.todayCompletedCount === 0
-      ? "Awaiting first bump"
-      : (m.avgSecs <= m.targetSeconds * 0.65 ? "Fast Kitchen Pace" : (m.avgSecs <= m.targetSeconds ? "Within Target SLA" : "Above SLA Target"));
-
-    return `
-      <div class="kds-kpi-grid">
-        <div class="kds-exec-kpi">
-          <div class="kds-kpi-ring indigo"><i class="fa-solid fa-fire-burner"></i></div>
-          <div class="kds-kpi-body">
-            <span class="kds-kpi-lbl">Live Line Load</span>
-            <strong class="kds-kpi-val">${m.pendingOrCooking.length} Tickets <small style="font-size:12px; font-weight:800; color:#4f46e5;">(${m.totalItemsCooking} items)</small></strong>
-            <span class="kds-kpi-sub">Dine-in ${m.typeCounts.dine} • Parcel ${m.typeCounts.parcel} • Del ${m.typeCounts.delivery}</span>
-          </div>
-        </div>
-
-        <div class="kds-exec-kpi">
-          <div class="kds-kpi-ring emerald"><i class="fa-solid fa-gauge-high"></i></div>
-          <div class="kds-kpi-body">
-            <span class="kds-kpi-lbl">Avg Prep Speed</span>
-            <strong class="kds-kpi-val">${m.avgSpeedText}</strong>
-            <span class="kds-kpi-sub">Target: ${m.targetMinutes}m • ${speedStatus}</span>
-          </div>
-        </div>
-
-        <div class="kds-exec-kpi">
-          <div class="kds-kpi-ring cyan"><i class="fa-solid fa-bullseye"></i></div>
-          <div class="kds-kpi-body">
-            <span class="kds-kpi-lbl">On-Time SLA Score</span>
-            <strong class="kds-kpi-val" style="color:${m.onTimeRate >= 85 ? '#059669' : '#d97706'};">${m.onTimeRate}%</strong>
-            <span class="kds-kpi-sub">${m.todayCompletedCount} Fulfilled Today • Best: ${m.fastestText}</span>
-          </div>
-        </div>
-
-        <div class="kds-exec-kpi clickable ${m.overdueAll > 0 ? 'alert-glow' : ''}" onclick="views.orders.toggleRushFilter()" title="Click to filter delayed orders">
-          <div class="kds-kpi-ring ${m.overdueAll > 0 ? 'rose' : (m.nearingAll > 0 ? 'amber' : 'emerald')}">
-            <i class="fa-solid ${m.overdueAll > 0 ? 'fa-triangle-exclamation' : 'fa-shield-halved'}"></i>
-          </div>
-          <div class="kds-kpi-body">
-            <span class="kds-kpi-lbl">Delay & Station Radar</span>
-            <strong class="kds-kpi-val" style="color:${m.overdueAll > 0 ? '#e11d48' : '#059669'};">
-              ${m.overdueAll > 0 ? `${m.overdueAll} Delayed!` : (m.nearingAll > 0 ? `${m.nearingAll} Nearing SLA` : "0 Delays ✓")}
-            </strong>
-            <span class="kds-kpi-sub">Busiest: ${this.escapeHtml(m.hottestStation)}</span>
-          </div>
-        </div>
-      </div>
-    `;
-  },
-
   renderActiveTab() {
     const mount = document.getElementById("orders-content-mount");
     if (!mount) return;
@@ -772,7 +719,7 @@ window.views.orders = {
 
       <!-- Kanban Board -->
       <div class="kds-board ${this.layoutMode === '4-lane' ? 'kds-4-lanes' : 'kds-3-lanes'} view-animate" id="kds-kanban-board">
-        
+
         <!-- LANE 1: PENDING -->
         <div class="kds-column">
           <div class="kds-column-header pending">
@@ -1495,7 +1442,7 @@ window.views.orders = {
 
       return `
         <div class="kds-order-card ${allItemsDone ? 'all-items-done' : ''} ${isOverdue ? 'kds-card-overdue' : isOneMinLeft ? 'kds-card-warning' : ''} ${isPinned ? 'kds-pinned-card' : ''}" data-card-id="${this.escapeHtml(order.id)}">
-          
+
           ${isOverdue ? `
             <div class="kds-overtime-pill">
               <span class="kds-overtime-tag"><i class="fa-solid fa-triangle-exclamation"></i> KITCHEN DELAY</span>
@@ -1575,7 +1522,7 @@ window.views.orders = {
               <div class="kds-card-progress-fill ${isOverdue ? 'overdue' : isOneMinLeft ? 'warn' : ''}" data-progress-fill="${this.escapeHtml(order.id)}" style="width: ${progressPct}%;"></div>
             </div>
           ` : ''}
-          
+
           <div class="kds-card-action-row">
             <button class="${btnClass}" data-id="${this.escapeHtml(order.id)}" data-next="${nextStatus}">
               <i class="fa-solid ${icon}"></i> ${actionBtnText}

@@ -1,20 +1,20 @@
 // Crust & Chilly - Service Worker for PWA Support
-const CACHE_NAME = "cc-pos-v2.0.5";
+const CACHE_NAME = "cc-pos-v2.1.9";
 const ASSETS_TO_CACHE = [
   "./",
   "./index.html",
-  "./style.css?v=2.0.5",
+  "./style.css?v=2.1.9",
   "./logo.jpg",
-  "./app.js?v=2.0.5",
-  "./js/db.js?v=2.0.5",
-  "./js/business-intel.js?v=2.0.5",
-  "./js/dashboard.js?v=2.0.5",
-  "./js/qrcode.min.js?v=2.0.5",
-  "./js/pos.js?v=2.0.5",
-  "./js/orders.js?v=2.0.5",
-  "./js/menu.js?v=2.0.5",
-  "./js/reports.js?v=2.0.5",
-  "./js/counter.js?v=2.0.5",
+  "./app.js?v=2.1.9",
+  "./js/db.js?v=2.1.9",
+  "./js/business-intel.js?v=2.1.9",
+  "./js/dashboard.js?v=2.1.9",
+  "./js/qrcode.min.js?v=2.1.9",
+  "./js/pos.js?v=2.1.9",
+  "./js/orders.js?v=2.1.9",
+  "./js/menu.js?v=2.1.9",
+  "./js/reports.js?v=2.1.9",
+  "./js/counter.js?v=2.1.9",
   "./manifest.json",
   "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css",
   "https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"

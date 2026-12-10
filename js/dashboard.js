@@ -142,17 +142,6 @@ window.views.dashboard = {
     if (oEl) oEl.innerHTML = this.buildSparklineSvg(billsSeries, "#f59e0b", "rgba(245,158,11,0.14)");
   },
 
-  setCoachFilter(cat) {
-    this.coachCategoryFilter = cat || "all";
-    document.querySelectorAll("[data-coach-cat]").forEach(btn => {
-      btn.classList.toggle("active", btn.getAttribute("data-coach-cat") === this.coachCategoryFilter);
-    });
-    if (this._lastCoachContext) {
-      const { allOrders, validPeriodOrders, products, beMetrics, currencySymbol } = this._lastCoachContext;
-      this.renderBusinessCoachOnly(allOrders, validPeriodOrders, products, beMetrics, currencySymbol);
-    }
-  },
-
   setHeatmapOption(key, val) {
     if (key === "scope") this.heatmapScope = val || "period";
     if (key === "metric") this.heatmapMetric = val || "rev";
@@ -921,28 +910,6 @@ window.views.dashboard = {
       btn.classList.toggle("active", btn.getAttribute("data-period") === period);
     });
     this.calculateAndRenderMetrics();
-  },
-
-  setActiveTab(tabName) {
-    this.activeTab = tabName;
-    document.querySelectorAll(".dash-tab-btn").forEach(btn => {
-      btn.classList.toggle("active", btn.getAttribute("data-tab") === tabName);
-    });
-    document.querySelectorAll(".dash-tab-pane").forEach(pane => {
-      pane.classList.toggle("active", pane.id === `tab-pane-${tabName}`);
-    });
-
-    // Re-render chart if switching to overview tab to ensure correct dimensions
-    if (tabName === "overview") {
-      const orders = window.db.get("orders") || [];
-      const { todayStr } = this.getTimeframeDates();
-      setTimeout(() => {
-        this.renderSalesChart(orders, todayStr);
-        this.renderPaymentChart(orders, todayStr);
-        const validOrders = this.getFilteredOrders().filter(o => o.status !== "Cancelled");
-        this.renderCategoryChart(validOrders);
-      }, 50);
-    }
   },
 
   setChartMode(mode) {
@@ -3888,70 +3855,6 @@ window.views.dashboard = {
     }
   },
 
-  _legacyRenderInventoryWatch_unused() {
-
-    const ingredients = window.db.get("ingredients") || [];
-    const lowItems = ingredients.filter(i => {
-      const min = Number(i.minStock) || 5;
-      return Number(i.stock) <= min;
-    }).sort((a, b) => Number(a.stock) - Number(b.stock));
-
-    const badgeEl = document.getElementById("dash-inventory-badge");
-    const tabBadgeLow = document.getElementById("tab-badge-low-stock");
-
-    if (badgeEl) {
-      if (lowItems.length > 0) {
-        badgeEl.className = "dash-tag tag-danger";
-        badgeEl.textContent = `${lowItems.length} Low Stock Alert`;
-      } else {
-        badgeEl.className = "dash-tag tag-cash";
-        badgeEl.textContent = "All Healthy 🟢";
-      }
-    }
-
-    if (tabBadgeLow) {
-      if (lowItems.length > 0) {
-        tabBadgeLow.style.display = "inline-block";
-        tabBadgeLow.textContent = `${lowItems.length} Low`;
-      } else {
-        tabBadgeLow.style.display = "none";
-      }
-    }
-
-    if (lowItems.length === 0) {
-      container.innerHTML = `
-        <div style="background: #f0fdf4; border: 1.5px solid #86efac; border-radius: 12px; padding: 14px; text-align: center;">
-          <i class="fa-solid fa-circle-check" style="font-size: 20px; color: #16a34a; margin-bottom: 4px; display: block;"></i>
-          <div style="font-weight: 800; font-size: 12.5px; color: #166534;">All ${ingredients.length} Raw Materials In Stock</div>
-          <div style="font-size: 11px; color: #15803d; margin-top: 2px;">Kitchen has sufficient inventory for all prep orders.</div>
-        </div>
-      `;
-      return;
-    }
-
-    const esc = typeof window.escapeHtml === "function" ? window.escapeHtml : (v) => String(v || "");
-    container.innerHTML = lowItems.slice(0, 4).map(item => `
-      <div style="display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; background: #ffffff; border: 1px solid #f0f3f9; border-radius: 12px; font-size: 11.5px; box-shadow: 0 2px 6px rgba(22, 27, 46, 0.02);">
-        <div style="min-width: 0; flex: 1;">
-          <div style="font-weight: 800; color: var(--text-dark); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${esc(item.name)}</div>
-          <div style="font-size: 10.5px; color: var(--text-muted); margin-top: 1px;">Reorder Min: ${item.minStock || 5} ${esc(item.unit || 'units')}</div>
-        </div>
-        <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
-          <span style="background: #fee2e2; color: #dc2626; border: 1px solid #fca5a5; font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 6px;">
-            ${item.stock} ${esc(item.unit || '')}
-          </span>
-          <button type="button" class="dash-quick-restock-btn" data-restock-id="${esc(item.id)}" data-restock-name="${esc(item.name)}" style="background: #eff6ff; border: 1px solid #bfdbfe; color: #2563eb; border-radius: 8px; padding: 4px 9px; font-size: 11px; font-weight: 800; cursor: pointer;">
-            + Restock
-          </button>
-        </div>
-      </div>
-    `).join("");
-
-    container.querySelectorAll(".dash-quick-restock-btn").forEach(btn => {
-      btn.onclick = () => this.openQuickRestockModal(btn.getAttribute("data-restock-id"), btn.getAttribute("data-restock-name"));
-    });
-  },
-
   // Customer Loyalty & Regular Guests
   renderCustomerInsights(custMap, totalCustCount, repeatRate, currencySymbol) {
     const container = document.getElementById("dash-customer-insights-list");
@@ -5342,34 +5245,6 @@ window.views.dashboard = {
         this.customEndDate = endVal;
         this.setTimeframe("custom");
         window.showToast(`Showing data from ${startVal} to ${endVal}`, "success");
-      }
-    });
-  },
-
-  // Modal 5: Quick Restock Ingredient Prompt
-  openQuickRestockModal(ingredientId, ingredientName) {
-    window.customModal.prompt({
-      title: `Restock: ${ingredientName}`,
-      label: `Enter restock units to ADD for "${ingredientName}":`,
-      value: 10,
-      type: "number",
-      min: 1,
-      confirmText: "Add Stock",
-      onSubmit: (qty) => {
-        const num = Number(qty);
-        if (isNaN(num) || num <= 0) {
-          window.showToast("Enter a valid positive quantity.", "warning");
-          return false;
-        }
-        const ingredients = window.db.get("ingredients") || [];
-        const item = ingredients.find(i => i.id === ingredientId || i.name === ingredientName);
-        if (item) {
-          item.stock = (Number(item.stock) || 0) + num;
-          window.db.set("ingredients", ingredients);
-          window.showToast(`Added ${num} ${item.unit || 'units'} to ${ingredientName}. New stock: ${item.stock}`, "success");
-          this.calculateAndRenderMetrics();
-        }
-        return true;
       }
     });
   },

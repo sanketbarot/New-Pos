@@ -117,10 +117,10 @@ window.views.counter = {
 
     container.innerHTML = `
       <div class="view-animate" style="display: flex; flex-direction: column; gap: 14px; max-width: 100%; width: 100%; overflow-x: hidden;">
-        
+
         <!-- Top Command Bar: Period Navigation & Action Hub -->
         <div class="glass-card counter-control-bar" style="padding: 12px 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; border-radius: 14px; background: #ffffff; border: 1px solid #f0f3f9;">
-          
+
           <!-- Period Selector & Date Navigation -->
           <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
             <div style="display: flex; align-items: center; gap: 8px;">
@@ -146,7 +146,7 @@ window.views.counter = {
 
           <!-- Utility Operations Toolbar -->
           <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-            
+
             <!-- Swiggy & Zomato Weekly Payout Launcher -->
             <button class="btn btn-secondary" id="btn-counter-agg-payout" style="height: 36px; padding: 0 13px; font-size: 12px; font-weight: 800; border-radius: 10px; display: inline-flex; align-items: center; gap: 6px; background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa; cursor: pointer;" title="Log Weekly Swiggy / Zomato Payout & View Margin">
               <i class="fa-solid fa-motorcycle" style="color: #ea580c;"></i> Swiggy/Zomato Payout
@@ -186,7 +186,7 @@ window.views.counter = {
 
         <!-- 5-Card Executive Counter Scorecard Grid -->
         <div class="rep-kpi-grid counter-kpi-grid">
-          
+
           <!-- Card 1: Net Sales Volume -->
           <div class="rep-kpi-card counter-kpi-card counter-kpi-interactive" id="counter-card-total" title="Click to show all active bills">
             <div class="dash-kpi-icon-wrap rep-ring-coral">
@@ -903,7 +903,7 @@ window.views.counter = {
 
     mount.innerHTML = `
       <div class="glass-card view-animate" style="padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; border-radius: 16px; background: #ffffff; border: 1px solid #f0f3f9;">
-        
+
         <!-- Header & Top Filter Row -->
         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
           <div>
@@ -930,11 +930,11 @@ window.views.counter = {
         <!-- 1-Tap Quick Filter Chips Strip -->
         <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap; background: #f8fafc; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--border-color);">
           <span style="font-size: 11px; font-weight: 800; color: var(--text-muted); margin-right: 4px; text-transform: uppercase;">Quick Filter:</span>
-          
+
           <button type="button" class="counter-quick-chip ${this.quickFilterChip === 'all' ? 'active' : ''}" data-chip="all">
             All Bills <span class="chip-badge">${periodOrders.length}</span>
           </button>
-          
+
           <button type="button" class="counter-quick-chip ${this.quickFilterChip === 'cash' ? 'active' : ''}" data-chip="cash">
             <i class="fa-solid fa-money-bill-wave" style="color: #059669;"></i> Cash <span class="chip-badge">${cashCount}</span>
           </button>
@@ -1352,7 +1352,7 @@ window.views.counter = {
           <td><span class="badge ${statusBadge}">${esc(o.status || "Pending")}</span></td>
           <td style="text-align: center;" onclick="event.stopPropagation();">
             <div style="display: flex; align-items: center; justify-content: center; gap: 5px;">
-              
+
               ${(!isCancelled && nextStepLabel) ? `
                 <button class="btn-advance-bill-status" data-id="${o.id}" title="Advance order to next status" style="padding: 4px 8px; font-size: 10.5px; font-weight: 800; border-radius: 8px; border: 1px solid #a7f3d0; background: #ecfdf5; color: #059669; cursor: pointer;">
                   <i class="fa-solid fa-forward-step"></i> ${nextStepLabel}
@@ -1363,7 +1363,7 @@ window.views.counter = {
               <button class="btn btn-secondary btn-reprint-counter" data-id="${o.id}" title="View & Print 80mm Bill" style="padding: 5px 8px; font-size: 11px; border-radius: 8px; font-weight: 700;">
                 <i class="fa-solid fa-receipt" style="color: #2563eb;"></i> View
               </button>
-              
+
               <!-- WhatsApp Share -->
               <button class="btn-wa-share" data-id="${o.id}" title="Share Receipt on WhatsApp">
                 <i class="fa-brands fa-whatsapp"></i> WA
@@ -1374,7 +1374,7 @@ window.views.counter = {
                 <button class="btn-edit-paymode" data-id="${o.id}" title="Change Payment Mode (Cash/UPI/Card)">
                   <i class="fa-solid fa-repeat"></i>
                 </button>
-                
+
                 <!-- Void Order -->
                 <button class="btn-void-order" data-id="${o.id}" title="Cancel & Void this Bill">
                   <i class="fa-solid fa-ban"></i> Void
@@ -1509,7 +1509,7 @@ window.views.counter = {
 
     mount.innerHTML = `
       <div class="view-animate" style="display: flex; flex-direction: column; gap: 14px;">
-        
+
         <!-- Drawer Settlement Container -->
         <div class="counter-tally-box">
           <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; border-bottom: 1px dashed #cbd5e1; padding-bottom: 10px;">
@@ -1548,7 +1548,7 @@ window.views.counter = {
 
           <!-- Drawer Calculation Math Summary Row -->
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px;">
-            
+
             <!-- Opening Float -->
             <div style="background: #ffffff; border: 1px solid var(--border-color); border-radius: 12px; padding: 12px 14px;">
               <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -1604,7 +1604,7 @@ window.views.counter = {
               </span>
               <span style="font-size: 11px; color: var(--text-muted); font-weight: 600;">Type counts or tap +1 / +5 to tally fast</span>
             </div>
-            
+
             <div class="counter-denom-grid">
               ${[500, 200, 100, 50, 20, 10].map(val => `
                 <div class="counter-denom-item">
@@ -1967,7 +1967,7 @@ window.views.counter = {
 
     mount.innerHTML = `
       <div class="view-animate" style="display: flex; flex-direction: column; gap: 14px;">
-        
+
         <!-- Hourly Store Traffic & Revenue Rush Chart -->
         <div class="glass-card" style="padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; border-radius: 16px; background: #ffffff; border: 1px solid #f0f3f9;">
           <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
@@ -2017,13 +2017,13 @@ window.views.counter = {
 
         <!-- Velocity & Payment Share Insights Grid -->
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px;">
-          
+
           <!-- Payment Mode Share Breakdown -->
           <div class="glass-card" style="padding: 16px 18px; border-radius: 14px; display: flex; flex-direction: column; gap: 10px;">
             <h4 style="margin: 0; font-size: 13.5px; font-weight: 800; color: var(--text-dark);">
               <i class="fa-solid fa-wallet" style="color: #059669; margin-right: 6px;"></i> Payment Modes Distribution
             </h4>
-            
+
             <!-- Horizontal Split Bar -->
             <div style="width: 100%; height: 10px; background: #e2e8f0; border-radius: 6px; overflow: hidden; display: flex; margin-top: 4px;">
               <div style="width: ${cashPct}%; height: 100%; background: #10b981;" title="Cash: ${cashPct}%"></div>

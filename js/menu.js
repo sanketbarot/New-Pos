@@ -170,10 +170,10 @@ window.views.menu = {
 
     container.innerHTML = `
       <div class="view-animate" style="display: flex; flex-direction: column; gap: 14px; max-width: 100%; width: 100%;">
-        
+
         <!-- Top Command Bar: Navigation & Action Hub -->
         <div class="glass-card counter-control-bar" style="padding: 12px 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; border-radius: 14px; background: #ffffff; border: 1px solid #f0f3f9;">
-          
+
           <!-- Sub-Tab Navigation Strip -->
           <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
             <div style="display: flex; align-items: center; gap: 7px; margin-right: 4px;">
@@ -188,7 +188,7 @@ window.views.menu = {
               <i class="fa-solid fa-tags"></i> Food Categories <span class="badge" style="background: rgba(0,0,0,0.06); color: inherit; padding: 2px 7px; border-radius: 8px; font-size: 11px; margin-left: 3px;">${categories.length}</span>
             </button>
           </div>
-          
+
           <!-- Quick Action Buttons -->
           <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
             ${this.activeTab === 'products' ? `
@@ -482,7 +482,7 @@ window.views.menu = {
           </td>
           <td style="text-align: center;">
             <button class="btn ${costInfo.hasRecipe ? 'btn-secondary' : 'btn-outline'} btn-recipe-setup" data-id="${this.esc(p.id)}" title="Configure Raw Ingredients Deduction" style="padding: 4px 10px; font-size: 11px; border-radius: 8px; font-weight: 750; display: inline-flex; align-items: center; gap: 6px;">
-              <i class="fa-solid fa-mortar-pestle" style="color: ${costInfo.hasRecipe ? '#2563eb' : '#d97706'};"></i> 
+              <i class="fa-solid fa-mortar-pestle" style="color: ${costInfo.hasRecipe ? '#2563eb' : '#d97706'};"></i>
               ${costInfo.hasRecipe ? `${costInfo.recipeCount} Items` : '<span style="color: #d97706;">+ Map Stock</span>'}
             </button>
           </td>
@@ -747,10 +747,10 @@ window.views.menu = {
 
     mount.innerHTML = `
       <div class="view-animate" style="display: flex; flex-direction: column; gap: 14px; max-width: 100%; width: 100%; padding-bottom: 60px;">
-        
+
         <!-- 5-Card Executive Menu Scorecard Grid (Interactive Dashboard Style) -->
         <div class="rep-kpi-grid menu-kpi-grid counter-kpi-grid">
-          
+
           <!-- Card 1: Active Menu Catalog (Coral Ring) -->
           <div class="rep-kpi-card menu-kpi-card counter-kpi-interactive" id="menu-card-catalog" title="Click to toggle All / 86'd Dishes">
             <div class="dash-kpi-icon-wrap rep-ring-coral">
@@ -898,9 +898,9 @@ window.views.menu = {
             <div style="font-weight: 850; font-size: 12.5px; color: #2563eb; display: flex; align-items: center; gap: 6px;">
               <i class="fa-solid fa-bolt"></i> Quick Add Dish:
             </div>
-            
+
             <input type="text" id="qa-dish-name" class="form-input" placeholder="Dish Name (e.g. Cheese Sandwich)" style="height: 35px; font-size: 12px; border-radius: 8px; flex: 2; min-width: 160px;" required>
-            
+
             <select id="qa-dish-cat" class="form-select" style="height: 35px; font-size: 12px; border-radius: 8px; flex: 1; min-width: 130px;">
               ${categories.map(c => `<option value="${c.id}">${c.name}</option>`).join("")}
             </select>
@@ -924,9 +924,9 @@ window.views.menu = {
 
         <!-- Toolbar & Filter Engine Card (Pastel Executive Theme) -->
         <div class="glass-card" style="padding: 14px 18px; display: flex; flex-direction: column; gap: 12px; border-radius: 16px; background: #ffffff; border: 1px solid #f0f3f9;">
-          
+
           <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-            
+
             <!-- Global Search Box with Clear Button -->
             <div class="counter-search-box" style="position: relative; width: 280px;">
               <input type="text" id="menu-search-input" class="form-input" placeholder="Search dish name, ID, category..." value="${this.searchQuery}" style="padding: 6px 30px 6px 32px; font-size: 12px; height: 36px; border-radius: 10px; width: 100%;">
@@ -1503,7 +1503,7 @@ window.views.menu = {
     const bodyHtml = `
       <div style="display: flex; flex-direction: column; gap: 12px; font-size: 13px;">
         <p style="margin: 0; color: var(--text-muted);">Adjust pricing for <strong>${count} selected dishes</strong>:</p>
-        
+
         <div>
           <label class="form-label" for="bulk-sel-adj-type" style="font-weight: 700; margin-bottom: 4px;">Type of Adjustment:</label>
           <select id="bulk-sel-adj-type" class="form-select" style="height: 36px; border-radius: 8px;">
@@ -1643,7 +1643,7 @@ window.views.menu = {
 
     const formHtml = `
       <div style="display: flex; flex-direction: column; gap: 14px; font-size: 13px;">
-        
+
         <div class="form-group" style="margin-bottom: 0;">
           <label class="form-label" for="prod-modal-name" style="font-weight: 700; margin-bottom: 5px;">Dish / Item Name *</label>
           <input type="text" id="prod-modal-name" class="form-input" value="${product ? product.name : ''}" placeholder="e.g. Cheese Veggie Frankie" style="height: 38px; border-radius: 10px;" required>
@@ -1991,7 +1991,7 @@ window.views.menu = {
       <div style="margin-bottom: 12px; font-size: 12.5px; color: var(--text-muted); font-weight: 500;">
         Map raw ingredients deducted automatically from inventory when <strong style="color: #2563eb;">${product.name}</strong> is ordered on POS.
       </div>
-      
+
       <!-- Live Food Cost & Margin Summary Banner -->
       <div id="recipe-summary-banner-wrapper">
         ${renderSummaryBanner()}
@@ -2049,7 +2049,7 @@ window.views.menu = {
 
       const tableWrapper = document.getElementById("recipe-table-wrapper");
       if (tableWrapper) tableWrapper.innerHTML = renderRecipeTable();
-      
+
       const select = document.getElementById("recipe-add-ing-select");
       if (select) {
         const opts = ingredients
@@ -2363,7 +2363,7 @@ window.views.menu = {
         return `
           <td style="text-align: center; padding: 12px 16px;">
             <label class="menu-toggle-switch" style="cursor: ${isDisabled ? 'not-allowed' : 'pointer'};">
-              <input type="checkbox" class="perm-checkbox-toggle" data-role="${r.id}" data-view="${v.id}" 
+              <input type="checkbox" class="perm-checkbox-toggle" data-role="${r.id}" data-view="${v.id}"
                 ${isChecked ? 'checked' : ''} ${isDisabled ? 'disabled' : ''}>
               <span class="menu-toggle-slider ${r.id === 'manager' ? 'slider-green' : ''}"></span>
             </label>
@@ -2398,7 +2398,7 @@ window.views.menu = {
             <i class="fa-solid fa-cloud-arrow-up"></i> Live Auto-Save Active
           </span>
         </div>
-        
+
         <div class="table-container" style="border-radius: 10px; border: 1px solid var(--border-color);">
           <table class="premium-table">
             <thead>
@@ -2451,13 +2451,13 @@ window.views.menu = {
 
     const bodyHtml = `
       <div style="display: flex; flex-direction: column; gap: 14px; font-size: 13px;">
-        
+
         <!-- Action 1: Bulk Price Adjustment -->
         <div style="background: #f8fafc; border: 1px solid var(--border-color); border-radius: 12px; padding: 14px;">
           <h4 style="margin: 0 0 10px 0; font-size: 13.5px; font-weight: 800; color: #2563eb; display: flex; align-items: center; gap: 6px;">
             <i class="fa-solid fa-tags"></i> Bulk Price Modifier
           </h4>
-          
+
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px;">
             <div>
               <label class="form-label" for="bulk-target-cat" style="font-weight: 700; margin-bottom: 4px;">Target Group:</label>
