@@ -189,6 +189,16 @@ window.views.dashboard = {
     }
   },
 
+  coachAllocMode: "priority",
+
+  setCoachAllocMode(mode) {
+    this.coachAllocMode = mode === "prorata" ? "prorata" : "priority";
+    if (this._lastCoachContext) {
+      const { allOrders, validPeriodOrders, products, beMetrics, currencySymbol } = this._lastCoachContext;
+      this.renderBusinessCoachOnly(allOrders, validPeriodOrders, products, beMetrics, currencySymbol);
+    }
+  },
+
   renderBusinessCoachOnly(allOrders, validPeriodOrders, products, beMetrics, currencySymbol = "₹") {
     const coachEl = document.getElementById("dash-coach-list");
     const statusPill = document.getElementById("dash-recovery-status-pill");
@@ -269,19 +279,33 @@ window.views.dashboard = {
       return;
     }
 
+    const allocMode = this.coachAllocMode || "priority";
     let pool = recoveredAmt;
-    const buckets = [
+    const rawBuckets = [
       { label: "Shop Rent", icon: "fa-store", total: rent, color: "#4f46e5", bg: "#eef2ff" },
       { label: "Staff Salaries", icon: "fa-users", total: salaries, color: "#2563eb", bg: "#eff6ff" },
       { label: "Utilities / Gas", icon: "fa-bolt", total: utilities, color: "#d97706", bg: "#fffbeb" },
       { label: "Other Fixed", icon: "fa-receipt", total: other, color: "#0891b2", bg: "#ecfeff" }
-    ].filter(b => b.total > 0).map(b => {
-      const covered = Math.min(b.total, pool);
-      pool = Math.max(0, pool - covered);
+    ].filter(b => b.total > 0);
+
+    const buckets = rawBuckets.map(b => {
+      let covered = 0;
+      if (allocMode === "prorata") {
+        covered = monthlyFixedTotal > 0 ? Math.min(b.total, Math.round(recoveredAmt * (b.total / monthlyFixedTotal))) : 0;
+      } else {
+        covered = Math.min(b.total, pool);
+        pool = Math.max(0, pool - covered);
+      }
       const pct = Math.round((covered / b.total) * 100);
       const rem = Math.max(0, b.total - covered);
-      return { ...b, covered, pct, rem };
+      const perDay = Math.round(b.total / daysInMonth);
+      const daysCovered = perDay > 0 ? (covered / perDay).toFixed(1) : "0.0";
+      return { ...b, covered, pct, rem, perDay, daysCovered };
     });
+
+    const paceMultStr = (estDaysLeft && daysLeftInMonth > 0 && estDaysLeft > daysLeftInMonth && avgDailyNet > 0)
+      ? `${(neededPerDay / avgDailyNet).toFixed(1)}x pace needed`
+      : (estDaysLeft ? `~${estDaysLeft}d to recover` : `Day ${dayOfMonth}/${daysInMonth}`);
 
     const barColor = isRecovered
       ? "linear-gradient(90deg, #10b981, #059669)"
@@ -331,7 +355,15 @@ window.views.dashboard = {
           <span>Dish Profit: <strong style="color:#059669;">${currencySymbol}${mtdGrossProfit.toLocaleString("en-IN")}</strong></span>
           <span>Shop Exp: <strong style="color:#dc2626;">-${currencySymbol}${mtdLoggedExp.toLocaleString("en-IN")}</strong></span>
           <span>Avg/Day: <strong style="color:#1e3a8a;">${currencySymbol}${Math.round(avgDailyNet).toLocaleString("en-IN")}/d</strong></span>
-          <span>${estDaysLeft ? `~${estDaysLeft}d to recover` : `Day ${dayOfMonth}/${daysInMonth}`}</span>
+          <span style="color:${(estDaysLeft && estDaysLeft > daysLeftInMonth) ? '#c2410c' : '#475569'};">${paceMultStr}</span>
+        </div>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+        <span style="font-size:10px; font-weight:800; color:#64748b; text-transform:uppercase; letter-spacing:0.3px;">Cost Bucket Breakdown</span>
+        <div style="display:inline-flex; background:#f1f5f9; border-radius:999px; padding:2px; gap:2px;">
+          <button type="button" onclick="views.dashboard.setCoachAllocMode('priority')" style="border:none; border-radius:999px; padding:2px 9px; font-size:10px; font-weight:800; cursor:pointer; background:${allocMode === 'priority' ? '#2563eb' : 'transparent'}; color:${allocMode === 'priority' ? '#fff' : '#475569'};">Priority Fill</button>
+          <button type="button" onclick="views.dashboard.setCoachAllocMode('prorata')" style="border:none; border-radius:999px; padding:2px 9px; font-size:10px; font-weight:800; cursor:pointer; background:${allocMode === 'prorata' ? '#2563eb' : 'transparent'}; color:${allocMode === 'prorata' ? '#fff' : '#475569'};">Pro-Rata Split</button>
         </div>
       </div>
 
@@ -352,6 +384,10 @@ window.views.dashboard = {
             <div style="height: 4px; background: #f1f5f9; border-radius: 999px; overflow: hidden;">
               <div style="height: 100%; width: ${b.pct}%; background: ${b.pct >= 100 ? '#10b981' : b.color}; border-radius: 999px; transition: width 0.3s ease;"></div>
             </div>
+            <div style="display:flex; justify-content:space-between; font-size:9.5px; font-weight:700; color:#64748b;">
+              <span>${currencySymbol}${b.perDay.toLocaleString("en-IN")}/day</span>
+              <span>${b.daysCovered}d covered</span>
+            </div>
           </div>
         `).join("")}
       </div>
@@ -364,8 +400,9 @@ window.views.dashboard = {
     const inspectorEl = document.getElementById("dash-heatmap-inspector");
     if (!heatEl) return;
 
-    const opHours = [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
-    const bucket = new Map(opHours.map(h => [h, { rev: 0, count: 0 }]));
+    // 12-slot balanced 6x2 grid: Pre-1PM (-1) + 1PM..11PM (13..23)
+    const opHours = [-1, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+    const bucket = new Map(opHours.map(h => [h, { rev: 0, count: 0, items: new Map() }]));
 
     const isAggHeat = (o) => (window.db && typeof window.db.isAggregatorOrder === "function")
       ? window.db.isAggregatorOrder(o)
@@ -389,33 +426,45 @@ window.views.dashboard = {
     sourceOrders.forEach(o => {
       const dt = new Date(o.createdAt || o.date);
       if (isNaN(dt.getTime())) return;
-      const h = dt.getHours();
+      const rawH = dt.getHours();
+      const slotH = rawH < 13 ? -1 : rawH;
       const total = Number(o.total) || 0;
       totalRevScope += total;
-      if (bucket.has(h)) {
-        const cur = bucket.get(h);
+      if (bucket.has(slotH)) {
+        const cur = bucket.get(slotH);
         cur.rev += total;
         cur.count += 1;
+        if (Array.isArray(o.items)) {
+          o.items.forEach(it => {
+            const nm = String((it && it.name) || "").trim();
+            if (nm) cur.items.set(nm, (cur.items.get(nm) || 0) + (Number(it.quantity) || 1));
+          });
+        }
       }
     });
 
     const metric = this.heatmapMetric || "rev";
-    let maxMetric = 0, peakH = -1;
+    let maxMetric = 0, peakH = -99;
     bucket.forEach((v, h) => {
       const mVal = metric === "count" ? v.count : v.rev;
       if (mVal > maxMetric) { maxMetric = mVal; peakH = h; }
     });
 
-    const fmtShort = (h) => `${h % 12 === 0 ? 12 : h % 12}${h < 12 ? "A" : "P"}`;
-    const fmtFullHr = (h) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? "AM" : "PM"}`;
+    const nowHrRaw = this.getReferenceNow().getHours();
+    const curSlotH = nowHrRaw < 13 ? -1 : nowHrRaw;
+    const fmtShort = (h) => h === -1 ? "Pre-1P" : `${h % 12 === 0 ? 12 : h % 12}${h < 12 ? "A" : "P"}`;
+    const fmtFullHr = (h) => h === -1 ? "Before 1 PM" : `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? "AM" : "PM"}`;
+
     if (peakPillEl) {
-      if (peakH >= 0 && maxMetric > 0) {
+      if (peakH !== -99 && maxMetric > 0) {
         const peakValText = metric === "count"
           ? `${bucket.get(peakH).count} bills`
           : `${currencySymbol}${Math.round(bucket.get(peakH).rev).toLocaleString("en-IN")}`;
         peakPillEl.textContent = `🔥 Peak: ${fmtShort(peakH)} (${peakValText})`;
+        peakPillEl.className = "dash-tag tag-cash";
       } else {
         peakPillEl.textContent = this.heatmapScope === "week7" ? "Peak: No 7D data" : "Peak: No sales yet";
+        peakPillEl.className = "dash-tag tag-neutral";
       }
     }
 
@@ -423,17 +472,25 @@ window.views.dashboard = {
       const d = bucket.get(h);
       const mVal = metric === "count" ? d.count : d.rev;
       const ratio = maxMetric > 0 ? (mVal / maxMetric) : 0;
+      const barPct = mVal > 0 ? Math.max(12, Math.round(ratio * 100)) : 0;
       const aovHr = d.count > 0 ? Math.round(d.rev / d.count) : 0;
-      let bg = "#f8fafc", border = "#e2e8f0", textCol = "#64748b";
-      if (ratio >= 0.75) { bg = "#ff7a45"; border = "#ea580c"; textCol = "#ffffff"; }
-      else if (ratio >= 0.45) { bg = "#3b82f6"; border = "#2563eb"; textCol = "#ffffff"; }
-      else if (ratio > 0) { bg = "#dbeafe"; border = "#93c5fd"; textCol = "#1e40af"; }
+      let bg = "#f8fafc", border = "#e2e8f0", textCol = "#64748b", subCol = "#94a3b8", barCol = "#cbd5e1";
+      if (ratio >= 0.75) { bg = "linear-gradient(135deg, #ff7a45, #ea580c)"; border = "#ea580c"; textCol = "#ffffff"; subCol = "rgba(255,255,255,0.85)"; barCol = "#fde047"; }
+      else if (ratio >= 0.45) { bg = "linear-gradient(135deg, #3b82f6, #2563eb)"; border = "#2563eb"; textCol = "#ffffff"; subCol = "rgba(255,255,255,0.85)"; barCol = "#93c5fd"; }
+      else if (ratio > 0) { bg = "#eff6ff"; border = "#93c5fd"; textCol = "#1e40af"; subCol = "#3b82f6"; barCol = "#3b82f6"; }
       const isSelected = this.heatmapSelectedHour === h;
+      const isNow = curSlotH === h;
 
       return `
-        <div class="dash-heat-tile ${isSelected ? "selected" : ""}" onclick="views.dashboard.selectHeatmapHour(${h})" title="${fmtFullHr(h)}: ${currencySymbol}${Math.round(d.rev).toLocaleString("en-IN")} (${d.count} bills · Avg ${currencySymbol}${aovHr})" style="background:${bg}; border:1px solid ${border}; color:${textCol};">
-          <div style="font-size:10px; font-weight:800;">${fmtShort(h)}</div>
-          <div style="font-size:10.5px; font-weight:900; margin-top:1px;">${mVal > 0 ? (metric === "count" ? `${d.count}b` : `${currencySymbol}${Math.round(d.rev)}`) : "–"}</div>
+        <div class="dash-heat-tile ${isSelected ? "selected" : ""}" onclick="views.dashboard.selectHeatmapHour(${h})" title="${fmtFullHr(h)}: ${currencySymbol}${Math.round(d.rev).toLocaleString("en-IN")} (${d.count} bills · Avg ${currencySymbol}${aovHr})" style="background:${bg}; border:1px solid ${border}; color:${textCol}; padding: 7px 6px 5px; border-radius: 10px; display: flex; flex-direction: column; justify-content: space-between; gap: 3px; font-variant-numeric: tabular-nums; position: relative;">
+          <div style="display:flex; justify-content:space-between; align-items:center; width:100%; font-size:9.5px; font-weight:800;">
+            <span>${fmtShort(h)}</span>
+            ${isNow ? `<span title="Current Hour" style="width:6px; height:6px; border-radius:50%; background:${ratio >= 0.45 ? '#fde047' : '#10b981'}; display:inline-block;"></span>` : (d.count > 0 ? `<span style="font-size:8.5px; color:${subCol};">${d.count}b</span>` : "")}
+          </div>
+          <div style="font-size:11px; font-weight:900; line-height:1.1;">${mVal > 0 ? (metric === "count" ? `${d.count} bills` : `${currencySymbol}${Math.round(d.rev).toLocaleString("en-IN")}`) : "–"}</div>
+          <div style="height:3px; width:100%; background:${ratio >= 0.45 ? 'rgba(255,255,255,0.25)' : '#e2e8f0'}; border-radius:99px; overflow:hidden; margin-top:2px;">
+            <div style="height:100%; width:${barPct}%; background:${barCol}; border-radius:99px;"></div>
+          </div>
         </div>
       `;
     }).join("");
@@ -441,19 +498,24 @@ window.views.dashboard = {
     if (inspectorEl) {
       const targetH = (this.heatmapSelectedHour !== null && bucket.has(this.heatmapSelectedHour))
         ? this.heatmapSelectedHour
-        : (peakH >= 0 && maxMetric > 0 ? peakH : null);
+        : (peakH !== -99 && maxMetric > 0 ? peakH : null);
       if (targetH !== null) {
         const d = bucket.get(targetH);
         const aovHr = d.count > 0 ? Math.round(d.rev / d.count) : 0;
         const sharePct = totalRevScope > 0 ? Math.round((d.rev / totalRevScope) * 100) : 0;
-        const nextH = (targetH + 1) % 24;
+        const winLabel = targetH === -1 ? "Before 1:00 PM" : `${fmtFullHr(targetH)} – ${fmtFullHr((targetH + 1) % 24)}`;
+        let topDishTxt = "";
+        if (d.items && d.items.size > 0) {
+          const topEntry = Array.from(d.items.entries()).sort((a, b) => b[1] - a[1])[0];
+          if (topEntry) topDishTxt = ` · 🔥 Top: <strong>${window.escapeHtml(topEntry[0])}</strong> (${topEntry[1]}x)`;
+        }
         const tagTxt = targetH === peakH && maxMetric > 0
-          ? `<span style="background:#fff7ed; color:#ea580c; border:1px solid #fed7aa; padding:2px 7px; border-radius:99px; font-size:10px;">Peak Rush (${sharePct}% share)</span>`
+          ? `<span style="background:#fff7ed; color:#ea580c; border:1px solid #fed7aa; padding:2px 8px; border-radius:99px; font-size:10px; font-weight:800;">Peak Rush (${sharePct}% share)</span>`
           : (d.count === 0
-            ? `<span style="background:#f1f5f9; color:#64748b; padding:2px 7px; border-radius:99px; font-size:10px;">Quiet Window — Combo Offer Idea</span>`
-            : `<span style="background:#eff6ff; color:#2563eb; padding:2px 7px; border-radius:99px; font-size:10px;">${sharePct}% of Sales</span>`);
+            ? `<span style="background:#f1f5f9; color:#64748b; padding:2px 8px; border-radius:99px; font-size:10px; font-weight:700;">Quiet Window — Combo Offer Idea</span>`
+            : `<span style="background:#eff6ff; color:#2563eb; padding:2px 8px; border-radius:99px; font-size:10px; font-weight:800;">${sharePct}% of Sales</span>`);
         inspectorEl.innerHTML = `
-          <span><strong style="color:#0f172a;">⏰ ${fmtFullHr(targetH)} – ${fmtFullHr(nextH)}</strong> · ${d.count} Bills · <strong>${currencySymbol}${Math.round(d.rev).toLocaleString("en-IN")}</strong> (Avg ${currencySymbol}${aovHr})</span>
+          <span><strong style="color:#0f172a;">⏰ ${winLabel}</strong> · ${d.count} Bills · <strong style="color:#2563eb;">${currencySymbol}${Math.round(d.rev).toLocaleString("en-IN")}</strong> (Avg ${currencySymbol}${aovHr})${topDishTxt}</span>
           ${tagTxt}
         `;
       } else {
@@ -619,6 +681,15 @@ window.views.dashboard = {
     requestAnimationFrame(step);
   },
 
+  monthProjBoostPerDay: 0,
+
+  setMonthProjBoost(boostAmt) {
+    this.monthProjBoostPerDay = Math.max(0, Number(boostAmt) || 0);
+    if (window.db) {
+      this.renderFloorTableMatrix(window.db.get("orders") || []);
+    }
+  },
+
   renderFloorTableMatrix(orders) {
     const container = document.getElementById("dash-floor-table-matrix");
     const subEl = document.getElementById("dash-month-proj-sub");
@@ -668,9 +739,20 @@ window.views.dashboard = {
     const avgDailySales = mtdSales / dayOfMonth;
     const avgDailyNetBeforeFixed = mtdNetBeforeFixed / dayOfMonth;
 
-    const projSales = Math.round(avgDailySales * daysInMonth);
-    const projBills = Math.round((mtdBills / dayOfMonth) * daysInMonth);
-    const projNetBeforeFixed = Math.round(avgDailyNetBeforeFixed * daysInMonth);
+    const baseProjSales = Math.round(avgDailySales * daysInMonth);
+    const baseProjNetBeforeFixed = Math.round(avgDailyNetBeforeFixed * daysInMonth);
+    const marginRate = baseProjSales > 0 ? Math.max(0.1, baseProjNetBeforeFixed / baseProjSales) : 0.45;
+
+    const boost = Math.max(0, Number(this.monthProjBoostPerDay) || 0);
+    const simDailySales = avgDailySales + boost;
+    const projSales = boost > 0 ? Math.round(mtdSales + (simDailySales * daysLeft)) : baseProjSales;
+    const avgTicket = mtdBills > 0 ? (mtdSales / mtdBills) : 0;
+    const projBills = boost > 0 && avgTicket > 0
+      ? Math.round(mtdBills + ((simDailySales * daysLeft) / avgTicket))
+      : Math.round((mtdBills / dayOfMonth) * daysInMonth);
+    const projNetBeforeFixed = boost > 0
+      ? Math.round(mtdNetBeforeFixed + (((avgDailyNetBeforeFixed) + (boost * marginRate)) * daysLeft))
+      : baseProjNetBeforeFixed;
     const projNetProfit = Math.round(projNetBeforeFixed - monthlyFixedTotal);
     const projMarginPct = projSales > 0 ? Math.round((projNetBeforeFixed / projSales) * 100) : 0;
 
@@ -679,18 +761,20 @@ window.views.dashboard = {
     const monthlySalesGoal = dailyTarget * daysInMonth;
     const goalAttainPct = monthlySalesGoal > 0 ? Math.min(100, Math.round((projSales / monthlySalesGoal) * 100)) : 0;
     const fixedCovPct = monthlyFixedTotal > 0 ? Math.min(100, Math.round((Math.max(0, projNetBeforeFixed) / monthlyFixedTotal) * 100)) : 100;
-    const marginRate = projSales > 0 ? Math.max(0.1, projNetBeforeFixed / projSales) : 0.45;
     const remFixedMonth = Math.max(0, monthlyFixedTotal - mtdNetBeforeFixed);
     const reqDailyProfit = daysLeft > 0 ? Math.round(remFixedMonth / daysLeft) : remFixedMonth;
     const reqDailySales = marginRate > 0 ? Math.round(reqDailyProfit / marginRate) : 0;
-    const avgTicket = mtdBills > 0 ? (mtdSales / mtdBills) : 0;
     const reqDailyBills = avgTicket > 0 ? Math.ceil(reqDailySales / avgTicket) : 0;
+    const breakEvenBoost = Math.max(0, Math.round(reqDailySales - avgDailySales));
 
     if (subEl) {
       const statusBadge = projNetProfit >= 0
         ? `<span style="background:#dcfce7; color:#15803d; padding:2px 8px; border-radius:999px; font-weight:800; font-size:10.5px; margin-left:6px;">✓ Surplus Projected</span>`
         : `<span style="background:#fee2e2; color:#b91c1c; padding:2px 8px; border-radius:999px; font-weight:800; font-size:10.5px; margin-left:6px;">⚠ Need +${currency}${reqDailyProfit.toLocaleString("en-IN")}/d</span>`;
-      subEl.innerHTML = `${monthLabel} • Day ${dayOfMonth} of ${daysInMonth} (${daysLeft}d left) ${statusBadge}`;
+      const boostPill = boost > 0
+        ? `<span style="background:#dbeafe; color:#1d4ed8; padding:2px 8px; border-radius:999px; font-weight:800; font-size:10.5px; margin-left:4px;">Sim: +${currency}${boost.toLocaleString("en-IN")}/d</span>`
+        : "";
+      subEl.innerHTML = `${monthLabel} • Day ${dayOfMonth} of ${daysInMonth} (${daysLeft}d left) ${statusBadge}${boostPill}`;
     }
 
     container.style.display = "flex";
@@ -703,7 +787,30 @@ window.views.dashboard = {
     const netSign = projNetProfit >= 0 ? "+" : "-";
     const projNetMarginPct = projSales > 0 ? Math.round((projNetProfit / projSales) * 100) : 0;
 
+    const scenarios = [
+      { label: "Current Pace", val: 0 },
+      { label: `+${currency}500/d`, val: 500 },
+      { label: `+${currency}1K/d`, val: 1000 },
+      { label: `+${currency}2K/d`, val: 2000 }
+    ];
+    if (breakEvenBoost > 0 && ![0, 500, 1000, 2000].includes(breakEvenBoost)) {
+      scenarios.push({ label: `Break-Even (+${currency}${breakEvenBoost.toLocaleString("en-IN")}/d)`, val: breakEvenBoost });
+    }
+
     container.innerHTML = `
+      <!-- Interactive Scenario Simulator Strip -->
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:11px; padding:7px 11px;">
+        <span style="font-size:11px; font-weight:800; color:#475569; display:inline-flex; align-items:center; gap:6px;">
+          <i class="fa-solid fa-sliders" style="color:#2563eb;"></i> What-If Daily Boost (${daysLeft}d left):
+        </span>
+        <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+          ${scenarios.map(sc => {
+            const active = boost === sc.val;
+            return `<button type="button" onclick="views.dashboard.setMonthProjBoost(${sc.val})" style="border:1px solid ${active ? '#2563eb' : '#cbd5e1'}; background:${active ? '#2563eb' : '#ffffff'}; color:${active ? '#ffffff' : '#334155'}; font-size:10.5px; font-weight:800; padding:3px 9px; border-radius:999px; cursor:pointer; transition:all 0.15s ease;">${sc.label}</button>`;
+          }).join("")}
+        </div>
+      </div>
+
       <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 10px;">
         <div style="padding: 12px 14px; border-radius: 13px; background: #f8fafc; border: 1px solid #e2e8f0; display: flex; flex-direction: column; gap: 6px;">
           <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -759,11 +866,14 @@ window.views.dashboard = {
           <span>
             <i class="fa-solid ${projNetProfit >= 0 ? 'fa-circle-check' : 'fa-bullseye'}" style="margin-right: 5px;"></i>
             ${projNetProfit >= 0
-              ? `At current ${currency}${Math.round(avgDailySales).toLocaleString("en-IN")}/day pace, you are projected to finish ${monthLabel} with <strong>+${currency}${projNetProfit.toLocaleString("en-IN")}</strong> pure profit.`
+              ? `At ${currency}${Math.round(simDailySales).toLocaleString("en-IN")}/day pace, ${monthLabel} finishes with <strong>+${currency}${projNetProfit.toLocaleString("en-IN")}</strong> pure profit.`
               : `To break even by month-end (${daysLeft}d left), aim for <strong>${currency}${reqDailySales.toLocaleString("en-IN")}/day</strong> sales${reqDailyBills > 0 ? ` (~${reqDailyBills} bills/day)` : ""}.`
             }
           </span>
-          <span style="font-size: 10.5px; opacity: 0.85;">Current Pace: ${currency}${Math.round(avgDailySales).toLocaleString("en-IN")}/day</span>
+          <div style="display:inline-flex; align-items:center; gap:8px;">
+            <span style="font-size: 10.5px; opacity: 0.85;">Pace: ${currency}${Math.round(simDailySales).toLocaleString("en-IN")}/day</span>
+            ${reqDailySales > 0 && reqDailySales !== dailyTarget ? `<button type="button" onclick="views.dashboard.setDailyGoalPreset(${reqDailySales})" style="border:1px solid #93c5fd; background:#eff6ff; color:#1d4ed8; font-size:10.5px; font-weight:800; padding:3px 9px; border-radius:999px; cursor:pointer;">Set ${currency}${reqDailySales.toLocaleString("en-IN")} Goal</button>` : ""}
+          </div>
         </div>
       ` : ""}
     `;
@@ -902,6 +1012,17 @@ window.views.dashboard = {
     const target = document.getElementById(sectionId);
     if (target) {
       target.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  },
+
+  setDailyGoalPreset(amt) {
+    const val = Math.max(500, Number(amt) || 3500);
+    const curSettings = (window.db && window.db.get("settings")) || {};
+    curSettings.dailySalesTarget = val;
+    if (window.db) window.db.set("settings", curSettings);
+    this.calculateAndRenderMetrics();
+    if (typeof window.showToast === "function") {
+      window.showToast(`Daily goal set to ${curSettings.currencySymbol || "₹"}${val.toLocaleString("en-IN")}`, "success");
     }
   },
 
@@ -1079,6 +1200,10 @@ window.views.dashboard = {
                 <span class="dash-sub-pill pill-neutral" id="dash-queue-status"><i class="fa-solid fa-stopwatch"></i> Avg: --m</span>
                 <span class="dash-sub-pill pill-cash" id="dash-delay-pill"><i class="fa-solid fa-circle-check"></i> On-Time</span>
               </div>
+              <div id="dash-kitchen-action-pill" onclick="event.stopPropagation(); window.location.hash='#orders';" style="width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 6px; background: #f5f3ff; border: 1px solid #ddd6fe; border-radius: 9px; padding: 5px 9px; margin-top: 6px; font-size: 10.5px; font-weight: 800; color: #6d28d9; box-sizing: border-box; cursor: pointer;" title="Open Kitchen Display System">
+                <span><i class="fa-solid fa-utensils"></i> Kitchen Display</span>
+                <span>Open →</span>
+              </div>
             </div>
           </div>
 
@@ -1107,6 +1232,10 @@ window.views.dashboard = {
                 <span class="dash-sub-pill pill-neutral" id="dash-digital-sub" style="color: #2563eb;">UPI: ₹0</span>
                 <span class="dash-sub-pill" id="dash-swiggy-pill" style="background: #fff7ed; color: #c2410c; border: 1px solid #fed7aa;"><i class="fa-solid fa-motorcycle"></i> Swiggy: ₹0</span>
                 <span class="dash-sub-pill" id="dash-zomato-pill" style="background: #fff1f2; color: #be123c; border: 1px solid #fecdd3;"><i class="fa-solid fa-utensils"></i> Zomato: ₹0</span>
+              </div>
+              <div id="dash-drawer-audit-pill" style="width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 6px; background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 9px; padding: 5px 9px; margin-top: 6px; font-size: 10.5px; font-weight: 800; color: #0369a1; box-sizing: border-box;">
+                <span><i class="fa-solid fa-calculator"></i> Drawer Audit</span>
+                <span>Tap to Count →</span>
               </div>
             </div>
           </div>
@@ -1277,7 +1406,7 @@ window.views.dashboard = {
                 <span id="dash-heatmap-peak-pill" class="dash-tag tag-neutral" style="font-size: 10.5px;">Peak: --</span>
               </div>
             </div>
-            <div id="dash-hourly-heatmap" style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px;">
+            <div id="dash-hourly-heatmap" style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 7px;">
               <!-- Injected dynamically -->
             </div>
             <div id="dash-heatmap-inspector" class="dash-heat-inspector">
@@ -1349,17 +1478,24 @@ window.views.dashboard = {
 
           <!-- Bottom Row: Milestone-Marked Daily Revenue Pacing Progress Bar -->
           <div id="dash-pulse-goal-box" class="dash-pulse-goal-box" style="background: linear-gradient(135deg, #f8fafc 0%, #fff7ed 100%); border: 1px solid #fed7aa; border-radius: 14px; padding: 13px 15px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; font-weight: 850; flex-wrap: wrap; gap: 6px;">
-              <span style="color: var(--text-dark); display: flex; align-items: center; gap: 7px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; font-weight: 850; flex-wrap: wrap; gap: 8px;">
+              <span style="color: var(--text-dark); display: flex; align-items: center; gap: 7px; flex-wrap: wrap;">
                 <i class="fa-solid fa-flag-checkered" style="color: #ff8a5c;"></i>
                 <span id="dash-target-amounts">Today's Revenue Goal: ₹15,000</span>
+                <span id="dash-pulse-pace-badge" style="font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: #f1f5f9; color: #475569;">Checking pace...</span>
               </span>
-              <span id="dash-target-badge" style="color: #ea580c; font-weight: 850; background: #fff5f2; border: 1px solid #ffd6cc; padding: 3px 11px; border-radius: 999px; font-size: 11px;">0% Met</span>
+              <div style="display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
+                <div style="display: inline-flex; align-items: center; gap: 3px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 999px; padding: 2px;">
+                  ${[3000, 5000, 8000, 10000, 15000].map(amt => `<button type="button" class="dash-goal-preset-btn" data-goal-amt="${amt}" onclick="views.dashboard.setDailyGoalPreset(${amt})" style="border:none; background:transparent; color:#475569; font-size:10px; font-weight:800; padding:2px 7px; border-radius:999px; cursor:pointer;">₹${amt / 1000}K</button>`).join("")}
+                </div>
+                <span id="dash-target-badge" style="color: #ea580c; font-weight: 850; background: #fff5f2; border: 1px solid #ffd6cc; padding: 3px 11px; border-radius: 999px; font-size: 11px;">0% Met</span>
+              </div>
             </div>
-            <div class="dash-pulse-track-wrap" style="margin: 10px 0 6px;">
+            <div class="dash-pulse-track-wrap" style="margin: 10px 0 6px; position: relative;">
               <span class="dash-pulse-tick" style="left: 25%;" title="25% Milestone"></span>
               <span class="dash-pulse-tick" style="left: 50%;" title="50% Milestone"></span>
               <span class="dash-pulse-tick" style="left: 75%;" title="75% Milestone"></span>
+              <span id="dash-pulse-time-marker" title="Expected Shift Time Pace" style="position: absolute; left: 0%; top: -2px; bottom: -2px; width: 2px; background: #0f172a; border-radius: 2px; z-index: 3; opacity: 0.55; display: none;"></span>
               <div id="dash-target-bar" class="dash-pacing-progress-fill" style="width: 0%; height: 100%; background: linear-gradient(90deg, #ff8a5c 0%, #10b981 100%); border-radius: 99px; transition: width 0.4s ease;"></div>
             </div>
             <div style="display: flex; justify-content: space-between; font-size: 9.5px; font-weight: 750; color: #94a3b8; margin-bottom: 8px; padding: 0 2px;">
@@ -1490,6 +1626,8 @@ window.views.dashboard = {
                 <button class="dash-chart-toggle-btn dash-leader-sort-btn" data-sort="rev" onclick="views.dashboard.setBestSellerSort('rev')">By Revenue</button>
                 <button class="dash-chart-toggle-btn dash-leader-sort-btn" data-sort="profit" onclick="views.dashboard.setBestSellerSort('profit')">By Profit</button>
                 <button class="dash-chart-toggle-btn dash-leader-sort-btn" data-sort="lowmargin" onclick="views.dashboard.setBestSellerSort('lowmargin')">Low Margin</button>
+                <button class="dash-chart-toggle-btn dash-leader-sort-btn" data-sort="category" onclick="views.dashboard.setBestSellerSort('category')">By Category</button>
+                <button class="dash-chart-toggle-btn dash-leader-sort-btn" data-sort="zerosale" onclick="views.dashboard.setBestSellerSort('zerosale')">0-Sale</button>
               </div>
             </div>
             <div class="dash-bestseller-toolbar">
@@ -1558,6 +1696,7 @@ window.views.dashboard = {
               <button type="button" class="dash-mini-seg-btn ${this.recentBillsFilter === 'completed' ? 'active' : ''}" data-bill-filter="completed" onclick="views.dashboard.setRecentBillsFilter('completed')">Completed</button>
               <button type="button" class="dash-mini-seg-btn ${this.recentBillsFilter === 'upi' ? 'active' : ''}" data-bill-filter="upi" onclick="views.dashboard.setRecentBillsFilter('upi')">UPI</button>
               <button type="button" class="dash-mini-seg-btn ${this.recentBillsFilter === 'cash' ? 'active' : ''}" data-bill-filter="cash" onclick="views.dashboard.setRecentBillsFilter('cash')">Cash</button>
+              <button type="button" class="dash-mini-seg-btn ${this.recentBillsFilter === 'agg' ? 'active' : ''}" data-bill-filter="agg" onclick="views.dashboard.setRecentBillsFilter('agg')">Swiggy/Zomato</button>
             </div>
             <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
               <div class="dash-heat-controls">
@@ -1994,18 +2133,28 @@ window.views.dashboard = {
     if (insightsStrip && window.businessIntel && typeof window.businessIntel.getSmartInsightCards === "function") {
       const intelPeriod = (this.selectedTimeframe === "week" || this.selectedTimeframe === "month") ? this.selectedTimeframe : "today";
       const cards = window.businessIntel.getSmartInsightCards(intelPeriod);
-      insightsStrip.innerHTML = cards.map(c => `
-        <div class="dash-intel-card" onclick="window.businessIntel.openBusiness360Modal('${intelPeriod}', '${c.tab || 'overview'}')" title="Click to open ${c.title} in Business 360°">
-          <div class="dash-intel-icon" style="color: ${c.color}; background: ${c.bg};">
-            <i class="fa-solid ${c.icon}"></i>
+      insightsStrip.innerHTML = cards.map(c => {
+        const pctMatch = `${c.value || ""} ${c.sub || ""}`.match(/(\d{1,3})%/);
+        const barPct = pctMatch ? Math.min(100, Math.max(4, Number(pctMatch[1]) || 0)) : 65;
+        return `
+          <div class="dash-intel-card dash-intel-pro" onclick="window.businessIntel.openBusiness360Modal('${intelPeriod}', '${c.tab || 'overview'}')" title="Click to open ${window.escapeHtml(c.title)} in Business 360°" style="--intel-accent: ${c.color};">
+            <div class="dash-intel-icon" style="color: ${c.color}; background: ${c.bg}; border: 1px solid ${c.color}22;">
+              <i class="fa-solid ${c.icon}"></i>
+            </div>
+            <div class="dash-intel-body" style="min-width: 0; flex: 1;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                <div class="dash-intel-title">${window.escapeHtml(c.title)}</div>
+                <span class="dash-intel-arrow" style="color:${c.color};"><i class="fa-solid fa-arrow-up-right-from-square"></i></span>
+              </div>
+              <div class="dash-intel-val" style="font-variant-numeric: tabular-nums;">${window.escapeHtml(c.value)}</div>
+              <div class="dash-intel-sub">${window.escapeHtml(c.sub)}</div>
+              <div style="height:3px; width:100%; background:#f1f5f9; border-radius:99px; overflow:hidden; margin-top:5px;">
+                <div style="height:100%; width:${barPct}%; background:${c.color}; border-radius:99px; opacity:0.85;"></div>
+              </div>
+            </div>
           </div>
-          <div class="dash-intel-body">
-            <div class="dash-intel-title">${c.title}</div>
-            <div class="dash-intel-val">${c.value}</div>
-            <div class="dash-intel-sub">${c.sub}</div>
-          </div>
-        </div>
-      `).join("");
+        `;
+      }).join("");
     }
 
     // Dynamic label for Gross Sales
@@ -2125,7 +2274,7 @@ window.views.dashboard = {
           </span>
         `;
       } else {
-        growthEl.innerHTML = "";
+        growthEl.innerHTML = `<span class="dash-sub-pill pill-neutral"><i class="fa-solid fa-bowl-food"></i> ${totalItemsServed} Items</span>`;
       }
     }
 
@@ -2175,23 +2324,74 @@ window.views.dashboard = {
     }
     if (cardGoalPill) cardGoalPill.innerHTML = `<i class="fa-solid fa-bullseye"></i> ${targetPct}% Goal`;
     if (targetAmountsEl) targetAmountsEl.textContent = `${periodLabel} Revenue Goal: ${currencySymbol}${Math.round(targetGoal).toLocaleString("en-IN")}`;
+    document.querySelectorAll(".dash-goal-preset-btn").forEach(btn => {
+      const active = Number(btn.getAttribute("data-goal-amt")) === baseTarget;
+      btn.style.background = active ? "#ff784b" : "transparent";
+      btn.style.color = active ? "#ffffff" : "#475569";
+    });
     if (targetBarEl) {
       targetBarEl.style.width = `${targetPct}%`;
       targetBarEl.style.background = targetPct >= 100 ? "linear-gradient(90deg, #10b981, #059669)" : "linear-gradient(90deg, #ff8a5c, #10b981)";
     }
 
+    const paceBadgeEl = document.getElementById("dash-pulse-pace-badge");
+    const timeMarkerEl = document.getElementById("dash-pulse-time-marker");
+
     // Run-rate & Projected Closing
     if (this.selectedTimeframe === "today") {
       const now = this.getReferenceNow();
       const curHour = now.getHours() + (now.getMinutes() / 60);
+      const openHour = 13;
       const closingHour = 23 + (50 / 60);
-      const clampedHour = Math.min(closingHour, Math.max(13, curHour));
-      const operatingHoursElapsed = Math.max(0.5, clampedHour - 13);
+      const totalShiftHours = closingHour - openHour;
+      const clampedHour = Math.min(closingHour, Math.max(openHour, curHour));
+      const operatingHoursElapsed = Math.max(0.5, clampedHour - openHour);
+      const shiftElapsedPct = curHour < openHour ? 0 : Math.min(100, Math.round(((clampedHour - openHour) / totalShiftHours) * 100));
       const hourlyVelocity = Math.round(grossSales / operatingHoursElapsed);
       const remainingHours = Math.max(0, closingHour - clampedHour);
       const projectedClosingRevenue = Math.round(grossSales + (hourlyVelocity * remainingHours));
       const gapToGoal = Math.max(0, targetGoal - grossSales);
       const reqPerHour = (gapToGoal > 0 && remainingHours >= 0.5) ? Math.round(gapToGoal / remainingHours) : 0;
+      const avgTicketNow = directValidOrders.length > 0 ? (grossSales / directValidOrders.length) : 0;
+      const billsNeeded = (gapToGoal > 0 && avgTicketNow > 0) ? Math.ceil(gapToGoal / avgTicketNow) : 0;
+
+      let etaLabel = "";
+      if (gapToGoal <= 0) {
+        etaLabel = "Goal Hit ✓";
+      } else if (hourlyVelocity > 0) {
+        const hrsToHit = gapToGoal / hourlyVelocity;
+        if (hrsToHit <= remainingHours) {
+          const etaDate = new Date(now.getTime() + hrsToHit * 3600000);
+          etaLabel = `ETA ~${etaDate.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}`;
+        } else {
+          etaLabel = "Needs rush boost";
+        }
+      }
+
+      if (timeMarkerEl) {
+        timeMarkerEl.style.display = shiftElapsedPct > 0 ? "block" : "none";
+        timeMarkerEl.style.left = `${shiftElapsedPct}%`;
+      }
+      if (paceBadgeEl) {
+        const paceDiff = targetPct - shiftElapsedPct;
+        if (targetPct >= 100) {
+          paceBadgeEl.textContent = "🏆 Target Achieved";
+          paceBadgeEl.style.background = "#dcfce7";
+          paceBadgeEl.style.color = "#15803d";
+        } else if (curHour < openHour) {
+          paceBadgeEl.textContent = "☀️ Pre-Shift Headstart";
+          paceBadgeEl.style.background = "#eff6ff";
+          paceBadgeEl.style.color = "#1d4ed8";
+        } else if (paceDiff >= 0) {
+          paceBadgeEl.textContent = `▲ +${paceDiff}% Ahead of Time`;
+          paceBadgeEl.style.background = "#dcfce7";
+          paceBadgeEl.style.color = "#15803d";
+        } else {
+          paceBadgeEl.textContent = `▼ ${Math.abs(paceDiff)}% Behind Time`;
+          paceBadgeEl.style.background = "#ffedd5";
+          paceBadgeEl.style.color = "#c2410c";
+        }
+      }
 
       if (projectedCloseEl) {
         projectedCloseEl.textContent = reqPerHour > 0
@@ -2201,25 +2401,35 @@ window.views.dashboard = {
       const pulseMetaEl = document.getElementById("dash-pulse-meta-row");
       if (pulseMetaEl) {
         pulseMetaEl.innerHTML = `
-          <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:7px 10px;">
-            <div style="font-size:9.5px; font-weight:800; color:#64748b; text-transform:uppercase;">Achieved</div>
-            <div style="font-size:13px; font-weight:900; color:#0f172a; font-variant-numeric:tabular-nums;">${currencySymbol}${Math.round(grossSales).toLocaleString("en-IN")} <span style="font-size:10.5px; font-weight:700; color:#059669;">(${targetPct}%)</span></div>
+          <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:8px 10px;">
+            <div style="font-size:9.5px; font-weight:800; color:#64748b; text-transform:uppercase; display:flex; justify-content:space-between;"><span>Achieved</span><i class="fa-solid fa-check-double" style="color:#059669;"></i></div>
+            <div style="font-size:13.5px; font-weight:900; color:#0f172a; font-variant-numeric:tabular-nums; margin-top:2px;">${currencySymbol}${Math.round(grossSales).toLocaleString("en-IN")} <span style="font-size:10.5px; font-weight:700; color:#059669;">(${targetPct}%)</span></div>
+            <div style="font-size:10px; color:#64748b; font-weight:600; margin-top:1px;">${directValidOrders.length} bills · Shift ${shiftElapsedPct}%</div>
           </div>
-          <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:7px 10px;">
-            <div style="font-size:9.5px; font-weight:800; color:#64748b; text-transform:uppercase;">Current Pace</div>
-            <div style="font-size:13px; font-weight:900; color:#2563eb; font-variant-numeric:tabular-nums;">${currencySymbol}${hourlyVelocity.toLocaleString("en-IN")}/hr</div>
+          <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:8px 10px;">
+            <div style="font-size:9.5px; font-weight:800; color:#64748b; text-transform:uppercase; display:flex; justify-content:space-between;"><span>Current Pace</span><i class="fa-solid fa-gauge-high" style="color:#2563eb;"></i></div>
+            <div style="font-size:13.5px; font-weight:900; color:#2563eb; font-variant-numeric:tabular-nums; margin-top:2px;">${currencySymbol}${hourlyVelocity.toLocaleString("en-IN")}/hr</div>
+            <div style="font-size:10px; color:#64748b; font-weight:600; margin-top:1px;">${etaLabel || "Waiting for bills"}</div>
           </div>
-          <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:7px 10px;">
-            <div style="font-size:9.5px; font-weight:800; color:#64748b; text-transform:uppercase;">Required Speed</div>
-            <div style="font-size:13px; font-weight:900; color:${gapToGoal > 0 ? '#d97706' : '#059669'}; font-variant-numeric:tabular-nums;">${gapToGoal > 0 ? (reqPerHour > 0 ? `${currencySymbol}${reqPerHour.toLocaleString("en-IN")}/hr` : `${currencySymbol}${Math.round(gapToGoal).toLocaleString("en-IN")}`) : 'Target Hit ✓'}</div>
+          <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:8px 10px;">
+            <div style="font-size:9.5px; font-weight:800; color:#64748b; text-transform:uppercase; display:flex; justify-content:space-between;"><span>Required Speed</span><i class="fa-solid fa-bolt" style="color:#d97706;"></i></div>
+            <div style="font-size:13.5px; font-weight:900; color:${gapToGoal > 0 ? '#d97706' : '#059669'}; font-variant-numeric:tabular-nums; margin-top:2px;">${gapToGoal > 0 ? (reqPerHour > 0 ? `${currencySymbol}${reqPerHour.toLocaleString("en-IN")}/hr` : `${currencySymbol}${Math.round(gapToGoal).toLocaleString("en-IN")}`) : 'Target Hit ✓'}</div>
+            <div style="font-size:10px; color:#64748b; font-weight:600; margin-top:1px;">${billsNeeded > 0 ? `~${billsNeeded} more bills needed` : "Goal reached!"}</div>
           </div>
-          <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:7px 10px;">
-            <div style="font-size:9.5px; font-weight:800; color:#64748b; text-transform:uppercase;">Remaining</div>
-            <div style="font-size:13px; font-weight:900; color:${gapToGoal > 0 ? '#ea580c' : '#059669'}; font-variant-numeric:tabular-nums;">${gapToGoal > 0 ? `${currencySymbol}${Math.round(gapToGoal).toLocaleString("en-IN")} <span style="font-size:10.5px; font-weight:700; color:#64748b;">(~${remainingHours.toFixed(1)}h)</span>` : 'Goal Achieved! 🎉'}</div>
+          <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:8px 10px;">
+            <div style="font-size:9.5px; font-weight:800; color:#64748b; text-transform:uppercase; display:flex; justify-content:space-between;"><span>Remaining</span><i class="fa-solid fa-hourglass-half" style="color:#ea580c;"></i></div>
+            <div style="font-size:13.5px; font-weight:900; color:${gapToGoal > 0 ? '#ea580c' : '#059669'}; font-variant-numeric:tabular-nums; margin-top:2px;">${gapToGoal > 0 ? `${currencySymbol}${Math.round(gapToGoal).toLocaleString("en-IN")}` : 'Goal Achieved! 🎉'}</div>
+            <div style="font-size:10px; color:#64748b; font-weight:600; margin-top:1px;">${gapToGoal > 0 ? `~${remainingHours.toFixed(1)}h left until 11:50 PM` : "Every bill = bonus!"}</div>
           </div>
         `;
       }
     } else {
+      if (timeMarkerEl) timeMarkerEl.style.display = "none";
+      if (paceBadgeEl) {
+        paceBadgeEl.textContent = targetPct >= 100 ? "🏆 Target Achieved" : `${targetPct}% of Period Goal`;
+        paceBadgeEl.style.background = targetPct >= 100 ? "#dcfce7" : "#f1f5f9";
+        paceBadgeEl.style.color = targetPct >= 100 ? "#15803d" : "#475569";
+      }
       if (projectedCloseEl) {
         projectedCloseEl.textContent = `${targetPct}% of ${currencySymbol}${Math.round(targetGoal).toLocaleString("en-IN")}`;
       }
@@ -2227,13 +2437,13 @@ window.views.dashboard = {
       if (pulseMetaEl) {
         const gapToGoal = Math.max(0, targetGoal - grossSales);
         pulseMetaEl.innerHTML = `
-          <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:7px 10px;">
+          <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:8px 10px;">
             <div style="font-size:9.5px; font-weight:800; color:#64748b; text-transform:uppercase;">Achieved</div>
-            <div style="font-size:13px; font-weight:900; color:#0f172a; font-variant-numeric:tabular-nums;">${currencySymbol}${Math.round(grossSales).toLocaleString("en-IN")} <span style="font-size:10.5px; font-weight:700; color:#059669;">(${targetPct}%)</span></div>
+            <div style="font-size:13.5px; font-weight:900; color:#0f172a; font-variant-numeric:tabular-nums;">${currencySymbol}${Math.round(grossSales).toLocaleString("en-IN")} <span style="font-size:10.5px; font-weight:700; color:#059669;">(${targetPct}%)</span></div>
           </div>
-          <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:7px 10px;">
+          <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:8px 10px;">
             <div style="font-size:9.5px; font-weight:800; color:#64748b; text-transform:uppercase;">Remaining</div>
-            <div style="font-size:13px; font-weight:900; color:${gapToGoal > 0 ? '#ea580c' : '#059669'}; font-variant-numeric:tabular-nums;">${gapToGoal > 0 ? `${currencySymbol}${Math.round(gapToGoal).toLocaleString("en-IN")}` : 'Goal Achieved! 🎉'}</div>
+            <div style="font-size:13.5px; font-weight:900; color:${gapToGoal > 0 ? '#ea580c' : '#059669'}; font-variant-numeric:tabular-nums;">${gapToGoal > 0 ? `${currencySymbol}${Math.round(gapToGoal).toLocaleString("en-IN")}` : 'Goal Achieved! 🎉'}</div>
           </div>
         `;
       }
@@ -2411,15 +2621,27 @@ window.views.dashboard = {
 
       const plainSummaryEl = document.getElementById("dash-be-plain-summary");
       if (plainSummaryEl) {
+        plainSummaryEl.style.display = "flex";
+        plainSummaryEl.style.justifyContent = "space-between";
+        plainSummaryEl.style.alignItems = "center";
+        plainSummaryEl.style.flexWrap = "wrap";
+        plainSummaryEl.style.gap = "8px";
+        const zeroLossTargetVal = Math.round(beMetrics.periodBreakevenTarget || 0);
+        const actionBtnsHtml = `
+          <div style="display:inline-flex; align-items:center; gap:6px; flex-shrink:0;">
+            ${(rawNetProfit < 0 && zeroLossTargetVal > 0 && this.selectedTimeframe === "today") ? `<button type="button" onclick="views.dashboard.setDailyGoalPreset(${zeroLossTargetVal})" style="border:1px solid #93c5fd; background:#eff6ff; color:#1d4ed8; font-size:10.5px; font-weight:800; padding:4px 10px; border-radius:999px; cursor:pointer;">🎯 Set ${currencySymbol}${zeroLossTargetVal.toLocaleString("en-IN")} Goal</button>` : ""}
+            <button type="button" onclick="views.dashboard.openNetProfitBreakdownModal()" style="border:1px solid #cbd5e1; background:#ffffff; color:#334155; font-size:10.5px; font-weight:800; padding:4px 10px; border-radius:999px; cursor:pointer;">Full Math →</button>
+          </div>
+        `;
         if (beMetrics.status === "NO_FIXED") {
           plainSummaryEl.className = "dash-be-story-banner";
           plainSummaryEl.innerHTML = `<span>💡 <strong>Quick Tip:</strong> Click <strong>Fixed Costs</strong> on the right to enter monthly Rent, Staff Salaries & Electricity — we will auto-calculate your daily break-even & pocket profit.</span>`;
         } else if (rawNetProfit >= 0) {
           plainSummaryEl.className = "dash-be-story-banner surplus";
-          plainSummaryEl.innerHTML = `<span>✅ <strong>All ${window.escapeHtml(periodLabel)} Costs Covered!</strong> Rent, staff & food expenses are 100% paid. You have <strong>+${currencySymbol}${rawNetProfit.toLocaleString("en-IN")} pure pocket profit</strong> — every new ₹100 bill adds ~₹${Math.round(beMetrics.grossMarginRate * 100)} straight to profit.</span>`;
+          plainSummaryEl.innerHTML = `<span>✅ <strong>All ${window.escapeHtml(periodLabel)} Costs Covered!</strong> Rent, staff & food expenses are 100% paid. You have <strong>+${currencySymbol}${rawNetProfit.toLocaleString("en-IN")} pure pocket profit</strong> — every new ₹100 bill adds ~₹${Math.round(beMetrics.grossMarginRate * 100)} straight to profit.</span>${actionBtnsHtml}`;
         } else {
           plainSummaryEl.className = "dash-be-story-banner working";
-          plainSummaryEl.innerHTML = `<span>🎯 <strong>Progress:</strong> Earned <strong>${currencySymbol}${grossDishProfit.toLocaleString("en-IN")}</strong> dish profit so far toward <strong>${currencySymbol}${totalCombinedRounded.toLocaleString("en-IN")}</strong> total costs. Need <strong>${currencySymbol}${remainingToPositive.toLocaleString("en-IN")}</strong> more profit (~${beMetrics.ordersLeftToBreakeven} bills) to reach ₹0 loss.</span>`;
+          plainSummaryEl.innerHTML = `<span>🎯 <strong>Progress:</strong> Earned <strong>${currencySymbol}${grossDishProfit.toLocaleString("en-IN")}</strong> dish profit so far toward <strong>${currencySymbol}${totalCombinedRounded.toLocaleString("en-IN")}</strong> total costs. Need <strong>${currencySymbol}${remainingToPositive.toLocaleString("en-IN")}</strong> more profit (~${beMetrics.ordersLeftToBreakeven} bills) to reach ₹0 loss.</span>${actionBtnsHtml}`;
         }
       }
 
@@ -2504,7 +2726,11 @@ window.views.dashboard = {
           } else if (earnedToday < 0) {
             parts.push(`+ ${currencySymbol}${Math.abs(earnedToday).toLocaleString("en-IN")} spent today`);
           }
-          carryNoteEl.textContent = parts.join(" ");
+          const todayOnlyLeft = Math.max(0, baseDaily - earnedToday);
+          const todayOnlyTxt = todayOnlyLeft === 0
+            ? "Today's share covered ✓"
+            : `Today-only: ${currencySymbol}${todayOnlyLeft.toLocaleString("en-IN")} left`;
+          carryNoteEl.innerHTML = `${parts.join(" ")} · <strong style="color:${todayOnlyLeft === 0 ? '#059669' : '#1d4ed8'};">${todayOnlyTxt}</strong>`;
           carryNoteEl.style.color = beMetrics.remainingDailyFixed === 0 ? "#059669" : (beMetrics.carryForwardBalance < 0 ? "#dc2626" : "#64748b");
         } else if (beMetrics.monthlyFixedTotal > 0) {
           carryNoteEl.textContent = `Fixed share: ${currencySymbol}${baseDaily.toLocaleString("en-IN")}/day`;
@@ -2523,9 +2749,17 @@ window.views.dashboard = {
       if (salesDeltaEl) {
         if (beMetrics.periodBreakevenTarget > 0) {
           const salesDelta = Math.round(grossSales - beMetrics.periodBreakevenTarget);
+          let rateHint = "";
+          if (salesDelta < 0 && this.selectedTimeframe === "today" && beMetrics.ordersLeftToBreakeven > 0) {
+            const refNowBe = this.getReferenceNow();
+            const curHrBe = refNowBe.getHours() + (refNowBe.getMinutes() / 60);
+            const hrsLeftBe = Math.max(0.5, (23 + 50 / 60) - Math.max(13, curHrBe));
+            const billsPerHr = (beMetrics.ordersLeftToBreakeven / hrsLeftBe).toFixed(1);
+            rateHint = ` (~${billsPerHr} bills/hr)`;
+          }
           salesDeltaEl.textContent = salesDelta >= 0
             ? `+${currencySymbol}${salesDelta.toLocaleString("en-IN")} extra sales above goal`
-            : `${currencySymbol}${Math.abs(salesDelta).toLocaleString("en-IN")} more sales needed`;
+            : `${currencySymbol}${Math.abs(salesDelta).toLocaleString("en-IN")} more sales needed${rateHint}`;
           salesDeltaEl.style.color = salesDelta >= 0 ? "#059669" : "#64748b";
         } else {
           salesDeltaEl.textContent = "Goal covered by earlier savings";
@@ -2704,11 +2938,58 @@ window.views.dashboard = {
     if (kitchenStageEl) {
       kitchenStageEl.innerHTML = `<span>Pending: <strong style="color:#0f172a;">${pendingQueueCnt}</strong></span><span>Preparing: <strong style="color:#7c3aed;">${preparingQueueCnt}</strong></span>`;
     }
+    const kitchenActionEl = document.getElementById("dash-kitchen-action-pill");
+    if (kitchenActionEl) {
+      if (activeQueueCount > 0) {
+        kitchenActionEl.innerHTML = `<span><i class="fa-solid fa-fire"></i> ${activeQueueCount} Active in KDS</span><span>Open KDS →</span>`;
+        kitchenActionEl.style.background = overdueCount > 0 ? "#fef2f2" : "#f5f3ff";
+        kitchenActionEl.style.borderColor = overdueCount > 0 ? "#fecaca" : "#ddd6fe";
+        kitchenActionEl.style.color = overdueCount > 0 ? "#b91c1c" : "#6d28d9";
+      } else {
+        kitchenActionEl.innerHTML = `<span><i class="fa-solid fa-circle-check"></i> Kitchen All Clear</span><span>Open KDS →</span>`;
+        kitchenActionEl.style.background = "#ecfdf5";
+        kitchenActionEl.style.borderColor = "#a7f3d0";
+        kitchenActionEl.style.color = "#059669";
+      }
+    }
 
     // Expected Drawer Cash
     const expectedDrawerCash = Math.max(0, cashTotal - cashExpenses);
     const drawerValEl = document.getElementById("dash-drawer-val");
     if (drawerValEl) drawerValEl.textContent = `${currencySymbol}${Math.round(expectedDrawerCash).toLocaleString("en-IN")}`;
+
+    const drawerAuditEl = document.getElementById("dash-drawer-audit-pill");
+    if (drawerAuditEl) {
+      let countedSum = null;
+      try {
+        const rawDenom = localStorage.getItem(`crust_denom_${todayStr}`);
+        if (rawDenom) {
+          const dm = JSON.parse(rawDenom);
+          const sum = (Number(dm[500]) || 0) * 500 + (Number(dm[200]) || 0) * 200 + (Number(dm[100]) || 0) * 100 +
+            (Number(dm[50]) || 0) * 50 + (Number(dm[20]) || 0) * 20 + (Number(dm[10]) || 0) * 10 + (Number(dm.coins) || 0);
+          if (sum > 0) countedSum = sum;
+        }
+      } catch (e) {}
+      if (countedSum !== null) {
+        const diff = Math.round(countedSum - expectedDrawerCash);
+        if (diff === 0) {
+          drawerAuditEl.innerHTML = `<span><i class="fa-solid fa-circle-check"></i> Counted: ${currencySymbol}${countedSum.toLocaleString("en-IN")}</span><span>Matched ✓</span>`;
+          drawerAuditEl.style.background = "#ecfdf5";
+          drawerAuditEl.style.borderColor = "#a7f3d0";
+          drawerAuditEl.style.color = "#059669";
+        } else {
+          drawerAuditEl.innerHTML = `<span><i class="fa-solid fa-triangle-exclamation"></i> Counted: ${currencySymbol}${countedSum.toLocaleString("en-IN")}</span><span>${diff > 0 ? `+${currencySymbol}${diff}` : `-${currencySymbol}${Math.abs(diff)}`}</span>`;
+          drawerAuditEl.style.background = "#fff7ed";
+          drawerAuditEl.style.borderColor = "#fed7aa";
+          drawerAuditEl.style.color = "#c2410c";
+        }
+      } else {
+        drawerAuditEl.innerHTML = `<span><i class="fa-solid fa-calculator"></i> Drawer Audit</span><span>Tap to Count →</span>`;
+        drawerAuditEl.style.background = "#f0f9ff";
+        drawerAuditEl.style.borderColor = "#bae6fd";
+        drawerAuditEl.style.color = "#0369a1";
+      }
+    }
 
     const digitalSubEl = document.getElementById("dash-digital-sub");
     if (digitalSubEl) digitalSubEl.textContent = `UPI / Online: ${currencySymbol}${Math.round(upiTotal).toLocaleString("en-IN")}`;
@@ -3192,13 +3473,88 @@ window.views.dashboard = {
     }
 
     const q = (this.bestSellerSearch || "").trim().toLowerCase();
+    const container = document.getElementById("dash-best-sellers-list");
+    if (!container) return;
+
+    if (this.bestSellerSort === "category") {
+      const catMap = {};
+      allSortedItems.forEach(it => {
+        const cName = it.category || "Menu Item";
+        if (!catMap[cName]) catMap[cName] = { name: cName, quantity: 0, revenue: 0, profit: 0, dishes: 0 };
+        catMap[cName].quantity += it.quantity;
+        catMap[cName].revenue += it.revenue;
+        catMap[cName].profit += it.profit;
+        catMap[cName].dishes += 1;
+      });
+      const catRows = Object.values(catMap)
+        .map(c => ({ ...c, marginPct: c.revenue > 0 ? Math.round((c.profit / c.revenue) * 100) : 0 }))
+        .filter(c => !q || c.name.toLowerCase().includes(q))
+        .sort((a, b) => b.revenue - a.revenue);
+      const showCats = this.bestSellerShowAll ? catRows : catRows.slice(0, 6);
+      if (toggleAllBtn) toggleAllBtn.textContent = this.bestSellerShowAll ? `Top 6` : `All (${catRows.length})`;
+      if (showCats.length === 0) {
+        container.innerHTML = `<div style="text-align: center; color: var(--text-muted); padding: 20px; font-size: 12px;">No matching categories found.</div>`;
+        return;
+      }
+      const maxCatRev = showCats[0].revenue || 1;
+      const totCatRev = catRows.reduce((s, c) => s + c.revenue, 0) || 1;
+      container.innerHTML = showCats.map((c, idx) => {
+        const barPct = Math.max(5, Math.round((c.revenue / maxCatRev) * 100));
+        const sharePct = Math.round((c.revenue / totCatRev) * 100);
+        return `
+          <div class="dash-bs-row">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+              <div style="min-width: 0;">
+                <div style="font-weight: 800; font-size: 13px; color: var(--text-dark);">#${idx + 1} ${window.escapeHtml(c.name)} <span style="font-size:10.5px; color:#64748b; font-weight:700;">(${c.dishes} dishes · ${sharePct}% share)</span></div>
+                <div style="font-size: 10.5px; color: #059669; font-weight: 750; margin-top: 2px;">${c.marginPct}% Margin · +${currencySymbol}${Math.round(c.profit).toLocaleString("en-IN")} profit</div>
+              </div>
+              <div style="text-align: right; flex-shrink: 0;">
+                <div style="font-weight: 900; color: #2563eb; font-size: 13px;">${currencySymbol}${Math.round(c.revenue).toLocaleString("en-IN")}</div>
+                <div style="font-size: 11px; color: var(--text-muted); font-weight: 700;">${c.quantity} pcs sold</div>
+              </div>
+            </div>
+            <div class="dash-pacing-progress-bg" style="height: 5px; background: #f1f5f9; border-radius: 6px; overflow: hidden;">
+              <div class="dash-pacing-progress-fill" style="width: ${barPct}%; height: 100%; background: linear-gradient(90deg, #2563eb, #10b981); border-radius: 6px;"></div>
+            </div>
+          </div>
+        `;
+      }).join("");
+      return;
+    }
+
+    if (this.bestSellerSort === "zerosale") {
+      const soldNames = new Set(allSortedItems.map(i => i.name.trim().toLowerCase()));
+      const zeroDishes = (products || [])
+        .filter(p => p && p.name && !soldNames.has(p.name.trim().toLowerCase()))
+        .map(p => {
+          const cat = (categories || []).find(c => c.id === p.category);
+          return { name: p.name, category: cat ? cat.name : "Menu Item", price: Number(p.price) || 0 };
+        })
+        .filter(p => !q || p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q));
+      const showZero = this.bestSellerShowAll ? zeroDishes : zeroDishes.slice(0, 8);
+      if (toggleAllBtn) toggleAllBtn.textContent = this.bestSellerShowAll ? `Top 8` : `All (${zeroDishes.length})`;
+      if (showZero.length === 0) {
+        container.innerHTML = `<div style="text-align: center; color: #059669; padding: 20px; font-size: 12px; font-weight: 700;">✓ All menu items had sales in this period!</div>`;
+        return;
+      }
+      container.innerHTML = showZero.map((d, idx) => `
+        <div class="dash-bs-row" style="border-color: #fee2e2; background: #fffafa;">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+            <div style="min-width: 0;">
+              <div style="font-weight: 800; font-size: 12.5px; color: #0f172a;">#${idx + 1} ${window.escapeHtml(d.name)}</div>
+              <div style="font-size: 10.5px; color: #64748b; font-weight: 600;">${window.escapeHtml(d.category)} · Price ${currencySymbol}${d.price.toLocaleString("en-IN")}</div>
+            </div>
+            <span style="font-size: 10.5px; font-weight: 800; color: #dc2626; background: #fee2e2; border: 1px solid #fecaca; padding: 2px 8px; border-radius: 999px;">0 Sold</span>
+          </div>
+        </div>
+      `).join("");
+      return;
+    }
+
     const filteredList = q
       ? allSortedItems.filter(i => i.name.toLowerCase().includes(q) || i.category.toLowerCase().includes(q))
       : allSortedItems;
     const bestSellersList = this.bestSellerShowAll ? filteredList : filteredList.slice(0, 5);
-
-    const container = document.getElementById("dash-best-sellers-list");
-    if (!container) return;
 
     if (bestSellersList.length === 0) {
       container.innerHTML = `<div style="text-align: center; color: var(--text-muted); padding: 20px; font-size: 12px;">${q ? "No matching dishes found." : "No sales recorded for this period."}</div>`;
@@ -3433,8 +3789,9 @@ window.views.dashboard = {
       const netM = Math.round(Number(m.netMarginAmount) || 0);
       const isPos = netM >= 0;
       const hasSettle = (m.settlementsCount || 0) > 0;
+      const marginBarPct = hasSettle ? Math.max(0, Math.min(100, Math.round(Number(m.netMarginOnPayoutPct) || 0))) : 0;
       return `
-        <div class="dash-agg-mini-card ${isSelected ? 'selected' : ''}" onclick="views.dashboard.setDashAggPlatform('${m.platform}')" style="border-color: ${isSelected ? accentColor : borderColor}; background: ${isSelected ? softBg : '#ffffff'};">
+        <div class="dash-agg-mini-card ${isSelected ? 'selected' : ''}" onclick="views.dashboard.setDashAggPlatform('${m.platform}')" style="border-color: ${isSelected ? accentColor : borderColor}; background: ${isSelected ? softBg : '#ffffff'}; font-variant-numeric: tabular-nums;">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
             <span style="font-size:12.5px; font-weight:900; color:${accentColor}; display:flex; align-items:center; gap:5px;">
               <i class="fa-solid ${iconClass}"></i> ${m.platform}
@@ -3447,9 +3804,12 @@ window.views.dashboard = {
             <div><span>Menu</span><strong>${currency}${Math.round(m.menuValue || 0).toLocaleString("en-IN")}</strong></div>
             <div><span>Cost</span><strong style="color:#b45309;">${currency}${Math.round(m.foodCostCOGS || 0).toLocaleString("en-IN")}</strong></div>
             <div><span>Payout</span><strong style="color:#2563eb;">${currency}${Math.round(m.payoutReceived || 0).toLocaleString("en-IN")}</strong></div>
-            <div><span>Comm</span><strong style="color:#dc2626;">${hasSettle ? `${m.commissionPct || 0}%` : "--"}</strong></div>
+            <div><span>Comm</span><strong style="color:${(Number(m.commissionPct) || 0) > 30 ? '#dc2626' : '#0f172a'};">${hasSettle ? `${m.commissionPct || 0}%` : "--"}</strong></div>
           </div>
-          <div style="display:flex; justify-content:space-between; align-items:center; padding-top:6px; border-top:1px dashed ${borderColor}; font-size:11px;">
+          <div style="height:4px; background:rgba(148,163,184,0.2); border-radius:99px; overflow:hidden; margin:4px 0 2px;">
+            <div style="height:100%; width:${marginBarPct}%; background:${isPos ? '#10b981' : '#ef4444'}; border-radius:99px; transition:width 0.3s ease;"></div>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; padding-top:5px; border-top:1px dashed ${borderColor}; font-size:11px;">
             <span style="font-weight:700; color:#475569;">Net Margin</span>
             <strong style="font-size:12.5px; font-weight:900; color:${hasSettle ? (isPos ? '#059669' : '#dc2626') : '#64748b'};">
               ${hasSettle ? `${isPos ? '+' : '-'}${currency}${Math.abs(netM).toLocaleString("en-IN")} (${m.netMarginOnPayoutPct || 0}%)` : "Awaiting Payout"}
@@ -3459,7 +3819,20 @@ window.views.dashboard = {
       `;
     };
 
+    const combMenu = Math.round(Number(cb.menuValue) || ((Number(sw.menuValue) || 0) + (Number(zm.menuValue) || 0)));
+    const combPayout = Math.round(Number(cb.payoutReceived) || ((Number(sw.payoutReceived) || 0) + (Number(zm.payoutReceived) || 0)));
+    const combMargin = Math.round(Number(cb.netMarginAmount) || ((Number(sw.netMarginAmount) || 0) + (Number(zm.netMarginAmount) || 0)));
+    const combCommPct = combMenu > 0 && combPayout > 0 ? Math.round(((combMenu - combPayout) / combMenu) * 1000) / 10 : 0;
+
     bodyEl.innerHTML = `
+      <!-- Combined Swiggy + Zomato Summary Strip -->
+      <div style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px; background:linear-gradient(135deg,#f8fafc,#fff7ed); border:1px solid #fed7aa; border-radius:11px; padding:8px 10px; font-variant-numeric:tabular-nums;">
+        <div><div style="font-size:9.5px; font-weight:800; color:#64748b; text-transform:uppercase;">Total Menu</div><div style="font-size:13px; font-weight:900; color:#0f172a;">${currency}${combMenu.toLocaleString("en-IN")}</div></div>
+        <div><div style="font-size:9.5px; font-weight:800; color:#64748b; text-transform:uppercase;">Total Payout</div><div style="font-size:13px; font-weight:900; color:#2563eb;">${currency}${combPayout.toLocaleString("en-IN")}</div></div>
+        <div><div style="font-size:9.5px; font-weight:800; color:#64748b; text-transform:uppercase;">Avg Comm</div><div style="font-size:13px; font-weight:900; color:#dc2626;">${combCommPct > 0 ? `${combCommPct}%` : '--'}</div></div>
+        <div><div style="font-size:9.5px; font-weight:800; color:#64748b; text-transform:uppercase;">Net Margin</div><div style="font-size:13px; font-weight:900; color:${combMargin >= 0 ? '#059669' : '#dc2626'};">${combMargin >= 0 ? '+' : '-'}${currency}${Math.abs(combMargin).toLocaleString("en-IN")}</div></div>
+      </div>
+
       <!-- Point 2: Side-by-Side Swiggy vs Zomato Live Margin Comparison -->
       <div class="dash-agg-plat-grid">
         ${renderMiniPlat(sw, "#ea580c", "#fff7ed", "#fed7aa", "fa-motorcycle")}
@@ -3471,7 +3844,7 @@ window.views.dashboard = {
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
           <span style="font-size:11px; font-weight:850; color:#0f172a; text-transform:uppercase; letter-spacing:0.3px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
             <span><i class="fa-solid fa-pen-to-square" style="color:${activePlat === 'Zomato' ? '#e11d48' : '#ea580c'};"></i> Manual Weekly Payout Entry</span>
-            ${activePlat === 'Zomato' ? `<button type="button" onclick="views.dashboard.setDashAggWeekOffset(${(this.dashAggWeekOffset || 0) === -1 ? 0 : -1})" style="font-size:9.5px; font-weight:800; padding:2px 7px; border-radius:99px; border:1px solid #fecdd3; background:#fff1f2; color:#be123c; cursor:pointer;" title="Toggle This Week / Last Week (Monday–Sunday)">${(this.dashAggWeekOffset || 0) === -1 ? "Last Mon–Sun ↺ This" : "Mon–Sun · Last Week?"}</button>` : ""}
+            <button type="button" onclick="views.dashboard.setDashAggWeekOffset(${(this.dashAggWeekOffset || 0) === -1 ? 0 : -1})" style="font-size:9.5px; font-weight:800; padding:2px 8px; border-radius:99px; border:1px solid ${activePlat === 'Zomato' ? '#fecdd3' : '#fed7aa'}; background:${activePlat === 'Zomato' ? '#fff1f2' : '#fff7ed'}; color:${activePlat === 'Zomato' ? '#be123c' : '#c2410c'}; cursor:pointer;" title="Toggle This Week / Last Week Cycle">${(this.dashAggWeekOffset || 0) === -1 ? "Last Cycle ↺ This" : "This Cycle · Last?"}</button>
           </span>
           <div class="dash-agg-plat-switch">
             <button type="button" class="dash-agg-plat-pill ${activePlat === 'Swiggy' ? 'active-swiggy' : ''}" onclick="views.dashboard.setDashAggPlatform('Swiggy')">Swiggy</button>
@@ -3680,6 +4053,23 @@ window.views.dashboard = {
     this.calculateAndRenderMetrics();
   },
 
+  toggleStreamBillPayment(orderId) {
+    if (!window.db) return;
+    const orders = window.db.get("orders") || [];
+    const idx = orders.findIndex(o => o && o.id === orderId);
+    if (idx === -1) return;
+    const curPm = String(orders[idx].paymentMethod || "UPI");
+    if (["swiggy", "zomato"].includes(curPm.toLowerCase())) return;
+    const nextPm = curPm === "Cash" ? "UPI" : "Cash";
+    orders[idx].paymentMethod = nextPm;
+    orders[idx].updatedAt = new Date().toISOString();
+    window.db.set("orders", orders);
+    if (typeof window.showToast === "function") {
+      window.showToast(`Bill #${orders[idx].orderNumber || ""} switched to ${nextPm}`, "info");
+    }
+    this.calculateAndRenderMetrics();
+  },
+
   shareStreamBillWhatsApp(orderId) {
     if (!window.db) return;
     const orders = window.db.get("orders") || [];
@@ -3733,6 +4123,8 @@ window.views.dashboard = {
       sorted = sorted.filter(o => (o.paymentMethod || "UPI") === "UPI" || (o.paymentMethod === "Split" && Number(o.splitDetails && o.splitDetails.upi) > 0));
     } else if (f === "cash") {
       sorted = sorted.filter(o => o.paymentMethod === "Cash" || (o.paymentMethod === "Split" && Number(o.splitDetails && o.splitDetails.cash) > 0));
+    } else if (f === "agg") {
+      sorted = sorted.filter(o => ["swiggy", "zomato"].includes(String((o && o.paymentMethod) || "").toLowerCase()));
     }
 
     // Apply live text search (bill #, customer, phone, payment mode, order type, OR dish names)
@@ -3868,6 +4260,7 @@ window.views.dashboard = {
                 ${window.escapeHtml(o.status || "Pending")}
               </span>
               ${nextStepLabel ? `<button type="button" class="dash-bill-act-btn advance" onclick="views.dashboard.advanceStreamBillStatus('${safeOrderId}')" title="Advance kitchen status"><i class="fa-solid fa-forward-step"></i> ${nextStepLabel}</button>` : ""}
+              ${(!isAggRow && o.status !== "Cancelled" && o.paymentMethod !== "Split") ? `<button type="button" class="dash-bill-act-btn" onclick="views.dashboard.toggleStreamBillPayment('${safeOrderId}')" title="Switch between Cash and UPI"><i class="fa-solid fa-right-left"></i> ${isCash ? 'UPI' : 'Cash'}</button>` : ""}
               <button type="button" class="dash-bill-act-btn wa" onclick="views.dashboard.shareStreamBillWhatsApp('${safeOrderId}')" title="Send Bill on WhatsApp"><i class="fa-brands fa-whatsapp"></i></button>
               <button type="button" class="dash-bill-act-btn receipt" onclick="views.dashboard.openViewBillModal('${safeOrderId}')" title="View Full Bill Slip"><i class="fa-solid fa-receipt"></i> Slip</button>
             </div>
